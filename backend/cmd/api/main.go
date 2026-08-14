@@ -41,4 +41,5 @@ func main() {
 	admin.RegisterRoutes(api)
 
 	log.Fatal(app.Listen(":8080"))
+	
 }
