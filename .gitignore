@@ -1,0 +1,22 @@
+# Sensitive environment and secrets
+.env
+.env.*
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.crt
+**/*.p12
+**/secrets.*
+**/firebase*.json
+**/google-services.json
+**/GoogleService-Info.plist
+
+# Dependency and local app folders
+node_modules/
+.expo/
+.expo-shared/
+
+# OS/editor files
+.DS_Store
+Thumbs.db
