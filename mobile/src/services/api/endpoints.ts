@@ -1,0 +1,20 @@
+export const endpoints = {
+  auth: {
+    health: '/auth/health',
+    login: '/auth/login',
+    register: '/auth/register',
+  },
+  profile: { health: '/profile/health' },
+  institution: { health: '/institution/health' },
+  learning: { health: '/learning/health' },
+  tutor: { health: '/tutor/health' },
+  marketplace: { health: '/marketplace/health' },
+  delivery: { health: '/delivery/health' },
+  lostfound: { health: '/lostfound/health' },
+  opportunities: { health: '/opportunities/health' },
+  social: { health: '/social/health' },
+  chat: { health: '/chat/health' },
+  chess: { health: '/chess/health' },
+  notification: { health: '/notification/health' },
+  admin: { health: '/admin/health' },
+} as const;
