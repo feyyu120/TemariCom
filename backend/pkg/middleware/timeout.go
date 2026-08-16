@@ -7,15 +7,18 @@ import (
 	"github.com/gofiber/fiber/v3"
 )
 
-// TimeoutMiddleware automatically adds a safeguard window to every request
 func TimeoutMiddleware(duration time.Duration) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		// ⏱️ Pass 'c' directly because fiber.Ctx is now a valid context.Context!
-		ctx, cancel := context.WithTimeout(c, duration)
+		// 1. Wrap Fiber's context with a deadline window
+		ctx, cancel := context.WithTimeout(c.Context(), duration)
+
+		// 2. Safely defer the cleanup so it ALWAYS runs, even during panics
 		defer cancel()
+
+		// 3. Attach the safe context to the request structure
 		c.SetContext(ctx)
 
-		// Move to the next handler/route safely
+		// 4. Synchronously execute downstream handlers and repositories
 		return c.Next()
 	}
 }
