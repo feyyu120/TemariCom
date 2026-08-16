@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/logger"
@@ -10,6 +11,7 @@ import (
 	"TemariCom/config"
 	"TemariCom/internal/auth"
 	"TemariCom/pkg/database"
+	"TemariCom/pkg/middleware"
 )
 
 func main() {
@@ -23,6 +25,7 @@ func main() {
 
 	api := app.Group("/api/v1")
 	api.Use(logger.New())
+	api.Use(middleware.TimeoutMiddleware(time.Second * 3))
 	auth.RegisterRoutes(api)
 
 	port := cfg.Port
