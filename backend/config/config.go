@@ -1,29 +1,38 @@
 package config
 
 import (
-	"database/sql"
 	"log"
 	"os"
 
-	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/joho/godotenv"
 )
 
-var DB *sql.DB
+type Config struct {
+	DBURL string
+	//JWTSecret string
+	Port string
+}
 
-func Connectdb() {
+func Load() *Config {
+	// Load .env during local development.
+	// In production, environment variables can be provided directly.
 	if err := godotenv.Load(); err != nil {
-		log.Println("No .env file found")
+		log.Println("No .env file found, using environment variables")
 	}
-	dsn := os.Getenv("DB_URL")
-	var err error
-	DB, err = sql.Open("pgx", dsn)
-	if err != nil {
-		log.Fatal("Failed to connect to database")
+
+	return &Config{
+		DBURL: os.Getenv("DB_URL"),
+		//JWTSecret: os.Getenv("JWT_SECRET"),
+		Port: getEnv("PORT", "3000"),
 	}
-	err = DB.Ping()
-	if err != nil {
-		log.Fatal("Failed to connect to database")
+}
+
+func getEnv(key, fallback string) string {
+	value := os.Getenv(key)
+
+	if value == "" {
+		return fallback
 	}
-	log.Println("Connected to database")
+
+	return value
 }
