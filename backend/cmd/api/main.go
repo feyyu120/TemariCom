@@ -2,9 +2,12 @@ package main
 
 import (
 	"log"
+	"os"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/logger"
 
+	"TemariCom/config"
 	"TemariCom/internal/admin"
 	"TemariCom/internal/auth"
 	"TemariCom/internal/chat"
@@ -23,8 +26,9 @@ import (
 
 func main() {
 	app := fiber.New()
+	config.Connectdb()
 	api := app.Group("/api/v1")
-
+	api.Use(logger.New())
 	auth.RegisterRoutes(api)
 	profile.RegisterRoutes(api)
 	institution.RegisterRoutes(api)
@@ -39,7 +43,10 @@ func main() {
 	chess.RegisterRoutes(api)
 	notification.RegisterRoutes(api)
 	admin.RegisterRoutes(api)
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
 
-	log.Fatal(app.Listen(":8080"))
-	
+	log.Fatal(app.Listen(":"+port, fiber.ListenConfig{DisableStartupMessage: true}))
 }
