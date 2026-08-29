@@ -8,9 +8,9 @@ import (
 )
 
 type Config struct {
-	DBURL string
-	//JWTSecret string
-	Port string
+	DBURL     string
+	JWTSecret string
+	Port      string
 }
 
 func Load() *Config {
@@ -21,18 +21,8 @@ func Load() *Config {
 	}
 
 	return &Config{
-		DBURL: os.Getenv("DB_URL"),
-		//JWTSecret: os.Getenv("JWT_SECRET"),
-		Port: getEnv("PORT", "3000"),
+		DBURL:     os.Getenv("DB_URL"),
+		JWTSecret: os.Getenv("JWT_SECRET"),
+		Port:      os.Getenv("PORT"),
 	}
-}
-
-func getEnv(key, fallback string) string {
-	value := os.Getenv(key)
-
-	if value == "" {
-		return fallback
-	}
-
-	return value
 }
