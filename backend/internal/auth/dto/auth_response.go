@@ -8,12 +8,11 @@ import (
 
 // UserResponse represents safe user data exposed to the client.
 type UserResponse struct {
-	ID            uuid.UUID `json:"id"`
-	Email         string    `json:"email"`
-	Username      string    `json:"username"`
-	Phone         *string   `json:"phone"`
-	EmailVerified bool      `json:"email_verified"`
-	//PhoneVerified bool       `json:"phone_verified"`
+	ID            uuid.UUID  `json:"id"`
+	Email         string     `json:"email"`
+	Username      string     `json:"username"`
+	Phone         string     `json:"phone"`
+	EmailVerified string     `json:"email_verified"`
 	AccountStatus string     `json:"account_status"`
 	Roles         []string   `json:"roles,omitempty"`
 	LastLoginAt   *time.Time `json:"last_login_at,omitempty"`
