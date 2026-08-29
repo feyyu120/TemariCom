@@ -6,40 +6,37 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 -- ============================================================================
 CREATE TABLE users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    email VARCHAR(255) UNIQUE,
-    phone VARCHAR(20) UNIQUE,
-    username VARCHAR(50) UNIQUE,
+    email VARCHAR(255) NOT NULL UNIQUE,
+    phone VARCHAR(20) NOT NULL UNIQUE,
+    username VARCHAR(50) NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
     account_status VARCHAR(30) NOT NULL DEFAULT 'pending',
+    email_verified VARCHAR(30) NOT NULL DEFAULT 'no',
     last_login_at TIMESTAMPTZ,
     last_login_ip INET,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
     -- Constraints
-    CONSTRAINT check_at_least_one_identifier CHECK (
-        email IS NOT NULL OR phone IS NOT NULL OR username IS NOT NULL
-    ),
     CONSTRAINT check_valid_email CHECK (
-        email IS NULL OR email ~* '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'
+        email ~* '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'
     ),
-    CONSTRAINT check_valid_phone CHECK (
-        phone IS NULL OR phone ~ '^\+?[0-9\s\-()]{7,20}$'
+    CONSTRAINT check_valid_phone CHECK ( 
+        phone ~ '^\+?[0-9\s\-()]{7,20}$'
     ),
     CONSTRAINT check_valid_username CHECK (
-        username IS NULL OR username ~ '^[a-zA-Z0-9_-]{3,50}$'
+        username ~ '^[a-zA-Z0-9_-]{3,50}$'
     ),
     CONSTRAINT check_valid_account_status CHECK (
         account_status IN ('pending', 'active', 'suspended', 'banned', 'deactivated')
+    ),
+    CONSTRAINT valid_email_verified CHECK(
+        email_verified IN ('no','yes')
     )
 );
 
 -- Indexing for fast authentication lookups
-CREATE INDEX idx_users_email ON users (LOWER(email)) WHERE email IS NOT NULL;
-CREATE INDEX idx_users_username ON users (LOWER(username)) WHERE username IS NOT NULL;
 CREATE INDEX idx_users_created_at ON users (created_at DESC);
-CREATE INDEX idx_users_account_status ON users (account_status) 
-WHERE account_status != 'active';
 
 -- Automatic updated_at trigger for users
 CREATE OR REPLACE FUNCTION update_updated_at_column()
@@ -62,13 +59,12 @@ CREATE TRIGGER trigger_users_updated_at
 CREATE TABLE roles (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name VARCHAR(50) UNIQUE NOT NULL,
-    description TEXT,
+    description TEXT NOT NULL DEFAULT '',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
     -- Constraints
-    CONSTRAINT check_role_name_valid CHECK (
-        LENGTH(TRIM(name)) >= 2 AND name ~ '^[a-zA-Z0-9_-]+$'
-    )
+    CONSTRAINT check_role_name_valid
+CHECK (name IN ('student', 'tutor', 'organization', 'admin', 'superadmin'))
 );
 
 
@@ -142,4 +138,8 @@ CREATE TABLE login_attempts (
     CONSTRAINT check_identifier_not_empty CHECK (LENGTH(TRIM(identifier)) > 0)
 );
 
-CREATE INDEX idx_login_attempts_ip_created_at ON login_attempts(ip_address, created_at DESC);
+CREATE INDEX idx_user_roles_role_id ON user_roles(role_id);
+CREATE INDEX idx_refresh_tokens_user_id ON refresh_tokens(user_id);
+CREATE INDEX idx_password_reset_tokens_user_id ON password_reset_tokens(user_id);
+CREATE INDEX idx_login_attempts_user_id ON login_attempts(user_id);
+CREATE INDEX idx_login_attempts_identifier_created_at ON login_attempts(identifier, created_at DESC);
