@@ -5,9 +5,9 @@ import "github.com/google/uuid"
 // RegisterRequest holds data required to register a new user.
 type RegisterRequest struct {
 	Email    string `json:"email" validate:"required,email"`
-	Username string `json:"username" validate:"required,alphanum,min=3,max=50"`
+	Username string `json:"username" validate:"required,username,min=3,max=50"`
 	Password string `json:"password" validate:"required,min=8,max=72"`
-	Phone    string `json:"phone" validate:"required,min=7,max=20"`
+	Phone    string `json:"phone" validate:"required,phone"`
 }
 
 // LoginRequest holds credentials to authenticate a user.
@@ -43,12 +43,6 @@ type ChangePasswordRequest struct {
 type VerifyEmailRequest struct {
 	Token string `json:"token" validate:"required"`
 }
-
-// // VerifyPhoneRequest holds the OTP verification code for a phone number.
-// type VerifyPhoneRequest struct {
-// 	Phone string `json:"phone" validate:"required"`
-// 	Code  string `json:"code" validate:"required,len=6"`
-// }
 
 // CreateRoleRequest is used by admins to create a new role.
 type CreateRoleRequest struct {

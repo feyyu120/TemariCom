@@ -26,7 +26,7 @@ func main() {
 	api := app.Group("/api/v1")
 	api.Use(logger.New())
 	api.Use(middleware.TimeoutMiddleware(time.Second * 3))
-	auth.RegisterRoutes(api)
+	auth.RegisterRoutes(api, db)
 
 	port := cfg.Port
 
