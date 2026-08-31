@@ -2,49 +2,48 @@ package dto
 
 import "github.com/google/uuid"
 
-// RegisterRequest holds data required to register a new user.
+// RegisterRequest holds registration data (email or phone).
 type RegisterRequest struct {
-	Email    string `json:"email" validate:"required,email"`
-	Username string `json:"username" validate:"required,username,min=3,max=50"`
-	Password string `json:"password" validate:"required,min=8,max=72"`
-	Phone    string `json:"phone" validate:"required,phone"`
+	Email *string `json:"email,omitempty" validate:"omitempty,email"`
+	Phone *string `json:"phone,omitempty" validate:"omitempty,phone"`
 }
 
-// LoginRequest holds credentials to authenticate a user.
-// Identifier can be an email, phone number, or username.
+// LoginRequest initiates login by providing an existing email or phone number.
 type LoginRequest struct {
 	Identifier string `json:"identifier" validate:"required"`
-	Password   string `json:"password" validate:"required"`
 }
 
-// RefreshTokenRequest holds a refresh token to obtain a new access token.
-type RefreshTokenRequest struct {
-	RefreshToken string `json:"refresh_token" validate:"required"`
-}
-
-// ForgotPasswordRequest holds the identifier to trigger a password reset email/SMS.
-type ForgotPasswordRequest struct {
+// SendOTPRequest requests a temporary verification code to be sent to email or phone.
+type SendOTPRequest struct {
 	Identifier string `json:"identifier" validate:"required"`
+	Purpose    string `json:"purpose" validate:"required,oneof=registration login recovery"`
 }
 
-// ResetPasswordRequest holds the reset token and the new password.
-type ResetPasswordRequest struct {
-	Token       string `json:"token" validate:"required"`
-	NewPassword string `json:"new_password" validate:"required,min=8,max=72"`
+// VerifyOTPRequest submits the OTP code to authenticate or complete registration/login.
+// Device name and type are automatically extracted from the HTTP User-Agent header.
+type VerifyOTPRequest struct {
+	Identifier string `json:"identifier" validate:"required"`
+	Code       string `json:"code" validate:"required,len=6"`
+	Purpose    string `json:"purpose" validate:"required,oneof=registration login recovery"`
 }
 
-// ChangePasswordRequest holds user's old password and the new replacement password.
-type ChangePasswordRequest struct {
-	CurrentPassword string `json:"current_password" validate:"required"`
-	NewPassword     string `json:"new_password" validate:"required,min=8,max=72"`
+// ApproveLoginRequest is used by an existing device to approve or reject a new device login request.
+type ApproveLoginRequest struct {
+	RequestID uuid.UUID `json:"request_id" validate:"required"`
+	Approved  bool      `json:"approved"`
 }
 
-// VerifyEmailRequest holds the token sent to the user's email.
-type VerifyEmailRequest struct {
-	Token string `json:"token" validate:"required"`
+// EnableTwoStepRequest sets a password for two-step verification.
+type EnableTwoStepRequest struct {
+	Password string `json:"password" validate:"required,min=8,max=72"`
 }
 
-// CreateRoleRequest is used by admins to create a new role.
+// VerifyTwoStepRequest submits the optional two-step verification password.
+type VerifyTwoStepRequest struct {
+	Password string `json:"password" validate:"required"`
+}
+
+// CreateRoleRequest is used by admins to define a system role.
 type CreateRoleRequest struct {
 	Name        string `json:"name" validate:"required,min=2,max=50"`
 	Description string `json:"description,omitempty"`

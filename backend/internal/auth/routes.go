@@ -4,18 +4,36 @@ import (
 	"TemariCom/internal/auth/handler"
 	"TemariCom/internal/auth/repository"
 	"TemariCom/internal/auth/service"
+	"TemariCom/pkg/email"
+	"TemariCom/pkg/middleware"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func RegisterRoutes(router fiber.Router, db *pgxpool.Pool) {
-	// Dependency Injection: Repository -> Service -> Handler
+func RegisterRoutes(router fiber.Router, db *pgxpool.Pool, emailService email.EmailService) {
+	// Repositories
 	userRepo := repository.NewUserRepository(db)
-	authService := service.NewAuthService(userRepo)
+	verificationRepo := repository.NewVerificationCodeRepository(db)
+	sessionRepo := repository.NewSessionRepository(db)
+	loginAttemptRepo := repository.NewLoginAttemptRepository(db)
+
+	// Service
+	authService := service.NewAuthService(
+		userRepo,
+		verificationRepo,
+		sessionRepo,
+		loginAttemptRepo,
+		emailService,
+	)
+
+	// Handler
 	authHandler := handler.NewAuthHandler(authService)
 
 	group := router.Group("/auth")
+
+	// Rate Limiting Middleware: 5 requests / 1 minute per IP across authentication routes
+	group.Use(middleware.AuthRateLimiter())
 
 	// Health check
 	group.Get("/health", func(c fiber.Ctx) error {
@@ -25,6 +43,8 @@ func RegisterRoutes(router fiber.Router, db *pgxpool.Pool) {
 		})
 	})
 
-	// Auth routes
+	// Routes
 	group.Post("/register", authHandler.Register)
+	group.Post("/login", authHandler.Login)
+	group.Post("/verify-otp", authHandler.VerifyOTP)
 }

@@ -8,9 +8,10 @@ import (
 )
 
 type Config struct {
-	DBURL     string
-	JWTSecret string
-	Port      string
+	DBURL           string
+	Port            string
+	ResendAPIKey    string
+	ResendFromEmail string
 }
 
 func Load() *Config {
@@ -20,9 +21,25 @@ func Load() *Config {
 		log.Println("No .env file found, using environment variables")
 	}
 
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+
+	resendKey := os.Getenv("RESEND_API_KEY")
+	if resendKey == "" {
+		resendKey = os.Getenv("RESEND_API")
+	}
+
+	resendFrom := os.Getenv("RESEND_FROM_EMAIL")
+	if resendFrom == "" {
+		resendFrom = "onboarding@resend.dev"
+	}
+
 	return &Config{
-		DBURL:     os.Getenv("DB_URL"),
-		JWTSecret: os.Getenv("JWT_SECRET"),
-		Port:      os.Getenv("PORT"),
+		DBURL:           os.Getenv("DB_URL"),
+		Port:            port,
+		ResendAPIKey:    resendKey,
+		ResendFromEmail: resendFrom,
 	}
 }
