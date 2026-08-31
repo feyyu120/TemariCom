@@ -20,7 +20,7 @@ CREATE TABLE users (
 
     email VARCHAR(255) UNIQUE,
     phone VARCHAR(20) UNIQUE,
-    username VARCHAR(50) NOT NULL UNIQUE,
+    username VARCHAR(50)  UNIQUE,
 
     password_hash TEXT,
 
@@ -151,7 +151,8 @@ CREATE TABLE verification_codes (
     identifier VARCHAR(255) NOT NULL,
 
     code_hash TEXT NOT NULL,
-      purpose VARCHAR(30) NOT NULL,
+    purpose VARCHAR(30) NOT NULL,
+    channel VARCHAR(20) NOT NULL DEFAULT 'email',
 
     attempts INT NOT NULL DEFAULT 0,
 
@@ -170,12 +171,23 @@ CREATE TABLE verification_codes (
             )
         ),
 
+    CONSTRAINT check_verification_channel
+        CHECK (
+            channel IN (
+                'app',
+                'email'
+            )
+        ),
+
     CONSTRAINT check_verification_attempts
         CHECK (attempts >= 0)
 );
 
 CREATE INDEX idx_verification_codes_identifier
     ON verification_codes(identifier);
+
+CREATE INDEX idx_verification_codes_identifier_purpose_created
+    ON verification_codes(identifier, purpose, created_at DESC);
 
 CREATE INDEX idx_verification_codes_user_id
     ON verification_codes(user_id);
@@ -220,6 +232,10 @@ CREATE TABLE sessions (
 
 CREATE INDEX idx_sessions_user_id
     ON sessions(user_id);
+
+CREATE INDEX idx_sessions_user_id_active
+    ON sessions(user_id)
+    WHERE revoked_at IS NULL;
 
 
 -- ============================================================================

@@ -1,6 +1,7 @@
 package model
 
 import (
+	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
@@ -17,34 +18,35 @@ const (
 	AccountStatusDeactivated AccountStatus = "deactivated"
 )
 
-// EmailVerified mirrors the 'yes'/'no' VARCHAR constraint on users.email_verified.
-type EmailVerified string
-
+// Standard System Roles
 const (
-	EmailVerifiedYes EmailVerified = "yes"
-	EmailVerifiedNo  EmailVerified = "no"
+	RoleStudent      = "student"
+	RoleTutor        = "tutor"
+	RoleOrganization = "organization"
+	RoleAdmin        = "admin"
+	RoleSuperAdmin   = "superadmin"
 )
 
-// User represents a user account in the database.
+// User represents a user account in PostgreSQL.
+// PasswordHash is optional and used only when two-step verification is enabled.
 type User struct {
-	ID            uuid.UUID     `db:"id"`
-	Email         string        `db:"email"`
-	Phone         string        `db:"phone"`
-	Username      string        `db:"username"`
-	PasswordHash  string        `db:"password_hash"` // never expose this in a DTO
-	AccountStatus AccountStatus `db:"account_status"`
-	EmailVerified EmailVerified `db:"email_verified"`
-	LastLoginAt   *time.Time    `db:"last_login_at"` // nullable -> pointer
-	LastLoginIP   *string       `db:"last_login_ip"` // nullable INET -> pointer string
-	CreatedAt     time.Time     `db:"created_at"`
-	UpdatedAt     time.Time     `db:"updated_at"`
+	ID            uuid.UUID     `json:"id" db:"id"`
+	Email         *string       `json:"email,omitempty" db:"email"`
+	Phone         *string       `json:"phone,omitempty" db:"phone"`
+	Username      *string       `json:"username,omitempty" db:"username"`
+	PasswordHash  *string       `json:"-" db:"password_hash"`
+	AccountStatus AccountStatus `json:"account_status" db:"account_status"`
+	LastLoginAt   *time.Time    `json:"last_login_at,omitempty" db:"last_login_at"`
+	LastLoginIP   *netip.Addr   `json:"last_login_ip,omitempty" db:"last_login_ip"`
+	CreatedAt     time.Time     `json:"created_at" db:"created_at"`
+	UpdatedAt     time.Time     `json:"updated_at" db:"updated_at"`
 }
 
-// Role represents a system role (e.g., admin, student, tutor, delivery_driver).
+// Role represents a system role in PostgreSQL.
 type Role struct {
 	ID          uuid.UUID `json:"id" db:"id"`
 	Name        string    `json:"name" db:"name"`
-	Description string    `json:"description,omitempty" db:"description"`
+	Description string    `json:"description" db:"description"`
 	CreatedAt   time.Time `json:"created_at" db:"created_at"`
 }
 
@@ -54,4 +56,12 @@ type UserRole struct {
 	RoleID     uuid.UUID  `json:"role_id" db:"role_id"`
 	AssignedAt time.Time  `json:"assigned_at" db:"assigned_at"`
 	AssignedBy *uuid.UUID `json:"assigned_by,omitempty" db:"assigned_by"`
+}
+
+// UserSecurity stores optional two-step verification settings for a user.
+type UserSecurity struct {
+	UserID         uuid.UUID `json:"user_id" db:"user_id"`
+	TwoStepEnabled bool      `json:"two_step_enabled" db:"two_step_enabled"`
+	CreatedAt      time.Time `json:"created_at" db:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at" db:"updated_at"`
 }
