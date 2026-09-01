@@ -47,4 +47,5 @@ func RegisterRoutes(router fiber.Router, db *pgxpool.Pool, emailService email.Em
 	group.Post("/register", authHandler.Register)
 	group.Post("/login", authHandler.Login)
 	group.Post("/verify-otp", authHandler.VerifyOTP)
+	group.Post("/logout", authHandler.Logout)
 }

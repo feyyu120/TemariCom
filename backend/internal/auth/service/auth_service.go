@@ -18,17 +18,19 @@ import (
 )
 
 const (
-	OTPExpiryDuration       = 10 * time.Minute
+	OTPExpiryDuration       = 5 * time.Minute
 	MaxOTPAttempts          = 5
 	MaxDailyRegistrationOTP = 5 // Max 5 verification codes per 24h per identifier
 	MaxDailyLoginOTP        = 3 // Max 3 verification codes per 24h per identifier
-	OTPRateLimitWindow      = 24 * time.Hour
+	OTPRateLimitWindow      = 3 * time.Hour
 )
 
 type AuthService interface {
 	RequestRegistrationOTP(ctx context.Context, req dto.RegisterRequest, ip, userAgent string) (*dto.SendOTPResponse, error)
 	RequestLoginOTP(ctx context.Context, req dto.LoginRequest, ip, userAgent string) (*dto.SendOTPResponse, error)
 	VerifyOTP(ctx context.Context, req dto.VerifyOTPRequest, ip, userAgent string) (*dto.AuthSessionResponse, error)
+	Logout(ctx context.Context, sessionToken string) error
+	GetActiveSessions(ctx context.Context, userID uuid.UUID) ([]model.Session, error)
 }
 
 type authService struct {
@@ -167,7 +169,7 @@ func (s *authService) RequestLoginOTP(ctx context.Context, req dto.LoginRequest,
 		return nil, ErrAccountBanned
 	}
 
-	// 3. Check 24-hour rate limit (maximum 3 login codes per 24 hours)
+	// 3. Check 3-hour rate limit (maximum 3 login codes per 3 hours)
 	recentCount, err := s.verificationRepo.CountRecentCodes(ctx, identifier, model.PurposeLogin, OTPRateLimitWindow)
 	if err != nil {
 		log.Printf("[AuthService.RequestLoginOTP] Warning: Failed to check recent code count: %v", err)
@@ -410,6 +412,36 @@ func (s *authService) VerifyOTP(ctx context.Context, req dto.VerifyOTPRequest, i
 			IsCurrent:  true,
 		},
 	}, nil
+}
+
+// Logout revokes the session associated with the provided raw session token (sets revoked_at = NOW()).
+func (s *authService) Logout(ctx context.Context, rawSessionToken string) error {
+	token := strings.TrimSpace(rawSessionToken)
+	if token == "" {
+		return errors.New("empty session token")
+	}
+
+	tokenHash := utils.HashSessionToken(token)
+	session, err := s.sessionRepo.GetByTokenHash(ctx, tokenHash)
+	if err != nil {
+		if errors.Is(err, repository.ErrSessionNotFound) {
+			// Session already revoked or non-existent
+			return nil
+		}
+		return fmt.Errorf("failed to look up session: %w", err)
+	}
+
+	if err := s.sessionRepo.Revoke(ctx, session.ID); err != nil {
+		return fmt.Errorf("failed to revoke session: %w", err)
+	}
+
+	log.Printf("[AuthService] Session '%s' for user '%s' revoked successfully on logout", session.ID, session.UserID)
+	return nil
+}
+
+// GetActiveSessions returns all active sessions for a user.
+func (s *authService) GetActiveSessions(ctx context.Context, userID uuid.UUID) ([]model.Session, error) {
+	return s.sessionRepo.GetActiveSessionsForUser(ctx, userID)
 }
 
 // recordLoginAttempt persists audit logs to PostgreSQL with safe IP parsing.
