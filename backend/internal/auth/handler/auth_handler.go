@@ -242,3 +242,42 @@ func (h *AuthHandler) VerifyOTP(c fiber.Ctx) error {
 		"data":    authSession,
 	})
 }
+
+// Logout revokes the current session: POST /api/v1/auth/logout
+func (h *AuthHandler) Logout(c fiber.Ctx) error {
+	// Extract Bearer token from Authorization header or body
+	authHeader := c.Get("Authorization")
+	var token string
+	if strings.HasPrefix(authHeader, "Bearer ") {
+		token = strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer "))
+	}
+
+	if token == "" {
+		var body struct {
+			SessionToken string `json:"session_token"`
+		}
+		if err := c.Bind().Body(&body); err == nil && body.SessionToken != "" {
+			token = strings.TrimSpace(body.SessionToken)
+		}
+	}
+
+	if token == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"success": false,
+			"error":   "Missing session token to logout",
+		})
+	}
+
+	if err := h.authService.Logout(c.Context(), token); err != nil {
+		log.Printf("[AuthHandler.Logout] Error revoking session: %v", err)
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"success": false,
+			"error":   "Failed to revoke session",
+		})
+	}
+
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"success": true,
+		"message": "Logged out successfully",
+	})
+}

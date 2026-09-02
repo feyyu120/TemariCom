@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/cors"
 	"github.com/gofiber/fiber/v3/middleware/logger"
 
 	"TemariCom/config"
@@ -18,6 +19,13 @@ import (
 func main() {
 	app := fiber.New()
 	cfg := config.Load()
+
+	// Enable CORS for mobile clients and Expo Go
+	app.Use(cors.New(cors.Config{
+		AllowOrigins: []string{"*"},
+		AllowHeaders: []string{"Origin", "Content-Type", "Accept", "Authorization", "User-Agent"},
+		AllowMethods: []string{"GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"},
+	}))
 
 	db, err := database.Connect(context.Background(), cfg.DBURL)
 	if err != nil {
@@ -45,5 +53,6 @@ func main() {
 	auth.RegisterRoutes(api, db, emailService)
 
 	port := cfg.Port
+	log.Printf("TemariCom backend starting on port %s...", port)
 	log.Fatal(app.Listen(":"+port, fiber.ListenConfig{DisableStartupMessage: true}))
 }
