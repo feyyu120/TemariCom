@@ -5,15 +5,16 @@ import (
 	"log"
 	"time"
 
-	"github.com/gofiber/fiber/v3"
-	"github.com/gofiber/fiber/v3/middleware/cors"
-	"github.com/gofiber/fiber/v3/middleware/logger"
-
 	"TemariCom/config"
 	"TemariCom/internal/auth"
 	"TemariCom/pkg/database"
 	"TemariCom/pkg/email"
 	"TemariCom/pkg/middleware"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/compress"
+	"github.com/gofiber/fiber/v3/middleware/cors"
+	"github.com/gofiber/fiber/v3/middleware/logger"
 )
 
 func main() {
@@ -33,9 +34,17 @@ func main() {
 	}
 	defer db.Close()
 
-	// Initialize Resend Email Service
+	// Initialize Email Service
 	var emailService email.EmailService
-	if cfg.ResendAPIKey != "" {
+	if cfg.BrevoAPIKey != "" {
+		svc, err := email.NewBrevoEmailService(cfg.BrevoAPIKey, cfg.BrevoSenderEmail, cfg.BrevoSenderName)
+		if err != nil {
+			log.Printf("[Warning] Failed to initialize Brevo email service: %v", err)
+		} else {
+			emailService = svc
+			log.Printf("Brevo email service initialized successfully (Sender: %s <%s>)", cfg.BrevoSenderName, cfg.BrevoSenderEmail)
+		}
+	} else if cfg.ResendAPIKey != "" {
 		svc, err := email.NewResendEmailService(cfg.ResendAPIKey, cfg.ResendFromEmail)
 		if err != nil {
 			log.Printf("[Warning] Failed to initialize Resend email service: %v", err)
@@ -44,12 +53,15 @@ func main() {
 			log.Println("Resend email service initialized successfully")
 		}
 	} else {
-		log.Println("[Warning] RESEND_API_KEY not configured. Verification emails will be logged to console.")
+		log.Println("[Warning] Neither BREVO_API_KEY nor RESEND_API_KEY configured. Verification emails will be logged to console.")
 	}
 
 	api := app.Group("/api/v1")
 	api.Use(logger.New())
-	api.Use(middleware.TimeoutMiddleware(time.Second * 15)) // Allow adequate time for external email delivery & database operations
+	app.Use(compress.New(compress.Config{
+		Level: compress.LevelBestSpeed, // 1
+	}))
+	api.Use(middleware.TimeoutMiddleware(time.Second * 15)) // Adequate time for external email delivery, network latency & DB operations
 	auth.RegisterRoutes(api, db, emailService)
 
 	port := cfg.Port
