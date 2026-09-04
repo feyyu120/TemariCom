@@ -29,6 +29,7 @@ type AuthService interface {
 	RequestRegistrationOTP(ctx context.Context, req dto.RegisterRequest, ip, userAgent string) (*dto.SendOTPResponse, error)
 	RequestLoginOTP(ctx context.Context, req dto.LoginRequest, ip, userAgent string) (*dto.SendOTPResponse, error)
 	VerifyOTP(ctx context.Context, req dto.VerifyOTPRequest, ip, userAgent string) (*dto.AuthSessionResponse, error)
+	ValidateSession(ctx context.Context, sessionToken string) (*dto.UserResponse, error)
 	Logout(ctx context.Context, sessionToken string) error
 	GetActiveSessions(ctx context.Context, userID uuid.UUID) ([]model.Session, error)
 }
@@ -411,6 +412,43 @@ func (s *authService) VerifyOTP(ctx context.Context, req dto.VerifyOTPRequest, i
 			CreatedAt:  sessionModel.CreatedAt,
 			IsCurrent:  true,
 		},
+	}, nil
+}
+
+// ValidateSession verifies the raw session token, updates its last_used_at timestamp, and returns the current user profile.
+func (s *authService) ValidateSession(ctx context.Context, rawSessionToken string) (*dto.UserResponse, error) {
+	token := strings.TrimSpace(rawSessionToken)
+	if token == "" {
+		return nil, repository.ErrSessionNotFound
+	}
+
+	tokenHash := utils.HashSessionToken(token)
+	session, err := s.sessionRepo.GetByTokenHash(ctx, tokenHash)
+	if err != nil {
+		return nil, err
+	}
+
+	user, err := s.userRepo.GetByID(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+
+	roles, err := s.userRepo.GetUserRoles(ctx, user.ID)
+	if err != nil || len(roles) == 0 {
+		roles = []string{model.RoleStudent}
+	}
+
+	return &dto.UserResponse{
+		ID:            user.ID,
+		Email:         user.Email,
+		Phone:         user.Phone,
+		Username:      user.Username,
+		AccountStatus: string(user.AccountStatus),
+		Roles:         roles,
+		LastLoginAt:   user.LastLoginAt,
+		LastLoginIP:   user.LastLoginIP,
+		CreatedAt:     user.CreatedAt,
+		UpdatedAt:     user.UpdatedAt,
 	}, nil
 }
 

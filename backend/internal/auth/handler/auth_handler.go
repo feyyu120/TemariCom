@@ -165,7 +165,7 @@ func (h *AuthHandler) Login(c fiber.Ctx) error {
 	})
 }
 
-// VerifyOTP handles OTP verification: POST /api/v1/auth/verify-otp
+// VerifyOTP handles OTP verification
 // Verifies OTP for registration/login, creates a session, and returns authentication metadata.
 func (h *AuthHandler) VerifyOTP(c fiber.Ctx) error {
 	var req dto.VerifyOTPRequest
@@ -243,7 +243,43 @@ func (h *AuthHandler) VerifyOTP(c fiber.Ctx) error {
 	})
 }
 
-// Logout revokes the current session: POST /api/v1/auth/logout
+// Me validates the active session token and returns current user data: GET
+func (h *AuthHandler) Me(c fiber.Ctx) error {
+	authHeader := c.Get("Authorization")
+	var token string
+	if strings.HasPrefix(authHeader, "Bearer ") {
+		token = strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer "))
+	}
+
+	if token == "" {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+			"success": false,
+			"error":   "Missing or invalid session authorization token",
+		})
+	}
+
+	user, err := h.authService.ValidateSession(c.Context(), token)
+	if err != nil {
+		if errors.Is(err, repository.ErrSessionNotFound) {
+			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+				"success": false,
+				"error":   "Session has expired or was revoked",
+			})
+		}
+		log.Printf("[AuthHandler.Me] Error validating session: %v", err)
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"success": false,
+			"error":   "Failed to validate session",
+		})
+	}
+
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"success": true,
+		"data":    user,
+	})
+}
+
+// Logout revokes the current session: POST /
 func (h *AuthHandler) Logout(c fiber.Ctx) error {
 	// Extract Bearer token from Authorization header or body
 	authHeader := c.Get("Authorization")
