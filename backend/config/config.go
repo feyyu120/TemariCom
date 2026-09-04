@@ -8,10 +8,13 @@ import (
 )
 
 type Config struct {
-	DBURL           string
-	Port            string
-	ResendAPIKey    string
-	ResendFromEmail string
+	DBURL            string
+	Port             string
+	BrevoAPIKey      string
+	BrevoSenderEmail string
+	BrevoSenderName  string
+	ResendAPIKey     string
+	ResendFromEmail  string
 }
 
 func Load() *Config {
@@ -23,7 +26,24 @@ func Load() *Config {
 
 	port := os.Getenv("PORT")
 	if port == "" {
-		port = "8080"
+		port = "3000"
+	}
+
+	brevoKey := os.Getenv("BREVO_API_KEY")
+	brevoSender := os.Getenv("BREVO_SENDER_EMAIL")
+	if brevoSender == "" {
+		brevoSender = os.Getenv("BREVO_FROM_EMAIL")
+	}
+	if brevoSender == "" {
+		brevoSender = os.Getenv("RESEND_FROM_EMAIL")
+	}
+	if brevoSender == "" {
+		brevoSender = "contact@temaricom.com"
+	}
+
+	brevoName := os.Getenv("BREVO_SENDER_NAME")
+	if brevoName == "" {
+		brevoName = "TemariCom"
 	}
 
 	resendKey := os.Getenv("RESEND_API_KEY")
@@ -37,9 +57,12 @@ func Load() *Config {
 	}
 
 	return &Config{
-		DBURL:           os.Getenv("DB_URL"),
-		Port:            port,
-		ResendAPIKey:    resendKey,
-		ResendFromEmail: resendFrom,
+		DBURL:            os.Getenv("DB_URL"),
+		Port:             port,
+		BrevoAPIKey:      brevoKey,
+		BrevoSenderEmail: brevoSender,
+		BrevoSenderName:  brevoName,
+		ResendAPIKey:     resendKey,
+		ResendFromEmail:  resendFrom,
 	}
 }

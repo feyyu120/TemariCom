@@ -20,8 +20,8 @@ import (
 const (
 	OTPExpiryDuration       = 5 * time.Minute
 	MaxOTPAttempts          = 5
-	MaxDailyRegistrationOTP = 5 // Max 5 verification codes per 24h per identifier
-	MaxDailyLoginOTP        = 3 // Max 3 verification codes per 24h per identifier
+	MaxDailyRegistrationOTP = 5 // Max 5 verification codes per 3h per identifier
+	MaxDailyLoginOTP        = 3 // Max 3 verification codes per 3h per identifier
 	OTPRateLimitWindow      = 3 * time.Hour
 )
 
@@ -58,7 +58,7 @@ func NewAuthService(
 }
 
 // RequestRegistrationOTP generates an OTP for registration, stores the hash, and delivers it via email.
-// Rate limited to a maximum of 5 requests per 24 hours per identifier.
+// Rate limited to a maximum of 5 requests per 3 hours per identifier.
 func (s *authService) RequestRegistrationOTP(ctx context.Context, req dto.RegisterRequest, ip, userAgent string) (*dto.SendOTPResponse, error) {
 	var identifier string
 	var isEmail bool
@@ -475,7 +475,10 @@ func (s *authService) recordLoginAttempt(
 		FailureReason: reason,
 	}
 
-	if err := s.loginAttemptRepo.Record(ctx, attempt); err != nil {
+	auditCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	if err := s.loginAttemptRepo.Record(auditCtx, attempt); err != nil {
 		log.Printf("[AuthService.recordLoginAttempt] Warning: Failed to record login attempt in database: %v", err)
 		return err
 	}
