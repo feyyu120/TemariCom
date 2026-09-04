@@ -43,7 +43,7 @@ module.exports = {
         },
         // Interaction / Selected (Used across both modes)
         active: {
-          DEFAULT: "#1D2B53", // Primary interaction accent
+          DEFAULT: "#373d51", // Primary interaction accent
           text: "#F2F3F5",    // Always near-white inside active buttons
         },
         // Badges & Status
