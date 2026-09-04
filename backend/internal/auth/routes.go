@@ -44,6 +44,7 @@ func RegisterRoutes(router fiber.Router, db *pgxpool.Pool, emailService email.Em
 	})
 
 	// Routes
+	group.Get("/me", authHandler.Me)
 	group.Post("/register", authHandler.Register)
 	group.Post("/login", authHandler.Login)
 	group.Post("/verify-otp", authHandler.VerifyOTP)
