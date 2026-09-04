@@ -96,37 +96,43 @@ func (r *pgxUserRepository) Create(ctx context.Context, user *model.User) (*mode
 	return &created, nil
 }
 
-// CreateWithRole executes an atomic transaction to insert the user and assign a default role.
+// CreateWithRole executes an atomic transaction with a CTE to insert the user and assign a default role in a single round-trip.
 func (r *pgxUserRepository) CreateWithRole(ctx context.Context, user *model.User, roleName string) (*model.User, error) {
-	tx, err := r.db.Begin(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("failed to begin transaction: %w", err)
-	}
-	defer tx.Rollback(ctx)
-
-	// Step 1: Create user record
-	insertUserQuery := `
-		INSERT INTO users (
-			email,
-			username,
-			phone,
-			account_status
-		) VALUES (
-			$1, $2, $3, $4
+	cteQuery := `
+		WITH new_user AS (
+			INSERT INTO users (
+				email,
+				username,
+				phone,
+				account_status
+			) VALUES (
+				$1, $2, $3, $4
+			)
+			RETURNING 
+				id, email, username, phone, account_status, 
+				last_login_at, last_login_ip, created_at, updated_at
+		),
+		assigned_role AS (
+			INSERT INTO user_roles (user_id, role_id)
+			SELECT new_user.id, roles.id
+			FROM new_user, roles
+			WHERE roles.name = $5
 		)
-		RETURNING 
+		SELECT 
 			id, email, username, phone, account_status, 
 			last_login_at, last_login_ip, created_at, updated_at
+		FROM new_user
 	`
 
 	var created model.User
-	err = tx.QueryRow(
+	err := r.db.QueryRow(
 		ctx,
-		insertUserQuery,
+		cteQuery,
 		user.Email,
 		user.Username,
 		user.Phone,
 		user.AccountStatus,
+		roleName,
 	).Scan(
 		&created.ID,
 		&created.Email,
@@ -151,33 +157,10 @@ func (r *pgxUserRepository) CreateWithRole(ctx context.Context, user *model.User
 				return nil, ErrDuplicatePhone
 			}
 		}
-		return nil, fmt.Errorf("failed to create user in transaction: %w", err)
-	}
-
-	// Step 2: Find role_id for roleName
-	var roleID uuid.UUID
-	findRoleQuery := `SELECT id FROM roles WHERE name = $1`
-	err = tx.QueryRow(ctx, findRoleQuery, roleName).Scan(&roleID)
-	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, fmt.Errorf("%w: '%s'", ErrRoleNotFound, roleName)
 		}
-		return nil, fmt.Errorf("failed to find role '%s': %w", roleName, err)
-	}
-
-	// Step 3: Assign role to user in user_roles
-	assignRoleQuery := `
-		INSERT INTO user_roles (user_id, role_id)
-		VALUES ($1, $2)
-	`
-	_, err = tx.Exec(ctx, assignRoleQuery, created.ID, roleID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to assign role to user in transaction: %w", err)
-	}
-
-	// Step 4: Commit transaction
-	if err := tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("failed to commit registration transaction: %w", err)
+		return nil, fmt.Errorf("failed to create user with role: %w", err)
 	}
 
 	return &created, nil
