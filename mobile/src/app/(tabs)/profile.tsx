@@ -2,13 +2,13 @@ import React, { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Badge, Button, Card, ScreenContainer } from '@/components';
+import { Badge, Button, Card, ProfileSkeleton, ScreenContainer } from '@/components';
 import { AuthModal, useAuth } from '@/features/auth';
 import { useTheme } from '@/theme';
 
 export default function ProfileScreen() {
   const { isDark, toggleTheme, colors } = useTheme();
-  const { isAuthenticated, user, signOut } = useAuth();
+  const { isAuthenticated, user, signOut, isLoading } = useAuth();
   const [authModalVisible, setAuthModalVisible] = useState(false);
 
   const displayName = user?.username || user?.email?.split('@')[0] || 'Temari Student';
@@ -20,13 +20,15 @@ export default function ProfileScreen() {
         edges={['top']}
         className="flex-1 bg-background-light dark:bg-background"
       >
+        {isLoading ? (
+          <ProfileSkeleton />
+        ) : (
+          <ScrollView
+            contentContainerStyle={{ padding: 20, paddingBottom: 40 }}
+            showsVerticalScrollIndicator={false}
+          >
+            {isAuthenticated && user ? (
 
-        <ScrollView
-          contentContainerStyle={{ padding: 20, paddingBottom: 40 }}
-          showsVerticalScrollIndicator={false}
-        >
-
-        {isAuthenticated && user ? (
           /* ================= Authenticated Student Profile ================= */
           <>
             {/* Main Profile Card */}
@@ -140,6 +142,8 @@ export default function ProfileScreen() {
           </Card>
         )}
       </ScrollView>
+      )}
+
 
       {/* Global Auth Modal */}
       <AuthModal
