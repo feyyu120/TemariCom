@@ -22,7 +22,7 @@ export interface AuthContextValue {
   isAuthenticated: boolean;
   isLoading: boolean;
   lastOtpDetails: SendOTPResponse | null;
-  requestRegister: (email?: string, phone?: string) => Promise<SendOTPResponse>;
+  requestRegister: (email: string) => Promise<SendOTPResponse>;
   requestLogin: (identifier: string) => Promise<SendOTPResponse>;
   verifyOTP: (
     identifier: string,
@@ -109,11 +109,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
   /**
    * Request registration OTP
    */
-  const requestRegister = async (email?: string, phone?: string): Promise<SendOTPResponse> => {
-    const res = await authService.register({ email, phone });
+  const requestRegister = async (email: string): Promise<SendOTPResponse> => {
+    const res = await authService.register({ email });
     setLastOtpDetails(res);
     return res;
   };
+
 
   /**
    * Request login OTP (checks active sessions for in-app approval vs email)

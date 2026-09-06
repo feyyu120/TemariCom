@@ -59,10 +59,10 @@ export default function ChatScreen() {
             }
           >
             <Text className="text-2xl font-bold text-textPrimary-light dark:text-textPrimary mb-2 text-center">
-              Chat
+              Student Messages
             </Text>
             <Text className="text-sm text-textSecondary-light dark:text-textSecondary text-center leading-relaxed">
-              Direct student messages, department group chats, and community channels.
+              Connect directly with classmates, study groups, campus departments, and tutors.
             </Text>
           </ScrollView>
         )}

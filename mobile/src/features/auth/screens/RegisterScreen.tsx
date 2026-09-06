@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -8,9 +10,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
+
 import { Ionicons } from '@expo/vector-icons';
-import { Button, Card } from '@/components';
 import { useTheme } from '@/theme';
+import { AuthHelpModal } from '../components/AuthHelpModal';
 import { useAuth } from '../context/AuthContext';
 import { SendOTPResponse } from '../types';
 
@@ -29,32 +32,48 @@ export function RegisterScreen({
   const { requestRegister } = useAuth();
 
   const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [helpModalVisible, setHelpModalVisible] = useState(false);
+
+  // Email format validation
+  const isValidEmail = (val: string) => {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    return emailRegex.test(val.trim());
+  };
+
+  const isFormValid = agreedToTerms && isValidEmail(email);
 
   const handleSubmit = async () => {
-    const trimmedEmail = email.trim();
-    const trimmedPhone = phone.trim();
+    const trimmedEmail = email.trim().toLowerCase();
 
-    if (!trimmedEmail && !trimmedPhone) {
-      setErrorMessage('Please enter your university email or phone number');
+    if (!trimmedEmail) {
+      setErrorMessage('Please enter your email address');
+      return;
+    }
+
+    if (!isValidEmail(trimmedEmail)) {
+      setErrorMessage('Please enter a valid email address (e.g. student@gmail.com)');
+      return;
+    }
+
+    if (!agreedToTerms) {
+      setErrorMessage('Please agree to the Terms of Service and Privacy Policy');
       return;
     }
 
     try {
       setLoading(true);
       setErrorMessage(null);
-      const res = await requestRegister(
-        trimmedEmail ? trimmedEmail : undefined,
-        trimmedPhone ? trimmedPhone : undefined
-      );
+      const res = await requestRegister(trimmedEmail);
       onSuccess(res, {
-        email: trimmedEmail || undefined,
-        phone: trimmedPhone || undefined,
+        email: trimmedEmail,
       });
     } catch (err: any) {
-      setErrorMessage(err?.message || 'Failed to send registration code. Please try again.');
+      setErrorMessage(
+        err?.message || 'Failed to send verification code. Please try again.'
+      );
     } finally {
       setLoading(false);
     }
@@ -65,136 +84,214 @@ export function RegisterScreen({
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      className="flex-1"
+      className="flex-1 bg-background-light dark:bg-background"
     >
       <ScrollView
-        contentContainerStyle={{ flexGrow: 1, padding: 24, justifyContent: 'center' }}
+        contentContainerStyle={{
+          flexGrow: 1,
+          paddingHorizontal: 20,
+          paddingVertical: 16,
+          justifyContent: 'space-between',
+        }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {/* Close Button */}
-        {onClose && (
-          <Pressable
-            onPress={onClose}
-            className="self-end p-2 -mr-2 mb-2 rounded-full active:opacity-70"
-            accessibilityRole="button"
-            accessibilityLabel="Close"
-          >
-            <Ionicons name="close" size={24} color={iconColor} />
-          </Pressable>
-        )}
+        <View>
+          {/* Top Bar: Close (Left) + FAQ Help (Right) */}
+          <View className="flex-row items-center justify-between mb-4">
+            {onClose ? (
+              <Pressable
+                onPress={onClose}
+                className="p-2 -ml-2 rounded-full active:opacity-70"
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+              >
+                <Ionicons name="close" size={24} color={iconColor} />
+              </Pressable>
+            ) : (
+              <View className="w-8" />
+            )}
 
-        {/* Brand Header */}
-        <View className="items-center mb-8">
-          <View className="w-16 h-16 rounded-2xl bg-active items-center justify-center mb-4 border border-border-light dark:border-border">
-            <Text className="text-2xl font-bold text-active-text">TC</Text>
+            <Pressable
+              onPress={() => setHelpModalVisible(true)}
+              className="p-2 -mr-2 rounded-full active:opacity-70"
+              accessibilityRole="button"
+              accessibilityLabel="Help and FAQ"
+            >
+              <Ionicons
+                name="help-circle-outline"
+                size={24}
+                color={iconColor}
+              />
+            </Pressable>
           </View>
-          <Text className="text-2xl font-bold text-textPrimary-light dark:text-textPrimary tracking-tight">
-            Join TemariCom
-          </Text>
-          <Text className="text-sm text-textSecondary-light dark:text-textSecondary text-center mt-1.5 px-4">
-            Connect with students, tutors, marketplace, and campus life across Ethiopia.
-          </Text>
+
+          {/* Hero Header: Stylized TC Logo Badge + Title + Subtitle */}
+          <View className="items-center mb-6">
+            <View className="w-16 h-16 rounded-2xl bg-black border border-[#232B3A] items-center justify-center mb-4 shadow-sm overflow-hidden">
+              <Image
+                source={require('@assets/logo.png')}
+                className="w-11 h-11"
+                resizeMode="contain"
+              />
+            </View>
+
+
+            <Text className="text-2xl font-bold tracking-tight text-textPrimary-light dark:text-white text-center">
+              Join TemariCom
+            </Text>
+
+            <Text className="text-sm text-textSecondary-light dark:text-[#9EA4B0] text-center mt-2 px-2 leading-relaxed">
+              Connect with students, tutors and campus life across Ethiopia.
+            </Text>
+          </View>
+
+          {/* Form Card Container */}
+          <View className="p-5 rounded-3xl bg-surface-light dark:bg-[#12161F] border border-border-light dark:border-[#1E2534] shadow-sm">
+            {/* Field Label */}
+            <Text className="text-[11px] font-bold uppercase tracking-wider text-textSecondary-light dark:text-[#8E95A3] mb-2.5">
+              EMAIL ADDRESS
+            </Text>
+
+            {/* Email Input Field */}
+            <View className="flex-row items-center bg-background-light dark:bg-[#0B0E14] border border-border-light dark:border-[#212836] rounded-xl px-3.5 py-3.5 mb-3">
+              <Ionicons
+                name="school-outline"
+                size={20}
+                color="#8E95A3"
+                style={{ marginRight: 10 }}
+              />
+              <TextInput
+                value={email}
+                onChangeText={(text) => {
+                  setEmail(text);
+                  if (errorMessage) setErrorMessage(null);
+                }}
+                placeholder="e.g. student@gmail.com"
+                placeholderTextColor="#6B7280"
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="email-address"
+                returnKeyType="done"
+                onSubmitEditing={isFormValid ? handleSubmit : undefined}
+                className="flex-1 text-base text-textPrimary-light dark:text-white"
+                cursorColor="#FFFFFF"
+              />
+              {email.length > 0 && (
+                 <Pressable
+                  onPress={() => setEmail('')}
+                  className="p-1 active:opacity-70"
+                >
+                  <Ionicons name="close-circle" size={18} color="#6B7280" />
+                </Pressable>
+              )}
+            </View>
+
+            {/* Error Message Alert Box */}
+            {errorMessage && (
+              <View className="flex-row items-center mb-3 p-3 rounded-xl bg-red-500/10 border border-red-500/20">
+                <Ionicons
+                  name="alert-circle"
+                  size={18}
+                  color="#EF4444"
+                  style={{ marginRight: 8 }}
+                />
+                <Text className="flex-1 text-xs font-medium text-red-500 leading-relaxed">
+                  {errorMessage}
+                </Text>
+              </View>
+            )}
+
+            {/* Create Account Action Button */}
+            <Pressable
+              onPress={isFormValid && !loading ? handleSubmit : undefined}
+              disabled={!isFormValid || loading}
+              className={`w-full py-3.5 rounded-xl items-center justify-center transition-all ${
+                isFormValid
+                  ? 'bg-[#2A354A] dark:bg-[#253043] border border-transparent active:opacity-80'
+                  : 'bg-[#1C2230] dark:bg-[#1A212E] border border-transparent opacity-60'
+              }`}
+              accessibilityRole="button"
+              accessibilityLabel="Create Account"
+            >
+              {loading ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Text
+                  className={`text-sm font-bold ${
+                    isFormValid
+                      ? 'text-white'
+                      : 'text-textSecondary-light dark:text-[#6D7787]'
+                  }`}
+                >
+                  Create Account
+                </Text>
+              )}
+            </Pressable>
+
+            {/* Terms of Service & Privacy Policy Radio Row */}
+            <Pressable
+              onPress={() => setAgreedToTerms((prev) => !prev)}
+              className="flex-row items-start mt-4 pt-1 active:opacity-75"
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: agreedToTerms }}
+              accessibilityLabel="Agree to Terms of Service and Privacy Policy"
+            >
+              {/* Radio Circle */}
+              <View
+                className={`w-5 h-5 rounded-full items-center justify-center mr-3 mt-0.5 border ${
+                  agreedToTerms
+                    ? 'bg-white border-white'
+                    : 'bg-transparent border-gray-400 dark:border-[#4B5565]'
+                }`}
+              >
+                {agreedToTerms && (
+                  <Ionicons name="checkmark" size={13} color="#000000" />
+                )}
+              </View>
+
+              {/* Terms Text */}
+              <Text className="flex-1 text-xs leading-5 text-textSecondary-light dark:text-[#9EA4B0]">
+                I agree to the{' '}
+                <Text className="underline font-semibold text-textPrimary-light dark:text-white">
+                  Terms of Service
+                </Text>{' '}
+                and{' '}
+                <Text className="underline font-semibold text-textPrimary-light dark:text-white">
+                  Privacy Policy
+                </Text>
+                .
+              </Text>
+            </Pressable>
+          </View>
         </View>
 
-        {/* Form Card */}
-        <Card className="mb-6">
-          {/* Email Field */}
-          <Text className="text-xs font-semibold uppercase tracking-wider text-textSecondary-light dark:text-textSecondary mb-2">
-            University Email
-          </Text>
-
-          <View className="flex-row items-center bg-background-light dark:bg-background border border-border-light dark:border-border rounded-medium px-3.5 py-3 mb-4">
-            <Ionicons
-              name="school-outline"
-              size={20}
-              color={colors.textTertiary}
-              style={{ marginRight: 10 }}
-            />
-            <TextInput
-              value={email}
-              onChangeText={(text) => {
-                setEmail(text);
-                if (errorMessage) setErrorMessage(null);
-              }}
-              placeholder="e.g. student@astu.edu.et"
-              placeholderTextColor={colors.textTertiary}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="email-address"
-              returnKeyType="next"
-              className="flex-1 text-base text-textPrimary-light dark:text-textPrimary"
-              cursorColor={colors.active}
-            />
-          </View>
-
-          {/* Optional Phone Field */}
-          <Text className="text-xs font-semibold uppercase tracking-wider text-textSecondary-light dark:text-textSecondary mb-2">
-            Phone Number (Optional)
-          </Text>
-
-          <View className="flex-row items-center bg-background-light dark:bg-background border border-border-light dark:border-border rounded-medium px-3.5 py-3">
-            <Ionicons
-              name="call-outline"
-              size={20}
-              color={colors.textTertiary}
-              style={{ marginRight: 10 }}
-            />
-            <TextInput
-              value={phone}
-              onChangeText={(text) => {
-                setPhone(text);
-                if (errorMessage) setErrorMessage(null);
-              }}
-              placeholder="e.g. +251911223344"
-              placeholderTextColor={colors.textTertiary}
-              keyboardType="phone-pad"
-              returnKeyType="go"
-              onSubmitEditing={handleSubmit}
-              className="flex-1 text-base text-textPrimary-light dark:text-textPrimary"
-              cursorColor={colors.active}
-            />
-          </View>
-
-          {/* Error Message Box */}
-          {errorMessage && (
-            <View className="flex-row items-center mt-3 p-2.5 rounded-medium bg-danger/10 border border-danger/20">
-              <Ionicons
-                name="alert-circle"
-                size={18}
-                color={colors.danger}
-                style={{ marginRight: 6 }}
-              />
-              <Text className="flex-1 text-xs font-medium text-danger">
-                {errorMessage}
-              </Text>
-            </View>
-          )}
-
-          {/* Submit Button */}
-          <Button
-            title="Create Account"
-            variant="primary"
-            size="lg"
-            loading={loading}
-            onPress={handleSubmit}
-            className="mt-5"
-          />
-        </Card>
-
-        {/* Switch to Login */}
-        <View className="flex-row items-center justify-center py-3">
-          <Text className="text-sm text-textSecondary-light dark:text-textSecondary">
+        {/* Footer: Switch to Sign In */}
+        <View className="flex-row items-center justify-center py-4">
+          <Text className="text-sm text-textSecondary-light dark:text-[#9EA4B0]">
             Already have an account?{' '}
           </Text>
-          <Pressable onPress={onSwitchToLogin} className="active:opacity-70">
-            <Text className="text-sm font-bold text-textPrimary-light dark:text-textPrimary underline">
+          <Pressable
+            onPress={onSwitchToLogin}
+            className="py-1 active:opacity-70"
+            accessibilityRole="button"
+            accessibilityLabel="Sign in"
+          >
+            <Text className="text-sm font-bold text-textPrimary-light dark:text-white underline">
               Sign in
             </Text>
           </Pressable>
         </View>
       </ScrollView>
+
+      {/* Help / FAQ Modal */}
+      <AuthHelpModal
+        visible={helpModalVisible}
+        type="register"
+        onClose={() => setHelpModalVisible(false)}
+      />
     </KeyboardAvoidingView>
   );
 }
 
+export default RegisterScreen;

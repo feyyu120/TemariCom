@@ -19,9 +19,9 @@ export const authService = {
    * POST /api/v1/auth/register
    */
   async register(req: RegisterRequest): Promise<SendOTPResponse> {
+    const cleanEmail = req.email.trim().toLowerCase();
     const payload: RegisterRequest = {
-      email: req.email?.trim() || undefined,
-      phone: req.phone?.trim() || undefined,
+      email: cleanEmail,
     };
 
     const response = await apiClient.post<SendOTPResponse>('/auth/register', payload, {
@@ -32,10 +32,11 @@ export const authService = {
     // Guarantee identifier is populated
     return {
       ...data,
-      identifier: data?.identifier || payload.email || payload.phone || '',
+      identifier: data?.identifier || cleanEmail,
       purpose: (data?.purpose || 'registration') as AuthPurpose,
     };
   },
+
 
   /**
    * Request OTP code to log in an existing user
