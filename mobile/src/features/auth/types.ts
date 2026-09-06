@@ -32,9 +32,9 @@ export interface Session {
 }
 
 export interface RegisterRequest {
-  email?: string;
-  phone?: string;
+  email: string;
 }
+
 
 export interface LoginRequest {
   identifier: string;

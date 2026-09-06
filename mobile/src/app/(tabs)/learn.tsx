@@ -59,10 +59,10 @@ export default function LearnScreen() {
             }
           >
             <Text className="text-2xl font-bold text-textPrimary-light dark:text-textPrimary mb-2 text-center">
-              Learn
+              Learning Hub
             </Text>
             <Text className="text-sm text-textSecondary-light dark:text-textSecondary text-center leading-relaxed">
-              Campus courses, study resources, past exams, and tutor booking will appear here.
+              Find verified peer tutors, past university exams, department course notes, and study resources.
             </Text>
           </ScrollView>
         )}

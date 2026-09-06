@@ -28,11 +28,6 @@ export const darkColors: ThemeColors = {
 
 /**
  * Light Mode Palette
- * - Near-white background (#F7F8FA) to avoid glare.
- * - Crisp near-black text (#17191D).
- * - Consistent primary interaction color #1D2B53.
- * - Red for unread messages / danger states (#E53935).
- * - Neutral dark badge for verification.
  */
 export const lightColors: ThemeColors = {
   background: '#F7F8FA',
