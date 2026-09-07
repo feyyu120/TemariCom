@@ -1,5 +1,5 @@
-import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import React, { memo } from 'react';
+import { Animated, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useDrawer } from '@/context/DrawerContext';
@@ -14,9 +14,10 @@ export interface TopBarProps {
   showBack?: boolean;
   onBackPress?: () => void;
   className?: string;
+  translateY?: Animated.Value;
 }
 
-export function TopBar({
+export const TopBar = memo(function TopBar({
   title = 'TemariCom',
   onMenuPress,
   onSearchPress,
@@ -25,6 +26,7 @@ export function TopBar({
   showBack = false,
   onBackPress,
   className = '',
+  translateY,
 }: TopBarProps) {
   const router = useRouter();
   const { colors, isDark } = useTheme();
@@ -48,7 +50,7 @@ export function TopBar({
 
   const iconColor = isDark ? colors.iconPrimary : colors.iconPrimary;
 
-  return (
+  const topBarContent = (
     <View
       className={`w-full flex-row items-center justify-between px-4 py-2 bg-background-light dark:bg-background ${className}`}
     >
@@ -80,11 +82,11 @@ export function TopBar({
       </View>
 
       {/* Right Area: Search Icon + Bell Icon with Red Badge */}
-      <View className="flex-row items-center space-x-3">
+      <View className="flex-row items-center gap-2">
         {/* Search Action */}
         <Pressable
           onPress={onSearchPress}
-          className="p-2 mr-1 rounded-full active:opacity-70"
+          className="p-2 rounded-full active:opacity-70"
           accessibilityRole="button"
           accessibilityLabel="Search"
         >
@@ -111,4 +113,16 @@ export function TopBar({
       </View>
     </View>
   );
-}
+
+  if (translateY) {
+    return (
+      <Animated.View style={{ transform: [{ translateY }] }}>
+        {topBarContent}
+      </Animated.View>
+    );
+  }
+
+  return topBarContent;
+});
+
+export default TopBar;

@@ -1,9 +1,9 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
+  BackHandler,
   Dimensions,
   Easing,
-  Modal,
   PanResponder,
   Pressable,
   ScrollView,
@@ -89,19 +89,32 @@ export const SideBar = memo(function SideBar({
   const [accountDropdownOpen, setAccountDropdownOpen] = useState(false);
   const [authModalVisible, setAuthModalVisible] = useState(false);
 
-  // Controlled mount lifecycle to eliminate trace/flicker on open/close
-  const [isMounted, setIsMounted] = useState(visible);
-  const translateX = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
-  const backdropOpacity = useRef(new Animated.Value(0)).current;
-  const isClosingRef = useRef(false);
+  // Pre-rendered overlay lifecycle with instant pointerEvents control
+  const [pointerEvents, setPointerEvents] = useState<'auto' | 'none'>(
+    visible ? 'auto' : 'none'
+  );
+  const translateX = useRef(new Animated.Value(visible ? 0 : -DRAWER_WIDTH)).current;
+  const backdropOpacity = useRef(new Animated.Value(visible ? 1 : 0)).current;
 
+  // Handle hardware Back button on Android
   useEffect(() => {
     if (visible) {
-      isClosingRef.current = false;
-      setIsMounted(true);
-      translateX.setValue(-DRAWER_WIDTH);
-      backdropOpacity.setValue(0);
+      const onBackPress = () => {
+        onClose?.();
+        return true;
+      };
+      const subscription = BackHandler.addEventListener(
+        'hardwareBackPress',
+        onBackPress
+      );
+      return () => subscription.remove();
+    }
+  }, [visible, onClose]);
 
+  // Smooth slide in/out animations with zero layout thrashing
+  useEffect(() => {
+    if (visible) {
+      setPointerEvents('auto');
       Animated.parallel([
         Animated.timing(translateX, {
           toValue: 0,
@@ -115,8 +128,7 @@ export const SideBar = memo(function SideBar({
           useNativeDriver: true,
         }),
       ]).start();
-    } else if (isMounted && !isClosingRef.current) {
-      isClosingRef.current = true;
+    } else {
       Animated.parallel([
         Animated.timing(translateX, {
           toValue: -DRAWER_WIDTH,
@@ -131,8 +143,7 @@ export const SideBar = memo(function SideBar({
         }),
       ]).start(({ finished }) => {
         if (finished) {
-          setIsMounted(false);
-          isClosingRef.current = false;
+          setPointerEvents('none');
           setAccountDropdownOpen(false);
         }
       });
@@ -210,379 +221,365 @@ export const SideBar = memo(function SideBar({
   const iconColor = isDark ? '#9EA4B0' : '#5E6573';
   const textColor = isDark ? '#F2F3F5' : '#17191D';
 
-  if (!isMounted) {
-    return (
-      <AuthModal
-        visible={authModalVisible}
-        onClose={() => setAuthModalVisible(false)}
-      />
-    );
-  }
-
   return (
     <>
-      <Modal
-        visible={isMounted}
-        transparent={true}
-        statusBarTranslucent={true}
-        hardwareAccelerated={true}
-        animationType="none"
-        onRequestClose={handleClose}
+      {/* Absolute Root Overlay - Pre-rendered at app launch for zero layout shift */}
+      <View
+        pointerEvents={pointerEvents}
+        style={styles.overlayContainer}
       >
-        <View style={StyleSheet.absoluteFillObject}>
-          {/* Telegram-style Subtle Dimmed Backdrop (underlying screen remains crisp and visible) */}
-          <Animated.View
-            style={[
-              StyleSheet.absoluteFillObject,
-              {
-                backgroundColor: 'rgba(0, 0, 0, 0.42)',
-                opacity: backdropOpacity,
-              },
-            ]}
-          >
-            <Pressable
-              style={StyleSheet.absoluteFillObject}
-              onPress={handleClose}
-              accessibilityRole="button"
-              accessibilityLabel="Close sidebar"
-            />
-          </Animated.View>
+        {/* Telegram-style Subtle Dimmed Backdrop */}
+        <Animated.View
+          style={[
+            StyleSheet.absoluteFillObject,
+            {
+              backgroundColor: 'rgba(0, 0, 0, 0.42)',
+              opacity: backdropOpacity,
+            },
+          ]}
+        >
+          <Pressable
+            style={StyleSheet.absoluteFillObject}
+            onPress={handleClose}
+            accessibilityRole="button"
+            accessibilityLabel="Close sidebar"
+          />
+        </Animated.View>
 
-          {/* Drawer Panel */}
-          <Animated.View
-            {...drawerPanResponder.panHandlers}
-            style={[
-              styles.drawer,
-              {
-                width: DRAWER_WIDTH,
-                transform: [{ translateX }],
-                backgroundColor: isDark ? colors.background : colors.surface,
-                borderRightColor: colors.border,
-                paddingTop: Math.max(insets.top, 20) + 6,
-              },
-            ]}
-            className="border-r justify-between"
-          >
-            <View className="flex-1">
-              {/* ================= TELEGRAM-STYLE SEAMLESS TOP PROFILE ================= */}
-              {isAuthenticated && user ? (
-                <View className="px-4 pb-2">
-                  {/* Top Row: Avatar on Left, Sun/Moon Theme Toggle on Right */}
-                  <View className="flex-row items-center justify-between mb-3.5">
-                    {/* Large Circular Avatar */}
-                    <View className="w-16 h-16 rounded-full bg-[#5B96F7] items-center justify-center shadow-sm">
-                      <Text className="text-2xl font-bold text-white">
-                        {displayName.charAt(0).toUpperCase()}
-                      </Text>
-                    </View>
-
-                    {/* Clean Sun/Moon Dark/Light Mode Toggle */}
-                    <Pressable
-                      onPress={toggleTheme}
-                      className="w-10 h-10 rounded-full items-center justify-center active:opacity-60"
-                      accessibilityRole="button"
-                      accessibilityLabel="Toggle dark mode"
-                    >
-                      <Ionicons
-                        name={isDark ? 'sunny' : 'moon-outline'}
-                        size={22}
-                        color={isDark ? '#F2F3F5' : '#17191D'}
-                      />
-                    </Pressable>
+        {/* Drawer Panel */}
+        <Animated.View
+          {...drawerPanResponder.panHandlers}
+          style={[
+            styles.drawer,
+            {
+              width: DRAWER_WIDTH,
+              transform: [{ translateX }],
+              backgroundColor: isDark ? colors.background : colors.surface,
+              borderRightColor: colors.border,
+              paddingTop: Math.max(insets.top, 20) + 6,
+            },
+          ]}
+          className="border-r justify-between"
+        >
+          <View className="flex-1">
+            {/* ================= TELEGRAM-STYLE SEAMLESS TOP PROFILE ================= */}
+            {isAuthenticated && user ? (
+              <View className="px-4 pb-2">
+                {/* Top Row: Avatar on Left, Sun/Moon Theme Toggle on Right */}
+                <View className="flex-row items-center justify-between mb-3.5">
+                  {/* Large Circular Avatar */}
+                  <View className="w-16 h-16 rounded-full bg-[#5B96F7] items-center justify-center shadow-sm">
+                    <Text className="text-2xl font-bold text-white">
+                      {displayName.charAt(0).toUpperCase()}
+                    </Text>
                   </View>
 
-                  {/* Name & Phone Row with Dropdown Chevron */}
+                  {/* Clean Sun/Moon Dark/Light Mode Toggle */}
                   <Pressable
-                    onPress={() => setAccountDropdownOpen((prev) => !prev)}
-                    className="flex-row items-center justify-between active:opacity-75 py-1"
+                    onPress={toggleTheme}
+                    className="w-10 h-10 rounded-full items-center justify-center active:opacity-60"
+                    accessibilityRole="button"
+                    accessibilityLabel="Toggle dark mode"
                   >
-                    <View className="flex-1 mr-2">
-                      <View className="flex-row items-center">
+                    <Ionicons
+                      name={isDark ? 'sunny' : 'moon-outline'}
+                      size={22}
+                      color={isDark ? '#F2F3F5' : '#17191D'}
+                    />
+                  </Pressable>
+                </View>
+
+                {/* Name & Phone Row with Dropdown Chevron */}
+                <Pressable
+                  onPress={() => setAccountDropdownOpen((prev) => !prev)}
+                  className="flex-row items-center justify-between active:opacity-75 py-1"
+                >
+                  <View className="flex-1 mr-2">
+                    <View className="flex-row items-center">
+                      <Text
+                        numberOfLines={1}
+                        className="text-[15px] font-bold mr-1.5"
+                        style={{ color: textColor }}
+                      >
+                        {displayName}
+                      </Text>
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={15}
+                        color={colors.verification}
+                      />
+                    </View>
+                    <Text
+                      numberOfLines={1}
+                      className="text-xs mt-0.5 font-medium"
+                      style={{ color: isDark ? colors.textSecondary : '#5F636B' }}
+                    >
+                      {displayIdentifier}
+                    </Text>
+                  </View>
+
+                  {/* Dropdown Chevron */}
+                  <Ionicons
+                    name={accountDropdownOpen ? 'chevron-up' : 'chevron-down'}
+                    size={20}
+                    color={isDark ? colors.textSecondary : '#17191D'}
+                  />
+                </Pressable>
+
+                {/* Telegram-style Account Switcher Accordion */}
+                {accountDropdownOpen && (
+                  <View className="mt-2.5 pt-1 border-t border-border-light dark:border-border">
+                    {/* Active Account */}
+                    <View className="flex-row items-center justify-between py-2 px-1">
+                      <View className="flex-row items-center flex-1 mr-2">
+                        <View className="relative mr-3">
+                          <View className="w-8 h-8 rounded-full bg-[#5B96F7] items-center justify-center">
+                            <Text className="text-xs font-bold text-white">
+                              {displayName.charAt(0).toUpperCase()}
+                            </Text>
+                          </View>
+                          {/* Blue checkmark badge on avatar corner like Telegram */}
+                          <View className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#3B82F6] items-center justify-center border border-background-light dark:border-background">
+                            <Ionicons name="checkmark-sharp" size={9} color="#FFFFFF" />
+                          </View>
+                        </View>
                         <Text
                           numberOfLines={1}
-                          className="text-[15px] font-bold mr-1.5"
+                          className="text-sm font-semibold"
                           style={{ color: textColor }}
                         >
                           {displayName}
                         </Text>
+                      </View>
+                    </View>
+
+                    {/* + Add Account Row */}
+                    <Pressable
+                      onPress={handleOpenAuth}
+                      className="flex-row items-center py-2 px-1 active:opacity-70"
+                    >
+                      <View className="w-8 h-8 items-center justify-center mr-3">
                         <Ionicons
-                          name="checkmark-circle"
-                          size={15}
-                          color={colors.verification}
+                          name="add"
+                          size={22}
+                          color={textColor}
                         />
                       </View>
                       <Text
-                        numberOfLines={1}
-                        className="text-xs mt-0.5 font-medium"
-                        style={{ color: isDark ? colors.textSecondary : '#5F636B' }}
+                        className="text-sm font-medium"
+                        style={{ color: textColor }}
                       >
-                        {displayIdentifier}
+                        Add Account
                       </Text>
-                    </View>
-
-                    {/* Dropdown Chevron */}
-                    <Ionicons
-                      name={accountDropdownOpen ? 'chevron-up' : 'chevron-down'}
-                      size={20}
-                      color={isDark ? colors.textSecondary : '#17191D'}
-                    />
-                  </Pressable>
-
-                  {/* Telegram-style Account Switcher Accordion */}
-                  {accountDropdownOpen && (
-                    <View className="mt-2.5 pt-1 border-t border-border-light dark:border-border">
-                      {/* Active Account */}
-                      <View className="flex-row items-center justify-between py-2 px-1">
-                        <View className="flex-row items-center flex-1 mr-2">
-                          <View className="relative mr-3">
-                            <View className="w-8 h-8 rounded-full bg-[#5B96F7] items-center justify-center">
-                              <Text className="text-xs font-bold text-white">
-                                {displayName.charAt(0).toUpperCase()}
-                              </Text>
-                            </View>
-                            {/* Blue checkmark badge on avatar corner like Telegram */}
-                            <View className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#3B82F6] items-center justify-center border border-background-light dark:border-background">
-                              <Ionicons name="checkmark-sharp" size={9} color="#FFFFFF" />
-                            </View>
-                          </View>
-                          <Text
-                            numberOfLines={1}
-                            className="text-sm font-semibold"
-                            style={{ color: textColor }}
-                          >
-                            {displayName}
-                          </Text>
-                        </View>
-                      </View>
-
-                      {/* + Add Account Row */}
-                      <Pressable
-                        onPress={handleOpenAuth}
-                        className="flex-row items-center py-2 px-1 active:opacity-70"
-                      >
-                        <View className="w-8 h-8 items-center justify-center mr-3">
-                          <Ionicons
-                            name="add"
-                            size={22}
-                            color={textColor}
-                          />
-                        </View>
-                        <Text
-                          className="text-sm font-medium"
-                          style={{ color: textColor }}
-                        >
-                          Add Account
-                        </Text>
-                      </Pressable>
-                    </View>
-                  )}
-                </View>
-              ) : (
-                /* Telegram-style Guest Header */
-                <View className="px-4 pb-2">
-                  <View className="flex-row items-center justify-between mb-3">
-                    <View className="w-16 h-16 rounded-full bg-[#5B96F7] items-center justify-center">
-                      <Ionicons name="person" size={28} color="#FFFFFF" />
-                    </View>
-                    <Pressable
-                      onPress={toggleTheme}
-                      className="w-10 h-10 rounded-full items-center justify-center active:opacity-60"
-                    >
-                      <Ionicons
-                        name={isDark ? 'sunny' : 'moon-outline'}
-                        size={22}
-                        color={isDark ? '#F2F3F5' : '#17191D'}
-                      />
                     </Pressable>
                   </View>
-
-                  <Text
-                    className="text-base font-bold"
-                    style={{ color: textColor }}
-                  >
-                    TemariCom
-                  </Text>
-                  <Text
-                    className="text-xs mt-0.5 mb-2 font-medium"
-                    style={{ color: isDark ? colors.textSecondary : '#5F636B' }}
-                  >
-                    Sign in to your student account
-                  </Text>
-
+                )}
+              </View>
+            ) : (
+              /* Telegram-style Guest Header */
+              <View className="px-4 pb-2">
+                <View className="flex-row items-center justify-between mb-3">
+                  <View className="w-16 h-16 rounded-full bg-[#5B96F7] items-center justify-center">
+                    <Ionicons name="person" size={28} color="#FFFFFF" />
+                  </View>
                   <Pressable
-                    onPress={handleOpenAuth}
-                    className="flex-row items-center py-2 active:opacity-70"
+                    onPress={toggleTheme}
+                    className="w-10 h-10 rounded-full items-center justify-center active:opacity-60"
                   >
-                    <View className="w-7 h-7 items-center justify-center mr-2">
-                      <Ionicons name="add" size={22} color={textColor} />
-                    </View>
-                    <Text
-                      className="text-sm font-semibold"
-                      style={{ color: textColor }}
-                    >
-                      Add Account / Sign In
-                    </Text>
+                    <Ionicons
+                      name={isDark ? 'sunny' : 'moon-outline'}
+                      size={22}
+                      color={isDark ? '#F2F3F5' : '#17191D'}
+                    />
                   </Pressable>
                 </View>
-              )}
 
-              {/* Clean Divider between Profile and Menu Items */}
-              <View className="h-[1px] bg-border-light dark:border-border mx-3 my-1" />
+                <Text
+                  className="text-base font-bold"
+                  style={{ color: textColor }}
+                >
+                  TemariCom
+                </Text>
+                <Text
+                  className="text-xs mt-0.5 mb-2 font-medium"
+                  style={{ color: isDark ? colors.textSecondary : '#5F636B' }}
+                >
+                  Sign in to your student account
+                </Text>
 
-              {/* ================= SCROLLABLE NAVIGATION ITEMS ================= */}
-              <ScrollView
-                showsVerticalScrollIndicator={false}
-                className="flex-1 px-2 pt-1"
-              >
-                {/* 1. Home */}
-                <MenuItem
-                  icon="home-outline"
-                  title="Home"
-                  onPress={() => handleNavigate('/(tabs)')}
-                  iconColor={iconColor}
-                  textColor={textColor}
-                />
+                <Pressable
+                  onPress={handleOpenAuth}
+                  className="flex-row items-center py-2 active:opacity-70"
+                >
+                  <View className="w-7 h-7 items-center justify-center mr-2">
+                    <Ionicons name="add" size={22} color={textColor} />
+                  </View>
+                  <Text
+                    className="text-sm font-semibold"
+                    style={{ color: textColor }}
+                  >
+                    Add Account / Sign In
+                  </Text>
+                </Pressable>
+              </View>
+            )}
 
-                {/* 2. Find Tutor */}
-                <MenuItem
-                  icon="school-outline"
-                  title="Find Tutor"
-                  onPress={() => handleNavigate()}
-                  iconColor={iconColor}
-                  textColor={textColor}
-                />
+            {/* Clean Divider between Profile and Menu Items */}
+            <View className="h-[1px] bg-border-light dark:border-border mx-3 my-1" />
 
-                {/* 3. Promote */}
-                <MenuItem
-                  icon="megaphone-outline"
-                  title="Promote"
-                  onPress={() => handleNavigate()}
-                  iconColor={iconColor}
-                  textColor={textColor}
-                />
-
-                {/* Divider */}
-                <View className="h-[1px] bg-border-light dark:bg-border my-2 mx-3" />
-
-                {/* 4. Marketplace */}
-                <MenuItem
-                  icon="cart-outline"
-                  title="Marketplace"
-                  onPress={() => handleNavigate()}
-                  iconColor={iconColor}
-                  textColor={textColor}
-                />
-
-                {/* 5. Campus Delivery */}
-                <MenuItem
-                  icon="bicycle-outline"
-                  title="Campus Delivery"
-                  onPress={() => handleNavigate()}
-                  iconColor={iconColor}
-                  textColor={textColor}
-                />
-
-                {/* 6. Lost Item */}
-                <MenuItem
-                  icon="search-outline"
-                  title="Lost Item"
-                  onPress={() => handleNavigate()}
-                  iconColor={iconColor}
-                  textColor={textColor}
-                />
-
-                {/* 7. Play Chess */}
-                <MenuItem
-                  icon="trophy-outline"
-                  title="Play Chess"
-                  onPress={() => handleNavigate()}
-                  iconColor={iconColor}
-                  textColor={textColor}
-                />
-
-                {/* Divider */}
-                <View className="h-[1px] bg-border-light dark:bg-border my-2 mx-3" />
-
-                {/* 8. Saved */}
-                <MenuItem
-                  icon="bookmark-outline"
-                  title="Saved"
-                  onPress={() => handleNavigate()}
-                  iconColor={iconColor}
-                  textColor={textColor}
-                />
-
-                {/* 9. Downloads */}
-                <MenuItem
-                  icon="download-outline"
-                  title="Downloads"
-                  onPress={() => handleNavigate()}
-                  iconColor={iconColor}
-                  textColor={textColor}
-                />
-
-                {/* Divider */}
-                <View className="h-[1px] bg-border-light dark:bg-border my-2 mx-3" />
-
-                {/* 10. Settings */}
-                <MenuItem
-                  icon="settings-outline"
-                  title="Settings"
-                  onPress={() => handleNavigate()}
-                  iconColor={iconColor}
-                  textColor={textColor}
-                />
-
-                {/* 11. Help */}
-                <MenuItem
-                  icon="help-circle-outline"
-                  title="Help"
-                  onPress={() => handleNavigate()}
-                  iconColor={iconColor}
-                  textColor={textColor}
-                />
-
-                {/* 12. Logout (Only when authenticated) */}
-                {isAuthenticated && (
-                  <>
-                    <View className="h-[1px] bg-border-light dark:bg-border my-2 mx-3" />
-                    <MenuItem
-                      icon="log-out-outline"
-                      title="Logout"
-                      onPress={handleLogout}
-                      iconColor="#E53935"
-                      textColor="#E53935"
-                      isDanger={true}
-                    />
-                  </>
-                )}
-              </ScrollView>
-            </View>
-
-            {/* ================= BOTTOM FOOTER: BRAND & VERSION ================= */}
-            <View
-              style={{
-                paddingBottom: Math.max(insets.bottom, 14) + 6,
-                paddingTop: 10,
-              }}
-              className="border-t border-border-light dark:border-border items-center px-4"
+            {/* ================= SCROLLABLE NAVIGATION ITEMS ================= */}
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              className="flex-1 px-2 pt-1"
             >
-              <Text
-                style={{ color: isDark ? colors.textPrimary : '#17191D' }}
-                className="text-xs font-bold tracking-tight"
-              >
-                TemariCom For Android
-              </Text>
-              <Text
-                style={{ color: isDark ? colors.textSecondary : '#5F636B' }}
-                className="text-[11px] font-medium mt-0.5"
-              >
-                Version 1.0.0
-              </Text>
-            </View>
-          </Animated.View>
-        </View>
-      </Modal>
+              {/* 1. Home */}
+              <MenuItem
+                icon="home-outline"
+                title="Home"
+                onPress={() => handleNavigate('/(tabs)')}
+                iconColor={iconColor}
+                textColor={textColor}
+              />
+
+              {/* 2. Find Tutor */}
+              <MenuItem
+                icon="school-outline"
+                title="Find Tutor"
+                onPress={() => handleNavigate()}
+                iconColor={iconColor}
+                textColor={textColor}
+              />
+
+              {/* 3. Promote */}
+              <MenuItem
+                icon="megaphone-outline"
+                title="Promote"
+                onPress={() => handleNavigate()}
+                iconColor={iconColor}
+                textColor={textColor}
+              />
+
+              {/* Divider */}
+              <View className="h-[1px] bg-border-light dark:bg-border my-2 mx-3" />
+
+              {/* 4. Marketplace */}
+              <MenuItem
+                icon="cart-outline"
+                title="Marketplace"
+                onPress={() => handleNavigate()}
+                iconColor={iconColor}
+                textColor={textColor}
+              />
+
+              {/* 5. Campus Delivery */}
+              <MenuItem
+                icon="bicycle-outline"
+                title="Campus Delivery"
+                onPress={() => handleNavigate()}
+                iconColor={iconColor}
+                textColor={textColor}
+              />
+
+              {/* 6. Lost Item */}
+              <MenuItem
+                icon="search-outline"
+                title="Lost Item"
+                onPress={() => handleNavigate()}
+                iconColor={iconColor}
+                textColor={textColor}
+              />
+
+              {/* 7. Play Chess */}
+              <MenuItem
+                icon="trophy-outline"
+                title="Play Chess"
+                onPress={() => handleNavigate()}
+                iconColor={iconColor}
+                textColor={textColor}
+              />
+
+              {/* Divider */}
+              <View className="h-[1px] bg-border-light dark:bg-border my-2 mx-3" />
+
+              {/* 8. Saved */}
+              <MenuItem
+                icon="bookmark-outline"
+                title="Saved"
+                onPress={() => handleNavigate()}
+                iconColor={iconColor}
+                textColor={textColor}
+              />
+
+              {/* 9. Downloads */}
+              <MenuItem
+                icon="download-outline"
+                title="Downloads"
+                onPress={() => handleNavigate()}
+                iconColor={iconColor}
+                textColor={textColor}
+              />
+
+              {/* Divider */}
+              <View className="h-[1px] bg-border-light dark:bg-border my-2 mx-3" />
+
+              {/* 10. Settings */}
+              <MenuItem
+                icon="settings-outline"
+                title="Settings"
+                onPress={() => handleNavigate()}
+                iconColor={iconColor}
+                textColor={textColor}
+              />
+
+              {/* 11. Help */}
+              <MenuItem
+                icon="help-circle-outline"
+                title="Help"
+                onPress={() => handleNavigate()}
+                iconColor={iconColor}
+                textColor={textColor}
+              />
+
+              {/* 12. Logout (Only when authenticated) */}
+              {isAuthenticated && (
+                <>
+                  <View className="h-[1px] bg-border-light dark:bg-border my-2 mx-3" />
+                  <MenuItem
+                    icon="log-out-outline"
+                    title="Logout"
+                    onPress={handleLogout}
+                    iconColor="#E53935"
+                    textColor="#E53935"
+                    isDanger={true}
+                  />
+                </>
+              )}
+            </ScrollView>
+          </View>
+
+          {/* ================= BOTTOM FOOTER: BRAND & VERSION ================= */}
+          <View
+            style={{
+              paddingBottom: Math.max(insets.bottom, 14) + 6,
+              paddingTop: 10,
+            }}
+            className="border-t border-border-light dark:border-border items-center px-4"
+          >
+            <Text
+              style={{ color: isDark ? colors.textPrimary : '#17191D' }}
+              className="text-xs font-bold tracking-tight"
+            >
+              TemariCom For Android
+            </Text>
+            <Text
+              style={{ color: isDark ? colors.textSecondary : '#5F636B' }}
+              className="text-[11px] font-medium mt-0.5"
+            >
+              Version 1.0.0
+            </Text>
+          </View>
+        </Animated.View>
+      </View>
 
       {/* Global Auth Modal */}
       <AuthModal
@@ -594,12 +591,16 @@ export const SideBar = memo(function SideBar({
 });
 
 const styles = StyleSheet.create({
+  overlayContainer: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 999,
+  },
   drawer: {
     position: 'absolute',
     top: 0,
     bottom: 0,
     left: 0,
-    zIndex: 100,
+    zIndex: 1000,
   },
   menuItem: {
     minHeight: 46,
