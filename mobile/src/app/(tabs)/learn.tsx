@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LearnSkeleton, ScreenContainer, TopBar } from '@/components';
@@ -6,6 +6,7 @@ import { useTheme } from '@/theme';
 
 export default function LearnScreen() {
   const { isDark } = useTheme();
+  const scrollViewRef = useRef<ScrollView>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -23,6 +24,11 @@ export default function LearnScreen() {
     }, 600);
   }, []);
 
+  const handleScrollToTopAndRefresh = useCallback(() => {
+    scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+    handleRefresh();
+  }, [handleRefresh]);
+
   return (
     <ScreenContainer activeItem="Learn">
       <SafeAreaView
@@ -32,6 +38,7 @@ export default function LearnScreen() {
         <TopBar
           title="Learn"
           notificationCount={3}
+          onTitlePress={handleScrollToTopAndRefresh}
           onSearchPress={() => {}}
           onNotificationsPress={() => {}}
         />
@@ -40,6 +47,7 @@ export default function LearnScreen() {
           <LearnSkeleton />
         ) : (
           <ScrollView
+            ref={scrollViewRef}
             contentContainerStyle={{
               flexGrow: 1,
               justifyContent: 'center',

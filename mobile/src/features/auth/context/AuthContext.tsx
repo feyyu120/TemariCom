@@ -12,6 +12,7 @@ import {
   AuthPurpose,
   AuthSessionResponse,
   SendOTPResponse,
+  StoredAccount,
   User,
   VerifyOTPRequest,
 } from '../types';
@@ -19,8 +20,11 @@ import {
 export interface AuthContextValue {
   user: User | null;
   sessionToken: string | null;
+  accounts: StoredAccount[];
+  activeAccountId: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  canAddAccount: boolean;
   lastOtpDetails: SendOTPResponse | null;
   requestRegister: (email: string) => Promise<SendOTPResponse>;
   requestLogin: (identifier: string) => Promise<SendOTPResponse>;
@@ -30,6 +34,8 @@ export interface AuthContextValue {
     purpose: AuthPurpose,
     meta?: { email?: string; phone?: string }
   ) => Promise<AuthSessionResponse>;
+  switchAccount: (userId: string) => Promise<void>;
+  removeAccount: (userId: string) => Promise<void>;
   signOut: () => Promise<any>;
   restoreSession: () => Promise<void>;
 }
@@ -43,60 +49,123 @@ export interface AuthProviderProps {
 export function AuthProvider({ children }: AuthProviderProps) {
   const [user, setUser] = useState<User | null>(null);
   const [sessionToken, setSessionToken] = useState<string | null>(null);
+  const [accounts, setAccounts] = useState<StoredAccount[]>([]);
+  const [activeAccountId, setActiveAccountId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [lastOtpDetails, setLastOtpDetails] = useState<SendOTPResponse | null>(null);
 
   /**
-   * Restores and validates existing session from secure device storage on app launch
+   * Restores and validates existing session(s) from secure device storage on app launch
    */
   const restoreSession = useCallback(async () => {
     try {
       setIsLoading(true);
-      const token = await tokenStorage.getSessionToken();
-      const cachedUser = await tokenStorage.getUserData<User>();
+      let storedAccounts = await tokenStorage.getAccounts<User>();
+      let activeId = await tokenStorage.getActiveAccountId();
 
-      if (token && cachedUser) {
-        // Optimistically set to prevent visual flicker
-        setSessionToken(token);
-        setUser(cachedUser);
+      // Legacy migration: If accounts array is empty, check legacy single token/user storage
+      if (storedAccounts.length === 0) {
+        const legacyToken = await tokenStorage.getSessionToken();
+        const legacyUser = await tokenStorage.getUserData<User>();
+        if (legacyToken && legacyUser && legacyUser.id) {
+          const migratedAccount: StoredAccount = {
+            user: legacyUser,
+            sessionToken: legacyToken,
+            addedAt: Date.now(),
+          };
+          await tokenStorage.saveAccount(migratedAccount, true);
+          storedAccounts = [migratedAccount];
+          activeId = legacyUser.id;
+        }
+      }
 
-        // Validate session against server (detects revoked/expired sessions)
+      setAccounts(storedAccounts);
+
+      if (storedAccounts.length > 0) {
+        // Find active account or default to first account
+        const currentActive =
+          storedAccounts.find((acc) => acc.user.id === activeId) ||
+          storedAccounts[0];
+
+        setActiveAccountId(currentActive.user.id);
+        setSessionToken(currentActive.sessionToken);
+        setUser(currentActive.user);
+
+        // Ensure active account tokens are synchronized in storage
+        await tokenStorage.setSessionToken(currentActive.sessionToken);
+        await tokenStorage.setUserData(currentActive.user);
+
+        // Validate session against server
         try {
           const freshUser = await authService.getMe();
           setUser(freshUser);
-          await tokenStorage.setUserData(freshUser);
+          const updatedAccount: StoredAccount = {
+            ...currentActive,
+            user: freshUser,
+          };
+          await tokenStorage.saveAccount(updatedAccount, true);
+          const refreshedList = await tokenStorage.getAccounts<User>();
+          setAccounts(refreshedList);
         } catch (validationError: any) {
-          // If server returned 401 (session revoked or expired), immediately purge local credentials
           if (validationError?.status === 401) {
-            console.warn('[AuthProvider] Cached session has expired or was revoked. Purging auth state.');
-            await tokenStorage.clearAll();
-            setSessionToken(null);
-            setUser(null);
-          } else {
-            // Transient network error or offline mode: preserve local cached session for offline access
-            console.info('[AuthProvider] Network offline or unreachable; preserving cached session.');
+            console.warn(
+              '[AuthProvider] Active session expired or revoked. Purging account.'
+            );
+            const { remaining, newActive } = await tokenStorage.removeAccount<User>(
+              currentActive.user.id
+            );
+            setAccounts(remaining);
+            if (newActive) {
+              setActiveAccountId(newActive.user.id);
+              setUser(newActive.user);
+              setSessionToken(newActive.sessionToken);
+            } else {
+              setActiveAccountId(null);
+              setUser(null);
+              setSessionToken(null);
+            }
           }
         }
       } else {
+        setActiveAccountId(null);
         setSessionToken(null);
         setUser(null);
+        setAccounts([]);
       }
     } catch (error) {
       console.warn('[AuthProvider] Failed to restore session:', error);
+      setActiveAccountId(null);
       setSessionToken(null);
       setUser(null);
+      setAccounts([]);
     } finally {
       setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    // Global 401 handler: If any API request receives 401 Unauthorized, automatically clear auth state
+    // Global 401 handler: If any API request receives 401 Unauthorized, automatically handle session
     setUnauthorizedHandler(async () => {
-      console.warn('[Auth] Received 401 Unauthorized from API. Purging session.');
-      await tokenStorage.clearAll();
-      setSessionToken(null);
-      setUser(null);
+      console.warn('[Auth] Received 401 Unauthorized from API. Purging active session.');
+      if (user?.id) {
+        const { remaining, newActive } = await tokenStorage.removeAccount<User>(user.id);
+        setAccounts(remaining);
+        if (newActive) {
+          setActiveAccountId(newActive.user.id);
+          setUser(newActive.user);
+          setSessionToken(newActive.sessionToken);
+        } else {
+          setActiveAccountId(null);
+          setUser(null);
+          setSessionToken(null);
+        }
+      } else {
+        await tokenStorage.clearAll();
+        setActiveAccountId(null);
+        setSessionToken(null);
+        setUser(null);
+        setAccounts([]);
+      }
     });
 
     restoreSession();
@@ -104,7 +173,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     return () => {
       setUnauthorizedHandler(null);
     };
-  }, [restoreSession]);
+  }, [restoreSession, user?.id]);
 
   /**
    * Request registration OTP
@@ -115,9 +184,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
     return res;
   };
 
-
   /**
-   * Request login OTP (checks active sessions for in-app approval vs email)
+   * Request login OTP
    */
   const requestLogin = async (identifier: string): Promise<SendOTPResponse> => {
     const res = await authService.login(identifier);
@@ -126,7 +194,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   };
 
   /**
-   * Verify 6-digit OTP code and establish authenticated session
+   * Verify 6-digit OTP code and establish/add authenticated session
    */
   const verifyOTP = async (
     identifier: string,
@@ -143,7 +211,18 @@ export function AuthProvider({ children }: AuthProviderProps) {
     };
     const res = await authService.verifyOTP(req);
 
-    if (res.session_token) {
+    if (res.session_token && res.user) {
+      const newAccount: StoredAccount = {
+        user: res.user,
+        sessionToken: res.session_token,
+        addedAt: Date.now(),
+      };
+
+      await tokenStorage.saveAccount(newAccount, true);
+      const updatedAccounts = await tokenStorage.getAccounts<User>();
+
+      setAccounts(updatedAccounts);
+      setActiveAccountId(res.user.id);
       setSessionToken(res.session_token);
       setUser(res.user);
     }
@@ -152,16 +231,63 @@ export function AuthProvider({ children }: AuthProviderProps) {
   };
 
   /**
-   * Sign out and clear stored tokens
+   * Switch the active account to another connected account
+   */
+  const switchAccount = async (userId: string) => {
+    if (userId === activeAccountId) return;
+
+    const switched = await tokenStorage.switchActiveAccount<User>(userId);
+    if (switched) {
+      setActiveAccountId(switched.user.id);
+      setUser(switched.user);
+      setSessionToken(switched.sessionToken);
+    }
+  };
+
+  /**
+   * Remove a specific account from storage
+   */
+  const removeAccount = async (userId: string) => {
+    const { remaining, newActive } = await tokenStorage.removeAccount<User>(userId);
+    setAccounts(remaining);
+    if (newActive) {
+      setActiveAccountId(newActive.user.id);
+      setUser(newActive.user);
+      setSessionToken(newActive.sessionToken);
+    } else {
+      setActiveAccountId(null);
+      setUser(null);
+      setSessionToken(null);
+    }
+  };
+
+  /**
+   * Sign out current active account
    */
   const signOut = async () => {
     const result = await authService.logout();
-    setSessionToken(null);
-    setUser(null);
-    setLastOtpDetails(null);
-    if (!result.serverRevoked && __DEV__) {
-      console.warn('[AuthContext] Local session cleared, but remote revocation failed:', result.error);
+
+    if (user?.id) {
+      const { remaining, newActive } = await tokenStorage.removeAccount<User>(user.id);
+      setAccounts(remaining);
+      if (newActive) {
+        setActiveAccountId(newActive.user.id);
+        setUser(newActive.user);
+        setSessionToken(newActive.sessionToken);
+      } else {
+        setActiveAccountId(null);
+        setUser(null);
+        setSessionToken(null);
+      }
+    } else {
+      await tokenStorage.clearAll();
+      setActiveAccountId(null);
+      setUser(null);
+      setSessionToken(null);
+      setAccounts([]);
     }
+
+    setLastOtpDetails(null);
     return result;
   };
 
@@ -169,16 +295,29 @@ export function AuthProvider({ children }: AuthProviderProps) {
     () => ({
       user,
       sessionToken,
+      accounts,
+      activeAccountId,
       isAuthenticated: !!sessionToken && !!user,
       isLoading,
+      canAddAccount: accounts.length < 2,
       lastOtpDetails,
       requestRegister,
       requestLogin,
       verifyOTP,
+      switchAccount,
+      removeAccount,
       signOut,
       restoreSession,
     }),
-    [user, sessionToken, isLoading, lastOtpDetails, restoreSession]
+    [
+      user,
+      sessionToken,
+      accounts,
+      activeAccountId,
+      isLoading,
+      lastOtpDetails,
+      restoreSession,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

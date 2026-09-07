@@ -184,7 +184,7 @@ export function LoginScreen({
             <Pressable
               onPress={isFormValid && !loading ? handleSubmit : undefined}
               disabled={!isFormValid || loading}
-              className={`w-full py-3.5 rounded-xl items-center justify-center transition-all ${
+              className={`w-full py-3.5 rounded-xl items-center justify-center ${
                 isFormValid
                   ? 'bg-[#2A354A] dark:bg-[#253043] border border-transparent active:opacity-80'
                   : 'bg-[#1C2230] dark:bg-[#1A212E] border border-transparent opacity-60'
@@ -226,7 +226,6 @@ export function LoginScreen({
           </Pressable>
         </View>
       </ScrollView>
-      
 
       {/* Help / FAQ Modal */}
       <AuthHelpModal

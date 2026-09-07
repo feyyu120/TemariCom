@@ -1,12 +1,13 @@
-import React, { memo } from 'react';
+﻿import React, { memo } from 'react';
 import { Animated, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { router } from 'expo-router';
 import { useDrawer } from '@/context/DrawerContext';
 import { useTheme } from '@/theme';
 
 export interface TopBarProps {
   title?: string;
+  onTitlePress?: () => void;
   onMenuPress?: () => void;
   onSearchPress?: () => void;
   onNotificationsPress?: () => void;
@@ -15,10 +16,16 @@ export interface TopBarProps {
   onBackPress?: () => void;
   className?: string;
   translateY?: Animated.Value;
+  // Optional searchMode props for backwards compatibility
+  searchMode?: boolean;
+  searchQuery?: string;
+  onSearchChange?: (text: string) => void;
+  onSearchClose?: () => void;
 }
 
 export const TopBar = memo(function TopBar({
   title = 'TemariCom',
+  onTitlePress,
   onMenuPress,
   onSearchPress,
   onNotificationsPress,
@@ -28,7 +35,6 @@ export const TopBar = memo(function TopBar({
   className = '',
   translateY,
 }: TopBarProps) {
-  const router = useRouter();
   const { colors, isDark } = useTheme();
   const { openDrawer } = useDrawer();
 
@@ -48,18 +54,18 @@ export const TopBar = memo(function TopBar({
     }
   };
 
-  const iconColor = isDark ? colors.iconPrimary : colors.iconPrimary;
+  const iconColor = colors.iconPrimary;
 
   const topBarContent = (
     <View
-      className={`w-full flex-row items-center justify-between px-4 py-2 bg-background-light dark:bg-background ${className}`}
+      className={`w-full h-14 flex-row items-center justify-between px-4 bg-background-light dark:bg-background ${className}`}
     >
-      {/* Left Area: Menu button + Title aligned side-by-side */}
+      {/* Left Area: Menu button + Title */}
       <View className="flex-row items-center">
         {showBack ? (
           <Pressable
             onPress={handleBack}
-            className="p-1 -ml-1 mr-2 rounded-full active:opacity-70"
+            className="w-10 h-10 items-center justify-center -ml-2 mr-2 rounded-full active:opacity-70"
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
@@ -68,7 +74,7 @@ export const TopBar = memo(function TopBar({
         ) : (
           <Pressable
             onPress={handleMenu}
-            className="p-1 -ml-1 mr-3 rounded-full active:opacity-70"
+            className="w-10 h-10 items-center justify-center -ml-2 mr-2 rounded-full active:opacity-70"
             accessibilityRole="button"
             accessibilityLabel="Open navigation menu"
           >
@@ -76,34 +82,45 @@ export const TopBar = memo(function TopBar({
           </Pressable>
         )}
 
-        <Text className="text-xl font-bold tracking-tight text-textPrimary-light dark:text-textPrimary">
-          {title}
-        </Text>
+        <Pressable
+          onPress={onTitlePress}
+          disabled={!onTitlePress}
+          hitSlop={{ top: 8, bottom: 8, left: 4, right: 12 }}
+          className="active:opacity-70"
+          accessibilityRole={onTitlePress ? 'button' : undefined}
+          accessibilityLabel={
+            onTitlePress ? `${title}, scroll to top and refresh` : title
+          }
+        >
+          <Text className="text-xl font-bold tracking-tight text-textPrimary-light dark:text-textPrimary">
+            {title}
+          </Text>
+        </Pressable>
       </View>
 
-      {/* Right Area: Search Icon + Bell Icon with Red Badge */}
-      <View className="flex-row items-center gap-2">
+      {/* Right Area: Search Icon + Bell Icon */}
+      <View className="flex-row items-center gap-1">
         {/* Search Action */}
         <Pressable
           onPress={onSearchPress}
-          className="p-2 rounded-full active:opacity-70"
+          className="w-10 h-10 items-center justify-center rounded-full active:opacity-70"
           accessibilityRole="button"
           accessibilityLabel="Search"
         >
           <Ionicons name="search-outline" size={22} color={iconColor} />
         </Pressable>
 
-        {/* Notifications with RED Unread Counter Badge */}
+        {/* Notifications with RED Counter Badge */}
         <Pressable
           onPress={onNotificationsPress}
-          className="p-2 relative rounded-full active:opacity-70"
+          className="w-10 h-10 items-center justify-center relative rounded-full active:opacity-70"
           accessibilityRole="button"
           accessibilityLabel={`Notifications, ${notificationCount} unread`}
         >
           <Ionicons name="notifications-outline" size={22} color={iconColor} />
 
           {notificationCount > 0 && (
-            <View className="absolute top-1 right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-unread items-center justify-center border-2 border-background-light dark:border-background">
+            <View className="absolute top-1.5 right-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-unread items-center justify-center border-2 border-background-light dark:border-background">
               <Text className="text-[9px] font-bold text-active-text text-center">
                 {notificationCount > 99 ? '99+' : notificationCount}
               </Text>

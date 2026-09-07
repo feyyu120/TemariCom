@@ -4,5 +4,4 @@ export * from './Badge';
 export * from './ScreenContainer';
 export * from './Skeleton';
 export * from './AppSkeletons';
-
-
+export * from './PremiumModal';

@@ -18,7 +18,7 @@ export const darkColors: ThemeColors = {
   textSecondary: '#A7ABB3',
   textTertiary: '#737780',
   iconPrimary: '#F2F3F5',
-  iconSecondary: '#A7ABB3',
+  iconSecondary: '#636366',
   active: '#1D2B53',
   activeText: '#F2F3F5',
   danger: '#E53935',
@@ -28,6 +28,11 @@ export const darkColors: ThemeColors = {
 
 /**
  * Light Mode Palette
+ * - Near-white background (#F7F8FA) to avoid glare.
+ * - Crisp near-black text (#17191D).
+ * - Consistent primary interaction color #1D2B53.
+ * - Red for unread messages / danger states (#E53935).
+ * - Neutral dark badge for verification.
  */
 export const lightColors: ThemeColors = {
   background: '#F7F8FA',
@@ -39,7 +44,7 @@ export const lightColors: ThemeColors = {
   textSecondary: '#5F636B',
   textTertiary: '#8A8F98',
   iconPrimary: '#17191D',
-  iconSecondary: '#5F636B',
+  iconSecondary: '#8E8E93',
   active: '#1D2B53',
   activeText: '#F2F3F5',
   danger: '#E53935',
