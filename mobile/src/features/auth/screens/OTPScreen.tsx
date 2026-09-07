@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Button, Card } from '@/components';
+import { Button, Card } from '@/components/common';
 import { useTheme } from '@/theme';
 import { OTPInput } from '../components/OTPInput';
 import { useAuth } from '../context/AuthContext';

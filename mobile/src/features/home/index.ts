@@ -7,5 +7,5 @@ export { default as PostImageGallery } from './components/PostImageGallery';
 export { default as FeedPostCard } from './components/FeedPostCard';
 export { default as FeedHeader } from './components/FeedHeader';
 export { default as HomeFeedSkeleton } from './components/HomeFeedSkeleton';
-
-
+export * from './screens/searchScreen';
+export { default as SearchScreen } from './screens/searchScreen';

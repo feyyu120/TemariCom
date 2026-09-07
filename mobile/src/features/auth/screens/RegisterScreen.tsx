@@ -136,10 +136,10 @@ export function RegisterScreen({
               />
             </View>
 
-
             <Text className="text-2xl font-bold tracking-tight text-textPrimary-light dark:text-white text-center">
               Join TemariCom
             </Text>
+
 
             <Text className="text-sm text-textSecondary-light dark:text-[#9EA4B0] text-center mt-2 px-2 leading-relaxed">
               Connect with students, tutors and campus life across Ethiopia.
@@ -178,7 +178,7 @@ export function RegisterScreen({
                 cursorColor="#FFFFFF"
               />
               {email.length > 0 && (
-                 <Pressable
+                <Pressable
                   onPress={() => setEmail('')}
                   className="p-1 active:opacity-70"
                 >
@@ -206,7 +206,7 @@ export function RegisterScreen({
             <Pressable
               onPress={isFormValid && !loading ? handleSubmit : undefined}
               disabled={!isFormValid || loading}
-              className={`w-full py-3.5 rounded-xl items-center justify-center transition-all ${
+              className={`w-full py-3.5 rounded-xl items-center justify-center ${
                 isFormValid
                   ? 'bg-[#2A354A] dark:bg-[#253043] border border-transparent active:opacity-80'
                   : 'bg-[#1C2230] dark:bg-[#1A212E] border border-transparent opacity-60'

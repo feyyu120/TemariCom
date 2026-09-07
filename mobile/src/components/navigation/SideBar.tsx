@@ -13,8 +13,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import { AuthModal, useAuth } from '@/features/auth';
+import { router } from 'expo-router';
+import { AuthModal } from '@/features/auth/components/AuthModal';
+import { useAuth } from '@/features/auth/context/AuthContext';
+import { PremiumModal } from '@/components/common/PremiumModal';
 import { useTheme } from '@/theme';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
@@ -80,14 +82,21 @@ export const SideBar = memo(function SideBar({
   visible = false,
   onClose,
 }: SideBarProps) {
-  const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors, isDark, toggleTheme } = useTheme();
-  const { isAuthenticated, user, signOut } = useAuth();
+  const {
+    isAuthenticated,
+    user,
+    accounts,
+    activeAccountId,
+    switchAccount,
+    signOut,
+  } = useAuth();
 
   // Telegram-style account switch dropdown state
   const [accountDropdownOpen, setAccountDropdownOpen] = useState(false);
   const [authModalVisible, setAuthModalVisible] = useState(false);
+  const [premiumModalVisible, setPremiumModalVisible] = useState(false);
 
   // Pre-rendered overlay lifecycle with instant pointerEvents control
   const [pointerEvents, setPointerEvents] = useState<'auto' | 'none'>(
@@ -207,9 +216,13 @@ export const SideBar = memo(function SideBar({
   const handleOpenAuth = useCallback(() => {
     handleClose();
     setTimeout(() => {
-      setAuthModalVisible(true);
+      if (accounts.length >= 2) {
+        setPremiumModalVisible(true);
+      } else {
+        setAuthModalVisible(true);
+      }
     }, 120);
-  }, [handleClose]);
+  }, [handleClose, accounts.length]);
 
   const handleLogout = useCallback(async () => {
     handleClose();
@@ -264,7 +277,7 @@ export const SideBar = memo(function SideBar({
           <View className="flex-1">
             {/* ================= TELEGRAM-STYLE SEAMLESS TOP PROFILE ================= */}
             {isAuthenticated && user ? (
-              <View className="px-4 pb-2">
+              <View key="auth-header" className="px-4 pb-2">
                 {/* Top Row: Avatar on Left, Sun/Moon Theme Toggle on Right */}
                 <View className="flex-row items-center justify-between mb-3.5">
                   {/* Large Circular Avatar */}
@@ -329,34 +342,70 @@ export const SideBar = memo(function SideBar({
                 {/* Telegram-style Account Switcher Accordion */}
                 {accountDropdownOpen && (
                   <View className="mt-2.5 pt-1 border-t border-border-light dark:border-border">
-                    {/* Active Account */}
-                    <View className="flex-row items-center justify-between py-2 px-1">
-                      <View className="flex-row items-center flex-1 mr-2">
-                        <View className="relative mr-3">
-                          <View className="w-8 h-8 rounded-full bg-[#5B96F7] items-center justify-center">
-                            <Text className="text-xs font-bold text-white">
-                              {displayName.charAt(0).toUpperCase()}
-                            </Text>
-                          </View>
-                          {/* Blue checkmark badge on avatar corner like Telegram */}
-                          <View className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#3B82F6] items-center justify-center border border-background-light dark:border-background">
-                            <Ionicons name="checkmark-sharp" size={9} color="#FFFFFF" />
-                          </View>
-                        </View>
-                        <Text
-                          numberOfLines={1}
-                          className="text-sm font-semibold"
-                          style={{ color: textColor }}
+                    {/* All Connected Accounts */}
+                    {accounts.map((acc, index) => {
+                      const isCurrentActive = acc.user.id === activeAccountId;
+                      const accName =
+                        acc.user.username ||
+                        acc.user.email?.split('@')[0] ||
+                        'Temari Student';
+                      const avatarColors = ['#5B96F7', '#10B981', '#8B5CF6', '#F59E0B'];
+                      const bgCol = avatarColors[index % avatarColors.length];
+
+                      return (
+                        <Pressable
+                          key={acc.user.id}
+                          onPress={() => {
+                            if (!isCurrentActive) {
+                              switchAccount(acc.user.id);
+                            }
+                          }}
+                          className="flex-row items-center justify-between py-2 px-1 active:opacity-75"
                         >
-                          {displayName}
-                        </Text>
-                      </View>
-                    </View>
+                          <View className="flex-row items-center flex-1 mr-2">
+                            <View className="relative mr-3">
+                              <View
+                                style={{ backgroundColor: bgCol }}
+                                className="w-8 h-8 rounded-full items-center justify-center"
+                              >
+                                <Text className="text-xs font-bold text-white">
+                                  {accName.charAt(0).toUpperCase()}
+                                </Text>
+                              </View>
+                              {/* Blue checkmark badge on active account corner like Telegram */}
+                              {isCurrentActive && (
+                                <View className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#3B82F6] items-center justify-center border border-background-light dark:border-background">
+                                  <Ionicons name="checkmark-sharp" size={9} color="#FFFFFF" />
+                                </View>
+                              )}
+                            </View>
+                            <View className="flex-1">
+                              <Text
+                                numberOfLines={1}
+                                className={`text-sm ${isCurrentActive ? 'font-bold' : 'font-medium'}`}
+                                style={{ color: textColor }}
+                              >
+                                {accName}
+                              </Text>
+                              <Text
+                                numberOfLines={1}
+                                className="text-[11px]"
+                                style={{
+                                  color: isDark ? colors.textSecondary : '#5F636B',
+                                }}
+                              >
+                                {acc.user.phone || acc.user.email || 'Active Account'}
+                              </Text>
+                            </View>
+                          </View>
+                        </Pressable>
+                      );
+                    })}
 
                     {/* + Add Account Row */}
                     <Pressable
                       onPress={handleOpenAuth}
-                      className="flex-row items-center py-2 px-1 active:opacity-70"
+                      className="flex-row items-center py-2 px-1 active:opacity-70 mt-0.5"
                     >
                       <View className="w-8 h-8 items-center justify-center mr-3">
                         <Ionicons
@@ -365,19 +414,34 @@ export const SideBar = memo(function SideBar({
                           color={textColor}
                         />
                       </View>
-                      <Text
-                        className="text-sm font-medium"
-                        style={{ color: textColor }}
-                      >
-                        Add Account
-                      </Text>
+                      <View className="flex-1 flex-row items-center justify-between">
+                        <Text
+                          className="text-sm font-medium"
+                          style={{ color: textColor }}
+                        >
+                          Add Account
+                        </Text>
+                        {accounts.length >= 2 && (
+                          <View className="flex-row items-center px-2 py-0.5 rounded-full bg-[#F59E0B]/15 border border-[#F59E0B]/30">
+                            <Ionicons
+                              name="star"
+                              size={10}
+                              color="#F59E0B"
+                              style={{ marginRight: 3 }}
+                            />
+                            <Text className="text-[10px] font-bold text-[#F59E0B]">
+                              PREMIUM
+                            </Text>
+                          </View>
+                        )}
+                      </View>
                     </Pressable>
                   </View>
                 )}
               </View>
             ) : (
               /* Telegram-style Guest Header */
-              <View className="px-4 pb-2">
+              <View key="guest-header" className="px-4 pb-2">
                 <View className="flex-row items-center justify-between mb-3">
                   <View className="w-16 h-16 rounded-full bg-[#5B96F7] items-center justify-center">
                     <Ionicons name="person" size={28} color="#FFFFFF" />
@@ -585,6 +649,13 @@ export const SideBar = memo(function SideBar({
       <AuthModal
         visible={authModalVisible}
         onClose={() => setAuthModalVisible(false)}
+      />
+
+      {/* Premium Upgrade Modal for Account Limit */}
+      <PremiumModal
+        visible={premiumModalVisible}
+        onClose={() => setPremiumModalVisible(false)}
+        currentCount={accounts.length}
       />
     </>
   );

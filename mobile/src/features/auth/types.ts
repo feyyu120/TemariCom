@@ -69,10 +69,18 @@ export interface MessageResponse {
   message: string;
 }
 
+export interface StoredAccount {
+  user: User;
+  sessionToken: string;
+  addedAt: number;
+}
+
 export interface AuthState {
   user: User | null;
   sessionToken: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
   lastOtpDetails: SendOTPResponse | null;
+  accounts: StoredAccount[];
+  activeAccountId: string | null;
 }

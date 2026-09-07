@@ -15,6 +15,7 @@ interface FeedPostCardProps {
   onRepost?: (postId: string) => void;
   onShare?: (postId: string) => void;
   onOptionsPress?: (postId: string) => void;
+  isHighlighted?: boolean;
 }
 
 export const FeedPostCard: React.FC<FeedPostCardProps> = ({
@@ -25,6 +26,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
   onRepost,
   onShare,
   onOptionsPress,
+  isHighlighted = false,
 }) => {
   const { colors, isDark } = useTheme();
 
@@ -63,7 +65,22 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
   const iconSecondaryColor = isDark ? colors.textSecondary : colors.textSecondary;
 
   return (
-    <View className="p-4 mx-4 mb-3 rounded-2xl bg-surface-light dark:bg-surface border border-border-light dark:border-border">
+    <View
+      style={
+        isHighlighted
+          ? {
+              borderColor: '#0284C7',
+              borderWidth: 2,
+              shadowColor: '#0284C7',
+              shadowOffset: { width: 0, height: 0 },
+              shadowOpacity: 0.35,
+              shadowRadius: 8,
+              elevation: 4,
+            }
+          : undefined
+      }
+      className="p-4 mx-4 mb-3 rounded-2xl bg-surface-light dark:bg-surface border border-border-light dark:border-border"
+    >
       {/* Post Author Header */}
       <View className="flex-row items-center justify-between mb-3">
         <View className="flex-row items-center flex-1 mr-2">

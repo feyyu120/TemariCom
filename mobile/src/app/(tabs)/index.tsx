@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+﻿import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenContainer, TopBar } from '@/components';
@@ -12,20 +12,25 @@ import {
   Opportunity,
   QuickAccessSection,
   QuickAccessStory,
+  SearchScreen,
 } from '@/features/home';
-
 import { useTheme } from '@/theme';
 
 export default function HomeScreen() {
   const { isDark } = useTheme();
+  const flatListRef = useRef<FlatList<FeedPost>>(null);
 
-  // State
+  // Feed State
   const [stories, setStories] = useState<QuickAccessStory[]>([]);
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
   const [posts, setPosts] = useState<FeedPost[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [sortBy, setSortBy] = useState('Most relevant');
+
+  // Search Screen & Highlight state
+  const [isSearchVisible, setIsSearchVisible] = useState(false);
+  const [highlightedPostId, setHighlightedPostId] = useState<string | null>(null);
 
   // Initial Load
   const loadFeedData = useCallback(async () => {
@@ -41,7 +46,6 @@ export default function HomeScreen() {
       setIsLoading(false);
     }
   }, []);
-
 
   useEffect(() => {
     loadFeedData();
@@ -61,6 +65,39 @@ export default function HomeScreen() {
       setRefreshing(false);
     }
   }, []);
+
+  // Scroll to top & Refresh feed when user clicks TopBar title "TemariCom"
+  const handleScrollToTopAndRefresh = useCallback(() => {
+    flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+    handleRefresh();
+  }, [handleRefresh]);
+
+  // When user selects a post from SearchScreen: close search and scroll directly to that post
+  const handleSelectPostFromSearch = useCallback(
+    (postId: string) => {
+      setIsSearchVisible(false);
+      const targetIndex = posts.findIndex((p) => p.id === postId);
+
+      if (targetIndex !== -1) {
+        setHighlightedPostId(postId);
+
+        // Smoothly scroll to the target post once modal starts dismissing
+        setTimeout(() => {
+          flatListRef.current?.scrollToIndex({
+            index: targetIndex,
+            animated: true,
+            viewPosition: 0.08,
+          });
+        }, 180);
+
+        // Clear highlight border after 3.5 seconds
+        setTimeout(() => {
+          setHighlightedPostId(null);
+        }, 3500);
+      }
+    },
+    [posts]
+  );
 
   // Optimistic Like
   const handleLike = useCallback(
@@ -174,9 +211,10 @@ export default function HomeScreen() {
         onRepost={(id) => console.log('[HomeScreen] Repost:', id)}
         onShare={(id) => console.log('[HomeScreen] Share:', id)}
         onOptionsPress={(id) => console.log('[HomeScreen] Options:', id)}
+        isHighlighted={item.id === highlightedPostId}
       />
     ),
-    [handleLike, handleBookmark]
+    [handleLike, handleBookmark, highlightedPostId]
   );
 
   return (
@@ -189,10 +227,20 @@ export default function HomeScreen() {
         <TopBar
           title="TemariCom"
           notificationCount={3}
-          onSearchPress={() => console.log('[HomeScreen] Search pressed')}
+          onTitlePress={handleScrollToTopAndRefresh}
+          onSearchPress={() => setIsSearchVisible(true)}
           onNotificationsPress={() =>
             console.log('[HomeScreen] Notifications pressed')
           }
+        />
+
+        {/* Fullscreen YouTube-Style Animated Search Screen Modal */}
+        <SearchScreen
+          visible={isSearchVisible}
+          onClose={() => setIsSearchVisible(false)}
+          onSelectPost={handleSelectPostFromSearch}
+          posts={posts}
+          stories={stories}
         />
 
         {/* Content: Skeleton Loader while initial data is fetching, or FlatList once loaded */}
@@ -200,12 +248,19 @@ export default function HomeScreen() {
           <HomeFeedSkeleton />
         ) : (
           <FlatList
+            ref={flatListRef}
             data={posts}
             keyExtractor={(item) => item.id}
             renderItem={renderPostItem}
             ListHeaderComponent={renderListHeader}
             contentContainerStyle={{ paddingBottom: 28 }}
             showsVerticalScrollIndicator={false}
+            onScrollToIndexFailed={(info) => {
+              flatListRef.current?.scrollToOffset({
+                offset: info.averageItemLength * info.index,
+                animated: true,
+              });
+            }}
             refreshControl={
               <RefreshControl
                 refreshing={refreshing}
@@ -220,4 +275,3 @@ export default function HomeScreen() {
     </ScreenContainer>
   );
 }
-
