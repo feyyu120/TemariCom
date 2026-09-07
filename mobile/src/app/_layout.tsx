@@ -1,6 +1,7 @@
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
 import "@/global.css";
 import { DrawerProvider, useDrawer } from "@/context/DrawerContext";
 import { SideBar } from "@/components/navigation/SideBar";
@@ -35,13 +36,15 @@ function RootStack() {
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <ThemeProvider initialMode="dark">
-        <AuthProvider>
-          <DrawerProvider>
-            <RootStack />
-          </DrawerProvider>
-        </AuthProvider>
-      </ThemeProvider>
+      <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+        <ThemeProvider initialMode="dark">
+          <AuthProvider>
+            <DrawerProvider>
+              <RootStack />
+            </DrawerProvider>
+          </AuthProvider>
+        </ThemeProvider>
+      </SafeAreaProvider>
     </GestureHandlerRootView>
   );
 }
