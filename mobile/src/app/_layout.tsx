@@ -79,9 +79,9 @@ export default function RootLayout() {
   }
 
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-        <ThemeProvider initialMode="dark">
+    <ThemeProvider initialMode="dark">
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <SafeAreaProvider initialMetrics={initialWindowMetrics}>
           <AuthProvider>
             <DrawerProvider>
               <Animated.View style={{ flex: 1, opacity: fadeAnim }}>
@@ -89,8 +89,8 @@ export default function RootLayout() {
               </Animated.View>
             </DrawerProvider>
           </AuthProvider>
-        </ThemeProvider>
-      </SafeAreaProvider>
-    </GestureHandlerRootView>
+        </SafeAreaProvider>
+      </GestureHandlerRootView>
+    </ThemeProvider>
   );
 }

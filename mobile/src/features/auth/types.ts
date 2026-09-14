@@ -11,6 +11,10 @@ export interface User {
   email?: string | null;
   phone?: string | null;
   username?: string | null;
+  full_name?: string | null;
+  avatar_url?: string | null;
+  bio?: string | null;
+  is_verified?: boolean;
   account_status: string;
   roles: string[];
   two_step_enabled: boolean;

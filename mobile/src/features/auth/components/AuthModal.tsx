@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Modal, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import { LoginScreen } from '../screens/LoginScreen';
 import { OTPScreen } from '../screens/OTPScreen';
 import { RegisterScreen } from '../screens/RegisterScreen';
@@ -12,7 +13,7 @@ export interface AuthModalProps {
   visible: boolean;
   initialStep?: 'login' | 'register';
   onClose: () => void;
-  onSuccess?: (session: AuthSessionResponse) => void;
+  onSuccess?: (session: AuthSessionResponse, isRegistration?: boolean) => void;
 }
 
 export function AuthModal({
@@ -21,6 +22,7 @@ export function AuthModal({
   onClose,
   onSuccess,
 }: AuthModalProps) {
+  const router = useRouter();
   const [step, setStep] = useState<AuthFlowStep>(initialStep);
   const [identifier, setIdentifier] = useState<string>('');
   const [purpose, setPurpose] = useState<AuthPurpose>('login');
@@ -54,9 +56,13 @@ export function AuthModal({
   };
 
   const handleAuthComplete = (session: AuthSessionResponse) => {
+    const isRegistration = purpose === 'registration';
     handleClose();
     if (onSuccess) {
-      onSuccess(session);
+      onSuccess(session, isRegistration);
+    }
+    if (isRegistration) {
+      router.push('/(tabs)/profile?setup=true');
     }
   };
 
