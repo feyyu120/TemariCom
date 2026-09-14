@@ -170,7 +170,7 @@ func (r *pgxUserRepository) CreateWithRole(ctx context.Context, user *model.User
 func (r *pgxUserRepository) GetByID(ctx context.Context, id uuid.UUID) (*model.User, error) {
 	query := `
 		SELECT 
-			id, email, username, phone, account_status, 
+			id, email, username, phone, full_name, avatar_url, bio, is_verified, account_status, 
 			last_login_at, last_login_ip, created_at, updated_at
 		FROM users
 		WHERE id = $1
@@ -182,6 +182,10 @@ func (r *pgxUserRepository) GetByID(ctx context.Context, id uuid.UUID) (*model.U
 		&user.Email,
 		&user.Username,
 		&user.Phone,
+		&user.FullName,
+		&user.AvatarURL,
+		&user.Bio,
+		&user.IsVerified,
 		&user.AccountStatus,
 		&user.LastLoginAt,
 		&user.LastLoginIP,
@@ -203,7 +207,7 @@ func (r *pgxUserRepository) GetByID(ctx context.Context, id uuid.UUID) (*model.U
 func (r *pgxUserRepository) GetByEmail(ctx context.Context, email string) (*model.User, error) {
 	query := `
 		SELECT 
-			id, email, username, phone, account_status, 
+			id, email, username, phone, full_name, avatar_url, bio, is_verified, account_status, 
 			last_login_at, last_login_ip, created_at, updated_at
 		FROM users
 		WHERE email = $1
@@ -215,6 +219,10 @@ func (r *pgxUserRepository) GetByEmail(ctx context.Context, email string) (*mode
 		&user.Email,
 		&user.Username,
 		&user.Phone,
+		&user.FullName,
+		&user.AvatarURL,
+		&user.Bio,
+		&user.IsVerified,
 		&user.AccountStatus,
 		&user.LastLoginAt,
 		&user.LastLoginIP,
@@ -236,7 +244,7 @@ func (r *pgxUserRepository) GetByEmail(ctx context.Context, email string) (*mode
 func (r *pgxUserRepository) GetByUsername(ctx context.Context, username string) (*model.User, error) {
 	query := `
 		SELECT 
-			id, email, username, phone, account_status, 
+			id, email, username, phone, full_name, avatar_url, bio, is_verified, account_status, 
 			last_login_at, last_login_ip, created_at, updated_at
 		FROM users
 		WHERE username = $1
@@ -248,6 +256,10 @@ func (r *pgxUserRepository) GetByUsername(ctx context.Context, username string) 
 		&user.Email,
 		&user.Username,
 		&user.Phone,
+		&user.FullName,
+		&user.AvatarURL,
+		&user.Bio,
+		&user.IsVerified,
 		&user.AccountStatus,
 		&user.LastLoginAt,
 		&user.LastLoginIP,
@@ -272,7 +284,7 @@ func (r *pgxUserRepository) GetByIdentifier(ctx context.Context, identifier stri
 
 	query := `
 		SELECT 
-			id, email, username, phone, account_status, 
+			id, email, username, phone, full_name, avatar_url, bio, is_verified, account_status, 
 			last_login_at, last_login_ip, created_at, updated_at
 		FROM users
 		WHERE email = $1 OR username = $1 OR phone = $2
@@ -285,6 +297,10 @@ func (r *pgxUserRepository) GetByIdentifier(ctx context.Context, identifier stri
 		&user.Email,
 		&user.Username,
 		&user.Phone,
+		&user.FullName,
+		&user.AvatarURL,
+		&user.Bio,
+		&user.IsVerified,
 		&user.AccountStatus,
 		&user.LastLoginAt,
 		&user.LastLoginIP,

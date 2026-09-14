@@ -31,9 +31,13 @@ const (
 // PasswordHash is optional and used only when two-step verification is enabled.
 type User struct {
 	ID            uuid.UUID     `json:"id" db:"id"`
-	Email         *string       `json:"email,omitempty" db:"email"`
+	Email         *string       `json:"email" db:"email"`
 	Phone         *string       `json:"phone,omitempty" db:"phone"`
 	Username      *string       `json:"username,omitempty" db:"username"`
+	FullName      *string       `json:"full_name,omitempty" db:"full_name"`
+	AvatarURL     *string       `json:"avatar_url,omitempty" db:"avatar_url"`
+	Bio           *string       `json:"bio,omitempty" db:"bio"`
+	IsVerified    bool          `json:"is_verified" db:"is_verified"`
 	PasswordHash  *string       `json:"-" db:"password_hash"`
 	AccountStatus AccountStatus `json:"account_status" db:"account_status"`
 	LastLoginAt   *time.Time    `json:"last_login_at,omitempty" db:"last_login_at"`

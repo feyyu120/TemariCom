@@ -7,9 +7,11 @@ import (
 
 	"TemariCom/config"
 	"TemariCom/internal/auth"
+	"TemariCom/internal/profile"
 	"TemariCom/pkg/database"
 	"TemariCom/pkg/email"
 	"TemariCom/pkg/middleware"
+	"TemariCom/pkg/storage"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/compress"
@@ -55,7 +57,26 @@ func main() {
 		log.Println("[Warning] BREVO_API_KEY is not configured. Verification emails will be logged to console.")
 	}
 
-	// 5. API v1 Route Group
+	// 5. Initialize Cloudflare R2 Storage Client
+	var r2Storage *storage.R2Client
+	if cfg.R2AccountID != "" && cfg.R2AccessKeyID != "" && cfg.R2SecretAccessKey != "" {
+		r2, err := storage.NewR2Client(storage.R2Config{
+			AccountID:       cfg.R2AccountID,
+			AccessKeyID:     cfg.R2AccessKeyID,
+			SecretAccessKey: cfg.R2SecretAccessKey,
+			BucketName:      cfg.R2BucketName,
+			MediaBaseURL:    cfg.R2PublicDomain,
+		})
+		if err != nil {
+			log.Fatalf("failed to initialize R2: %v", err)
+		}
+		r2Storage = r2
+		log.Println("Cloudflare R2 storage initialized successfully")
+	} else {
+		log.Println("[Warning] R2 credentials not fully configured. Cloud storage disabled.")
+	}
+
+	// 6. API v1 Route Group
 	api := app.Group("/api/v1")
 	api.Use(logger.New())
 	app.Use(compress.New(compress.Config{
@@ -63,8 +84,9 @@ func main() {
 	}))
 	api.Use(middleware.TimeoutMiddleware(time.Second * 15)) // Adequate time for external email delivery, network latency & DB operations
 
-	//registering to other packages
-	auth.RegisterRoutes(api, db, emailService)
+	// registering to other packages
+	authSvc := auth.RegisterRoutes(api, db, emailService, r2Storage)
+	profile.RegisterRoutes(api, db, authSvc, r2Storage)
 
 	port := cfg.Port
 	log.Printf("TemariCom backend starting on port %s...", port)

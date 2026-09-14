@@ -12,6 +12,7 @@ import (
 	"TemariCom/internal/auth/model"
 	"TemariCom/internal/auth/repository"
 	"TemariCom/pkg/email"
+	"TemariCom/pkg/storage"
 	"TemariCom/pkg/utils"
 
 	"github.com/google/uuid"
@@ -40,6 +41,7 @@ type authService struct {
 	sessionRepo      repository.SessionRepository
 	loginAttemptRepo repository.LoginAttemptRepository
 	emailService     email.EmailService
+	r2Storage        *storage.R2Client
 }
 
 func NewAuthService(
@@ -48,6 +50,7 @@ func NewAuthService(
 	sessionRepo repository.SessionRepository,
 	loginAttemptRepo repository.LoginAttemptRepository,
 	emailService email.EmailService,
+	r2Storage *storage.R2Client,
 ) AuthService {
 	return &authService{
 		userRepo:         userRepo,
@@ -55,6 +58,7 @@ func NewAuthService(
 		sessionRepo:      sessionRepo,
 		loginAttemptRepo: loginAttemptRepo,
 		emailService:     emailService,
+		r2Storage:        r2Storage,
 	}
 }
 
@@ -376,18 +380,7 @@ func (s *authService) VerifyOTP(ctx context.Context, req dto.VerifyOTPRequest, i
 	return &dto.AuthSessionResponse{
 		SessionToken:    rawSessionToken,
 		RequiresTwoStep: false,
-		User: dto.UserResponse{
-			ID:            user.ID,
-			Email:         user.Email,
-			Phone:         user.Phone,
-			Username:      user.Username,
-			AccountStatus: string(user.AccountStatus),
-			Roles:         roles,
-			LastLoginAt:   user.LastLoginAt,
-			LastLoginIP:   user.LastLoginIP,
-			CreatedAt:     user.CreatedAt,
-			UpdatedAt:     user.UpdatedAt,
-		},
+		User:            s.toUserResponse(user, roles),
 		Session: dto.SessionResponse{
 			ID:         sessionModel.ID,
 			DeviceName: sessionModel.DeviceName,
@@ -424,18 +417,38 @@ func (s *authService) ValidateSession(ctx context.Context, rawSessionToken strin
 		roles = []string{model.RoleStudent}
 	}
 
-	return &dto.UserResponse{
+	resp := s.toUserResponse(user, roles)
+	return &resp, nil
+}
+
+func (s *authService) resolveAvatarURL(avatarURL *string) *string {
+	if avatarURL == nil || *avatarURL == "" {
+		return nil
+	}
+	if s.r2Storage != nil {
+		resolved := s.r2Storage.AvatarURL(*avatarURL)
+		return &resolved
+	}
+	return avatarURL
+}
+
+func (s *authService) toUserResponse(user *model.User, roles []string) dto.UserResponse {
+	return dto.UserResponse{
 		ID:            user.ID,
 		Email:         user.Email,
 		Phone:         user.Phone,
 		Username:      user.Username,
+		FullName:      user.FullName,
+		AvatarURL:     s.resolveAvatarURL(user.AvatarURL),
+		Bio:           user.Bio,
+		IsVerified:    user.IsVerified,
 		AccountStatus: string(user.AccountStatus),
 		Roles:         roles,
 		LastLoginAt:   user.LastLoginAt,
 		LastLoginIP:   user.LastLoginIP,
 		CreatedAt:     user.CreatedAt,
 		UpdatedAt:     user.UpdatedAt,
-	}, nil
+	}
 }
 
 // Logout revokes the session associated with the provided raw session token (sets revoked_at = NOW()).
