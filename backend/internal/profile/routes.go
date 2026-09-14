@@ -1,13 +1,44 @@
 package profile
 
-import "github.com/gofiber/fiber/v3"
+import (
+	authService "TemariCom/internal/auth/service"
+	"TemariCom/internal/profile/handler"
+	"TemariCom/internal/profile/repository"
+	"TemariCom/internal/profile/service"
+	"TemariCom/pkg/storage"
 
-func RegisterRoutes(router fiber.Router) {
+	"github.com/gofiber/fiber/v3"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func RegisterRoutes(router fiber.Router, db *pgxpool.Pool, authSvc authService.AuthService, r2Storage *storage.R2Client) {
+	// Repository
+	profileRepo := repository.NewStudentProfileRepository(db)
+
+	// Service
+	profileService := service.NewProfileService(profileRepo, r2Storage)
+
+	// Handler
+	profileHandler := handler.NewProfileHandler(profileService, authSvc)
+
 	group := router.Group("/profile")
+
+	// Health check
 	group.Get("/health", func(c fiber.Ctx) error {
 		return c.JSON(fiber.Map{
 			"module": "profile",
 			"status": "ok",
 		})
 	})
+
+	// Profile endpoints
+	group.Get("/me", profileHandler.GetMyProfile)
+	group.Patch("/me", profileHandler.UpdateMyProfile)
+	group.Delete("/me", profileHandler.DeleteAccount)
+	group.Get("/campus/:institution_id", profileHandler.ListCampusStudents)
+	group.Get("/:id", profileHandler.GetUserProfile)
+
+	// Cloudflare R2 Avatar Upload Presigned URL
+	group.Post("/avatar/presign", profileHandler.GenerateAvatarUploadURL)
+	group.Post("/avatar/upload-url", profileHandler.GenerateAvatarUploadURL)
 }
