@@ -13,10 +13,12 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { PremiumModal } from '@/components/common/PremiumModal';
+import { profileService, resolveAvatarUrl } from '@/features/profiles';
 import { useTheme } from '@/theme';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
@@ -91,7 +93,34 @@ export const SideBar = memo(function SideBar({
     activeAccountId,
     switchAccount,
     signOut,
+    updateUser,
   } = useAuth();
+
+  const [imageError, setImageError] = useState(false);
+  const hasSyncedProfileRef = useRef<string | null>(null);
+
+  // Lazy sync: Only fetch if avatar_url is missing and hasn't been fetched yet for this account
+  useEffect(() => {
+    if (
+      visible &&
+      isAuthenticated &&
+      activeAccountId &&
+      !user?.avatar_url &&
+      hasSyncedProfileRef.current !== activeAccountId
+    ) {
+      hasSyncedProfileRef.current = activeAccountId;
+      profileService
+        .getMyProfile()
+        .then((data) => {
+          if (data?.user) {
+            updateUser(data.user);
+          }
+        })
+        .catch(() => {
+          hasSyncedProfileRef.current = null;
+        });
+    }
+  }, [visible, isAuthenticated, activeAccountId, user?.avatar_url, updateUser]);
 
   // Telegram-style account switch dropdown state
   const [accountDropdownOpen, setAccountDropdownOpen] = useState(false);
@@ -229,8 +258,18 @@ export const SideBar = memo(function SideBar({
     await signOut();
   }, [handleClose, signOut]);
 
-  const displayName = user?.username || user?.email?.split('@')[0] || 'Feysel Yassin';
-  const displayIdentifier = user?.phone || user?.email || '+251 717648329';
+  const avatarUrl = resolveAvatarUrl(user?.avatar_url);
+
+  useEffect(() => {
+    setImageError(false);
+  }, [avatarUrl]);
+
+  const displayName =
+    user?.full_name?.trim() ||
+    user?.username ||
+    user?.email?.split('@')[0] ||
+    'Temari Student';
+  const displayIdentifier = user?.phone || user?.email || '';
   const iconColor = isDark ? '#9EA4B0' : '#5E6573';
   const textColor = isDark ? '#F2F3F5' : '#17191D';
 
@@ -281,11 +320,39 @@ export const SideBar = memo(function SideBar({
                 {/* Top Row: Avatar on Left, Sun/Moon Theme Toggle on Right */}
                 <View className="flex-row items-center justify-between mb-3.5">
                   {/* Large Circular Avatar */}
-                  <View className="w-16 h-16 rounded-full bg-[#5B96F7] items-center justify-center shadow-sm">
-                    <Text className="text-2xl font-bold text-white">
-                      {displayName.charAt(0).toUpperCase()}
-                    </Text>
-                  </View>
+                  <Pressable
+                    onPress={() => handleNavigate('/(tabs)/profile')}
+                    style={[
+                      styles.avatarContainer,
+                      {
+                        backgroundColor:
+                          avatarUrl && !imageError
+                            ? isDark
+                              ? '#1F2937'
+                              : '#E5E7EB'
+                            : '#5B96F7',
+                        borderColor: colors.border,
+                      },
+                    ]}
+                    className="w-16 h-16 rounded-full overflow-hidden items-center justify-center shadow-sm border active:opacity-80"
+                    accessibilityRole="button"
+                    accessibilityLabel="View your profile"
+                  >
+                    {avatarUrl && !imageError ? (
+                      <Image
+                        source={{ uri: avatarUrl }}
+                        style={styles.avatarImage}
+                        contentFit="cover"
+                        transition={200}
+                        cachePolicy="memory-disk"
+                        onError={() => setImageError(true)}
+                      />
+                    ) : (
+                      <Text className="text-2xl font-bold text-white">
+                        {displayName.charAt(0).toUpperCase()}
+                      </Text>
+                    )}
+                  </Pressable>
 
                   {/* Clean Sun/Moon Dark/Light Mode Toggle */}
                   <Pressable
@@ -322,13 +389,15 @@ export const SideBar = memo(function SideBar({
                         color={colors.verification}
                       />
                     </View>
-                    <Text
-                      numberOfLines={1}
-                      className="text-xs mt-0.5 font-medium"
-                      style={{ color: isDark ? colors.textSecondary : '#5F636B' }}
-                    >
-                      {displayIdentifier}
-                    </Text>
+                    {displayIdentifier ? (
+                      <Text
+                        numberOfLines={1}
+                        className="text-xs mt-0.5 font-medium"
+                        style={{ color: isDark ? colors.textSecondary : '#5F636B' }}
+                      >
+                        {displayIdentifier}
+                      </Text>
+                    ) : null}
                   </View>
 
                   {/* Dropdown Chevron */}
@@ -341,14 +410,19 @@ export const SideBar = memo(function SideBar({
 
                 {/* Telegram-style Account Switcher Accordion */}
                 {accountDropdownOpen && (
-                  <View className="mt-2.5 pt-1 border-t border-border-light dark:border-border">
+                  <View
+                    className="mt-2.5 pt-1"
+                    style={{ borderTopColor: colors.border, borderTopWidth: 1 }}
+                  >
                     {/* All Connected Accounts */}
                     {accounts.map((acc, index) => {
                       const isCurrentActive = acc.user.id === activeAccountId;
                       const accName =
+                        acc.user.full_name?.trim() ||
                         acc.user.username ||
                         acc.user.email?.split('@')[0] ||
                         'Temari Student';
+                      const accAvatarUrl = resolveAvatarUrl(acc.user.avatar_url);
                       const avatarColors = ['#5B96F7', '#10B981', '#8B5CF6', '#F59E0B'];
                       const bgCol = avatarColors[index % avatarColors.length];
 
@@ -365,12 +439,29 @@ export const SideBar = memo(function SideBar({
                           <View className="flex-row items-center flex-1 mr-2">
                             <View className="relative mr-3">
                               <View
-                                style={{ backgroundColor: bgCol }}
-                                className="w-8 h-8 rounded-full items-center justify-center"
+                                style={{
+                                  backgroundColor: accAvatarUrl
+                                    ? isDark
+                                      ? '#1F2937'
+                                      : '#E5E7EB'
+                                    : bgCol,
+                                  borderColor: colors.border,
+                                }}
+                                className="w-8 h-8 rounded-full overflow-hidden items-center justify-center border"
                               >
-                                <Text className="text-xs font-bold text-white">
-                                  {accName.charAt(0).toUpperCase()}
-                                </Text>
+                                {accAvatarUrl ? (
+                                  <Image
+                                    source={{ uri: accAvatarUrl }}
+                                    style={styles.accountAvatarImage}
+                                    contentFit="cover"
+                                    transition={200}
+                                    cachePolicy="memory-disk"
+                                  />
+                                ) : (
+                                  <Text className="text-xs font-bold text-white">
+                                    {accName.charAt(0).toUpperCase()}
+                                  </Text>
+                                )}
                               </View>
                               {/* Blue checkmark badge on active account corner like Telegram */}
                               {isCurrentActive && (
@@ -489,7 +580,10 @@ export const SideBar = memo(function SideBar({
             )}
 
             {/* Clean Divider between Profile and Menu Items */}
-            <View className="h-[1px] bg-border-light dark:border-border mx-3 my-1" />
+            <View
+              className="h-[1px] mx-3 my-1"
+              style={{ backgroundColor: colors.border }}
+            />
 
             {/* ================= SCROLLABLE NAVIGATION ITEMS ================= */}
             <ScrollView
@@ -524,7 +618,10 @@ export const SideBar = memo(function SideBar({
               />
 
               {/* Divider */}
-              <View className="h-[1px] bg-border-light dark:bg-border my-2 mx-3" />
+              <View
+                className="h-[1px] my-2 mx-3"
+                style={{ backgroundColor: colors.border }}
+              />
 
               {/* 4. Marketplace */}
               <MenuItem
@@ -563,7 +660,10 @@ export const SideBar = memo(function SideBar({
               />
 
               {/* Divider */}
-              <View className="h-[1px] bg-border-light dark:bg-border my-2 mx-3" />
+              <View
+                className="h-[1px] my-2 mx-3"
+                style={{ backgroundColor: colors.border }}
+              />
 
               {/* 8. Saved */}
               <MenuItem
@@ -584,7 +684,10 @@ export const SideBar = memo(function SideBar({
               />
 
               {/* Divider */}
-              <View className="h-[1px] bg-border-light dark:bg-border my-2 mx-3" />
+              <View
+                className="h-[1px] my-2 mx-3"
+                style={{ backgroundColor: colors.border }}
+              />
 
               {/* 10. Settings */}
               <MenuItem
@@ -607,7 +710,10 @@ export const SideBar = memo(function SideBar({
               {/* 12. Logout (Only when authenticated) */}
               {isAuthenticated && (
                 <>
-                  <View className="h-[1px] bg-border-light dark:bg-border my-2 mx-3" />
+                  <View
+                    className="h-[1px] my-2 mx-3"
+                    style={{ backgroundColor: colors.border }}
+                  />
                   <MenuItem
                     icon="log-out-outline"
                     title="Logout"
@@ -626,8 +732,10 @@ export const SideBar = memo(function SideBar({
             style={{
               paddingBottom: Math.max(insets.bottom, 14) + 6,
               paddingTop: 10,
+              borderTopColor: colors.border,
+              borderTopWidth: 1,
             }}
-            className="border-t border-border-light dark:border-border items-center px-4"
+            className="items-center px-4"
           >
             <Text
               style={{ color: isDark ? colors.textPrimary : '#17191D' }}
@@ -675,6 +783,21 @@ const styles = StyleSheet.create({
   },
   menuItem: {
     minHeight: 46,
+  },
+  avatarContainer: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 32,
+  },
+  accountAvatarImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 16,
   },
 });
 
