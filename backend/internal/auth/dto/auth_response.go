@@ -13,6 +13,10 @@ type UserResponse struct {
 	Email          *string     `json:"email,omitempty"`
 	Phone          *string     `json:"phone,omitempty"`
 	Username       *string     `json:"username,omitempty"`
+	FullName       *string     `json:"full_name,omitempty"`
+	AvatarURL      *string     `json:"avatar_url,omitempty"`
+	Bio            *string     `json:"bio,omitempty"`
+	IsVerified     bool        `json:"is_verified"`
 	AccountStatus  string      `json:"account_status"`
 	Roles          []string    `json:"roles"`
 	TwoStepEnabled bool        `json:"two_step_enabled"`

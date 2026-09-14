@@ -6,12 +6,13 @@ import (
 	"TemariCom/internal/auth/service"
 	"TemariCom/pkg/email"
 	"TemariCom/pkg/middleware"
+	"TemariCom/pkg/storage"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func RegisterRoutes(router fiber.Router, db *pgxpool.Pool, emailService email.EmailService) {
+func RegisterRoutes(router fiber.Router, db *pgxpool.Pool, emailService email.EmailService, r2Storage *storage.R2Client) service.AuthService {
 	// Repositories
 	userRepo := repository.NewUserRepository(db)
 	verificationRepo := repository.NewVerificationCodeRepository(db)
@@ -25,6 +26,7 @@ func RegisterRoutes(router fiber.Router, db *pgxpool.Pool, emailService email.Em
 		sessionRepo,
 		loginAttemptRepo,
 		emailService,
+		r2Storage,
 	)
 
 	// Handler
@@ -49,4 +51,6 @@ func RegisterRoutes(router fiber.Router, db *pgxpool.Pool, emailService email.Em
 	group.Post("/login", authHandler.Login)
 	group.Post("/verify-otp", authHandler.VerifyOTP)
 	group.Post("/logout", authHandler.Logout)
+
+	return authService
 }
