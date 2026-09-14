@@ -146,10 +146,11 @@ export function LoginScreen({
                   setIdentifier(text);
                   if (errorMessage) setErrorMessage(null);
                 }}
-                placeholder="e.g. student@astu.edu.et"
+                placeholder="e.g. student@gmail.com"
                 placeholderTextColor="#6B7280"
                 autoCapitalize="none"
                 autoCorrect={false}
+                 keyboardType="email-address"
                 returnKeyType="done"
                 onSubmitEditing={isFormValid ? handleSubmit : undefined}
                 className="flex-1 text-base text-textPrimary-light dark:text-white"

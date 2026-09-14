@@ -5,6 +5,7 @@ import {
   LoginRequest,
   RegisterRequest,
   SendOTPResponse,
+  User,
   VerifyOTPRequest,
 } from '../types';
 
@@ -92,8 +93,12 @@ export const authService = {
    * Logout current user: revokes session in PostgreSQL & clears local storage
    * POST /api/v1/auth/logout
    */
-  async logout(): Promise<LogoutResult> {
-    const token = await tokenStorage.getSessionToken();
+  /**
+   * Logout session: revokes session in PostgreSQL
+   * POST /api/v1/auth/logout
+   */
+  async logout(specificToken?: string): Promise<LogoutResult> {
+    const token = specificToken || (await tokenStorage.getSessionToken());
     let serverRevoked = false;
     let revocationError: string | undefined;
 
@@ -102,8 +107,10 @@ export const authService = {
       const maxRetries = 1;
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
         try {
-          // Token is passed securely in Authorization: Bearer header; body is empty to avoid redundancy
-          await apiClient.post('/auth/logout', undefined, { requiresAuth: true });
+          await apiClient.post('/auth/logout', undefined, {
+            requiresAuth: true,
+            headers: specificToken ? { Authorization: `Bearer ${specificToken}` } : undefined,
+          });
           serverRevoked = true;
           break;
         } catch (error: any) {
@@ -117,9 +124,6 @@ export const authService = {
       serverRevoked = true;
     }
 
-    // Always ensure local credentials are permanently purged from SecureStore
-    await tokenStorage.clearAll();
-
     return {
       serverRevoked,
       error: serverRevoked ? undefined : revocationError,
@@ -130,8 +134,8 @@ export const authService = {
    * Validate active session and fetch fresh user profile from server
    * GET /api/v1/auth/me
    */
-  async getMe(): Promise<any> {
-    const response = await apiClient.get('/auth/me', {
+  async getMe(): Promise<User> {
+    const response = await apiClient.get<User>('/auth/me', {
       requiresAuth: true,
     });
     return response.data;

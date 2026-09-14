@@ -1,4 +1,4 @@
-﻿import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   Keyboard,
@@ -24,7 +24,7 @@ export interface SearchScreenProps {
   stories?: QuickAccessStory[];
 }
 
-const DEFAULT_RECENT_SEARCHES = [];
+const DEFAULT_RECENT_SEARCHES: string[] = [];
 
 const TRENDING_TOPICS = [
   '#FinalExams',

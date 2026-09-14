@@ -18,7 +18,7 @@ export const darkColors: ThemeColors = {
   textSecondary: '#A7ABB3',
   textTertiary: '#737780',
   iconPrimary: '#F2F3F5',
-  iconSecondary: '#636366',
+  iconSecondary: '#9EA3AE',
   active: '#1D2B53',
   activeText: '#F2F3F5',
   danger: '#E53935',

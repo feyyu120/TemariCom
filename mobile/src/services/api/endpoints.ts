@@ -12,6 +12,13 @@ export const ENDPOINTS = {
     VERIFY_TWO_STEP: '/auth/two-step/verify',
     SESSIONS: '/auth/sessions',
   },
+  PROFILE: {
+    HEALTH: '/profile/health',
+    ME: '/profile/me',
+    USER: (id: string) => `/profile/${id}`,
+    CAMPUS: (institutionId: string) => `/profile/campus/${institutionId}`,
+    AVATAR_PRESIGN: '/profile/avatar/presign',
+  },
 } as const;
 
 export default ENDPOINTS;

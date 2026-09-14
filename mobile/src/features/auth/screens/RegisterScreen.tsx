@@ -156,7 +156,7 @@ export function RegisterScreen({
             {/* Email Input Field */}
             <View className="flex-row items-center bg-background-light dark:bg-[#0B0E14] border border-border-light dark:border-[#212836] rounded-xl px-3.5 py-3.5 mb-3">
               <Ionicons
-                name="school-outline"
+                name="mail-outline"
                 size={20}
                 color="#8E95A3"
                 style={{ marginRight: 10 }}
