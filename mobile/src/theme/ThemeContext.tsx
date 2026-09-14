@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useEffect, useMemo, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useCallback, useEffect, useMemo, useState, ReactNode } from 'react';
+import { Platform } from 'react-native';
 import { useColorScheme } from 'nativewind';
 import { darkTheme } from './darkTheme';
 import { lightTheme } from './lightTheme';
@@ -12,6 +13,23 @@ import {
   ThemeSpacing,
   ThemeTypography,
 } from './types';
+
+// Synchronous NativeWind observable hook.
+// In nativewind v4, setColorScheme() calls Appearance.setColorScheme() which notifies
+// the native OS immediately, but react-native-css-interop only updates its JS observable
+// asynchronously via Appearance.addChangeListener (causing a 50-150ms delay between
+// native OS bars changing and React components re-rendering).
+// Calling systemColorScheme.set(mode) directly forces NativeWind's observable to update
+// in the EXACT same tick, eliminating all cascade and visual delay.
+let nativeSystemColorScheme: { set: (mode: 'light' | 'dark') => void } | null = null;
+if (Platform.OS !== 'web') {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    nativeSystemColorScheme = require('react-native-css-interop/dist/runtime/native/appearance-observables').systemColorScheme;
+  } catch {
+    nativeSystemColorScheme = null;
+  }
+}
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
@@ -31,25 +49,49 @@ export function ThemeProvider({
   const [mode, setModeState] = useState<ThemeMode>(initialMode);
   const { colorScheme, setColorScheme } = useColorScheme();
 
-  // Initialize NativeWind to dark mode on startup
+  // Initialize NativeWind to the requested mode on first mount.
   useEffect(() => {
+    try {
+      nativeSystemColorScheme?.set?.(initialMode);
+    } catch {}
     setColorScheme(initialMode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const setMode = (newMode: ThemeMode) => {
+  // Sync if system colorScheme changes externally (e.g. Android system settings)
+  useEffect(() => {
+    if (colorScheme === 'light' || colorScheme === 'dark') {
+      setModeState(colorScheme);
+    }
+  }, [colorScheme]);
+
+  // NativeWind's observable must be updated before mode state so class-based surfaces
+  // (screen backgrounds, labels, and borders) commit with token-based surfaces.
+  useEffect(() => {
+    try {
+      setColorScheme(mode);
+    } catch {}
+  }, [mode, setColorScheme]);
+
+  const setMode = useCallback((newMode: ThemeMode) => {
+    try {
+      nativeSystemColorScheme?.set?.(newMode);
+    } catch {}
     setModeState(newMode);
-    setColorScheme(newMode);
-  };
+  }, []);
 
-  const toggleTheme = () => {
+  const toggleTheme = useCallback(() => {
     const nextMode = mode === 'dark' ? 'light' : 'dark';
+    try {
+      nativeSystemColorScheme?.set?.(nextMode);
+    } catch {}
     setModeState(nextMode);
-    setColorScheme(nextMode);
-  };
-
-  const theme: Theme = useMemo(() => {
-    return mode === 'dark' ? darkTheme : lightTheme;
   }, [mode]);
+
+  const theme: Theme = useMemo(
+    () => (mode === 'dark' ? darkTheme : lightTheme),
+    [mode]
+  );
 
   const value = useMemo<ThemeContextValue>(
     () => ({
@@ -59,7 +101,7 @@ export function ThemeProvider({
       setMode,
       toggleTheme,
     }),
-    [theme, mode]
+    [theme, mode, setMode, toggleTheme]
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

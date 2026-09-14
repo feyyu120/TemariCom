@@ -37,7 +37,9 @@ export interface AuthContextValue {
   switchAccount: (userId: string) => Promise<void>;
   removeAccount: (userId: string) => Promise<void>;
   signOut: () => Promise<any>;
+  signOutAll: () => Promise<void>;
   restoreSession: () => Promise<void>;
+  updateUser: (updatedUser: Partial<User>) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -94,38 +96,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
         // Ensure active account tokens are synchronized in storage
         await tokenStorage.setSessionToken(currentActive.sessionToken);
         await tokenStorage.setUserData(currentActive.user);
-
-        // Validate session against server
-        try {
-          const freshUser = await authService.getMe();
-          setUser(freshUser);
-          const updatedAccount: StoredAccount = {
-            ...currentActive,
-            user: freshUser,
-          };
-          await tokenStorage.saveAccount(updatedAccount, true);
-          const refreshedList = await tokenStorage.getAccounts<User>();
-          setAccounts(refreshedList);
-        } catch (validationError: any) {
-          if (validationError?.status === 401) {
-            console.warn(
-              '[AuthProvider] Active session expired or revoked. Purging account.'
-            );
-            const { remaining, newActive } = await tokenStorage.removeAccount<User>(
-              currentActive.user.id
-            );
-            setAccounts(remaining);
-            if (newActive) {
-              setActiveAccountId(newActive.user.id);
-              setUser(newActive.user);
-              setSessionToken(newActive.sessionToken);
-            } else {
-              setActiveAccountId(null);
-              setUser(null);
-              setSessionToken(null);
-            }
-          }
-        }
       } else {
         setActiveAccountId(null);
         setSessionToken(null);
@@ -265,19 +235,35 @@ export function AuthProvider({ children }: AuthProviderProps) {
    * Sign out current active account
    */
   const signOut = async () => {
-    const result = await authService.logout();
+    const currentUserId = user?.id;
+    const currentToken = sessionToken;
 
-    if (user?.id) {
-      const { remaining, newActive } = await tokenStorage.removeAccount<User>(user.id);
+    // 1. Revoke active session on server
+    if (currentToken) {
+      try {
+        await authService.logout(currentToken);
+      } catch (err) {
+        console.warn('[signOut] Server revocation warning:', err);
+      }
+    }
+
+    // 2. Remove active account from SecureStore multi-account list
+    if (currentUserId) {
+      const { remaining, newActive } = await tokenStorage.removeAccount<User>(currentUserId);
       setAccounts(remaining);
+
       if (newActive) {
+        // Switch context to remaining account!
         setActiveAccountId(newActive.user.id);
         setUser(newActive.user);
         setSessionToken(newActive.sessionToken);
       } else {
+        // No accounts remaining: full clean-up to guest state
+        await tokenStorage.clearAll();
         setActiveAccountId(null);
         setUser(null);
         setSessionToken(null);
+        setAccounts([]);
       }
     } else {
       await tokenStorage.clearAll();
@@ -288,8 +274,50 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
 
     setLastOtpDetails(null);
-    return result;
   };
+
+  /**
+   * Sign out of all stored accounts completely
+   */
+  const signOutAll = async () => {
+    // Revoke each account on server
+    for (const acc of accounts) {
+      if (acc.sessionToken) {
+        try {
+          await authService.logout(acc.sessionToken);
+        } catch (_) {}
+      }
+    }
+    await tokenStorage.clearAll();
+    setActiveAccountId(null);
+    setUser(null);
+    setSessionToken(null);
+    setAccounts([]);
+    setLastOtpDetails(null);
+  };
+
+  /**
+   * Update active user profile fields and synchronize across stored accounts
+   */
+  const updateUser = useCallback(async (updatedFields: Partial<User>) => {
+    setUser((prev) => {
+      if (!prev) return null;
+      const merged: User = { ...prev, ...updatedFields };
+      tokenStorage.setUserData(merged).catch((e) =>
+        console.warn('[AuthProvider] Failed to sync updated user to storage:', e)
+      );
+      tokenStorage.getAccounts<User>().then((accList) => {
+        const found = accList.find((acc) => acc.user.id === merged.id);
+        if (found) {
+          const updatedAccount: StoredAccount = { ...found, user: merged };
+          tokenStorage.saveAccount(updatedAccount, true).then(() => {
+            tokenStorage.getAccounts<User>().then(setAccounts).catch(() => {});
+          }).catch(() => {});
+        }
+      });
+      return merged;
+    });
+  }, []);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -307,7 +335,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
       switchAccount,
       removeAccount,
       signOut,
+      signOutAll,
       restoreSession,
+      updateUser,
     }),
     [
       user,
@@ -317,6 +347,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       isLoading,
       lastOtpDetails,
       restoreSession,
+      updateUser,
     ]
   );
 

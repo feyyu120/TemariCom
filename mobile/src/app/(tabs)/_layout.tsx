@@ -82,7 +82,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="chat"
         options={{
-          title: "Messages",
+          title: "Messenger",
           tabBarIcon: ({ focused, color }) => (
             <Ionicons
               name={focused ? "chatbubble-ellipses" : "chatbubble-ellipses-outline"}
