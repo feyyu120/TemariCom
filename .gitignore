@@ -1,0 +1,32 @@
+# Backend compiled binaries
+backend/tmp/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Backend test binaries and Go build cache
+*.test
+*.out
+
+# Air live-reload binary
+backend/tmp/main
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Mobile dependencies and generated files
+mobile/node_modules/
+mobile/.expo/
+expo-env.d.ts
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
