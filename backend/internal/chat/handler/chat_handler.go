@@ -1,0 +1,458 @@
+package handler
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log"
+	"strconv"
+	"strings"
+	"time"
+
+	authService "TemariCom/internal/auth/service"
+	"TemariCom/internal/chat/dto"
+	"TemariCom/internal/chat/repository"
+	"TemariCom/internal/chat/service"
+	"TemariCom/pkg/validator"
+
+	"github.com/gofiber/contrib/v3/websocket"
+	"github.com/gofiber/contrib/v3/websocket/event"
+	"github.com/gofiber/fiber/v3"
+	"github.com/google/uuid"
+)
+
+type ChatHandler struct {
+	chatService service.ChatService
+	authService authService.AuthService
+	hub         *WSHub
+}
+
+func NewChatHandler(chatService service.ChatService, authService authService.AuthService, hub *WSHub) *ChatHandler {
+	return &ChatHandler{
+		chatService: chatService,
+		authService: authService,
+		hub:         hub,
+	}
+}
+
+// extractAuthUser extracts the authenticated user ID from Bearer token or ?token= query parameter
+func (h *ChatHandler) extractAuthUser(c fiber.Ctx) (uuid.UUID, error) {
+	token := ""
+	authHeader := c.Get("Authorization")
+	if strings.HasPrefix(authHeader, "Bearer ") {
+		token = strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer "))
+	}
+	if token == "" {
+		token = c.Query("token")
+	}
+
+	if token == "" {
+		return uuid.Nil, errors.New("unauthorized: missing session token")
+	}
+
+	user, err := h.authService.ValidateSession(c.Context(), token)
+	if err != nil {
+		return uuid.Nil, err
+	}
+
+	return user.ID, nil
+}
+
+// dispatchRealtimeMessage delivers message to online recipients and records receipts
+func (h *ChatHandler) dispatchRealtimeMessage(ctx context.Context, convID, senderID uuid.UUID, msg *dto.MessageResponse, recipientIDs []uuid.UUID) {
+	// 1. Sync with sender's other connected devices
+	h.hub.SendToUser(senderID, dto.WSEventNewMessage, msg)
+
+	// 2. Deliver to online recipients
+	for _, recipientID := range recipientIDs {
+		if h.hub.IsUserOnline(recipientID) {
+			// Recipient is online: Deliver via WebSocket immediately
+			h.hub.SendToUser(recipientID, dto.WSEventNewMessage, msg)
+
+			// Record delivery timestamp in DB
+			_ = h.chatService.MarkMessageDelivered(ctx, msg.ID, recipientID)
+
+			// Notify sender with delivery receipt
+			deliveredPayload := dto.WSDeliveredPayload{
+				ConversationID: convID,
+				MessageID:      msg.ID,
+				UserID:         recipientID,
+				DeliveredAt:    time.Now(),
+			}
+			h.hub.SendToUser(senderID, dto.WSEventMessageDelivered, deliveredPayload)
+		}
+		// If recipient is offline, the message remains safely in the DB.
+		// When the recipient logs in or opens the conversation, they fetch it via GET /messages.
+	}
+}
+
+// ============================================================================
+// REST HANDLERS
+// ============================================================================
+
+// CreateDirectChat handles starting or fetching an existing 1-on-1 direct chat
+func (h *ChatHandler) CreateDirectChat(c fiber.Ctx) error {
+	currentUserID, err := h.extractAuthUser(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+			"success": false,
+			"error":   "Unauthorized session",
+		})
+	}
+
+	var req dto.CreateDirectChatRequest
+	if err := c.Bind().Body(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"success": false,
+			"error":   "Invalid request body",
+		})
+	}
+
+	if errs := validator.ValidateStruct(&req); len(errs) > 0 {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"success": false,
+			"errors":  errs,
+		})
+	}
+
+	conv, err := h.chatService.CreateDirectChat(c.Context(), currentUserID, req.TargetUserID)
+	if err != nil {
+		if errors.Is(err, repository.ErrCannotChatSelf) {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+				"success": false,
+				"error":   "Cannot start a chat with yourself",
+			})
+		}
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"success": false,
+			"error":   err.Error(),
+		})
+	}
+
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"success":      true,
+		"conversation": conv,
+	})
+}
+
+// GetUserConversations returns user inbox conversations with unread counts
+func (h *ChatHandler) GetUserConversations(c fiber.Ctx) error {
+	currentUserID, err := h.extractAuthUser(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+			"success": false,
+			"error":   "Unauthorized session",
+		})
+	}
+
+	limit, _ := strconv.Atoi(c.Query("limit", "30"))
+	offset, _ := strconv.Atoi(c.Query("offset", "0"))
+
+	convs, err := h.chatService.GetUserConversations(c.Context(), currentUserID, limit, offset)
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"success": false,
+			"error":   err.Error(),
+		})
+	}
+
+	if convs == nil {
+		convs = []dto.ConversationResponse{}
+	}
+
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"success":       true,
+		"conversations": convs,
+	})
+}
+
+// GetMessages returns cursor-paginated messages for a conversation
+func (h *ChatHandler) GetMessages(c fiber.Ctx) error {
+	currentUserID, err := h.extractAuthUser(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+			"success": false,
+			"error":   "Unauthorized session",
+		})
+	}
+
+	convIDStr := c.Params("id")
+	convID, err := uuid.Parse(convIDStr)
+	if err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"success": false,
+			"error":   "Invalid conversation ID",
+		})
+	}
+
+	limit, _ := strconv.Atoi(c.Query("limit", "30"))
+	before := c.Query("before")
+
+	page, err := h.chatService.GetMessages(c.Context(), convID, currentUserID, limit, before)
+	if err != nil {
+		if errors.Is(err, repository.ErrForbidden) {
+			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
+				"success": false,
+				"error":   "You are not a participant in this conversation",
+			})
+		}
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"success": false,
+			"error":   err.Error(),
+		})
+	}
+
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"success":     true,
+		"messages":    page.Messages,
+		"next_cursor": page.NextCursor,
+		"has_more":    page.HasMore,
+	})
+}
+
+// SendMessage sends a message to a conversation via REST API
+func (h *ChatHandler) SendMessage(c fiber.Ctx) error {
+	currentUserID, err := h.extractAuthUser(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+			"success": false,
+			"error":   "Unauthorized session",
+		})
+	}
+
+	convIDStr := c.Params("id")
+	convID, err := uuid.Parse(convIDStr)
+	if err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"success": false,
+			"error":   "Invalid conversation ID",
+		})
+	}
+
+	var req dto.SendMessageRequest
+	if err := c.Bind().Body(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"success": false,
+			"error":   "Invalid request body",
+		})
+	}
+
+	msg, recipientIDs, err := h.chatService.SendMessage(c.Context(), convID, currentUserID, req)
+	if err != nil {
+		if errors.Is(err, repository.ErrForbidden) {
+			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
+				"success": false,
+				"error":   "You are not a participant in this conversation",
+			})
+		}
+		if errors.Is(err, service.ErrEmptyMessage) {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+				"success": false,
+				"error":   "Message content or media is required",
+			})
+		}
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"success": false,
+			"error":   err.Error(),
+		})
+	}
+
+	// Real-time dispatch: deliver to online users, save in DB for offline users
+	go h.dispatchRealtimeMessage(context.Background(), convID, currentUserID, msg, recipientIDs)
+
+	return c.Status(fiber.StatusCreated).JSON(fiber.Map{
+		"success": true,
+		"message": msg,
+	})
+}
+
+// MarkAsRead marks a conversation as read
+func (h *ChatHandler) MarkAsRead(c fiber.Ctx) error {
+	currentUserID, err := h.extractAuthUser(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+			"success": false,
+			"error":   "Unauthorized session",
+		})
+	}
+
+	convIDStr := c.Params("id")
+	convID, err := uuid.Parse(convIDStr)
+	if err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"success": false,
+			"error":   "Invalid conversation ID",
+		})
+	}
+
+	if err := h.chatService.MarkAsRead(c.Context(), convID, currentUserID); err != nil {
+		if errors.Is(err, repository.ErrForbidden) {
+			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
+				"success": false,
+				"error":   "You are not a participant in this conversation",
+			})
+		}
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"success": false,
+			"error":   err.Error(),
+		})
+	}
+
+	// Notify other participants that messages were read
+	go func() {
+		participantIDs, err := h.chatService.GetParticipantUserIDs(context.Background(), convID)
+		if err == nil {
+			readPayload := dto.WSReadPayload{
+				ConversationID: convID,
+				UserID:         currentUserID,
+				ReadAt:         time.Now(),
+			}
+			h.hub.SendToUsersExcept(participantIDs, currentUserID, dto.WSEventReadReceipt, readPayload)
+		}
+	}()
+
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"success": true,
+	})
+}
+
+// ============================================================================
+// WEBSOCKET REAL-TIME HANDLERS (GoFiber contrib websocket/event)
+// ============================================================================
+
+// WSUpgradeMiddleware validates the session during the HTTP upgrade handshake
+func (h *ChatHandler) WSUpgradeMiddleware(c fiber.Ctx) error {
+	if !websocket.IsWebSocketUpgrade(c) {
+		return fiber.ErrUpgradeRequired
+	}
+
+	token := ""
+	authHeader := c.Get("Authorization")
+	if strings.HasPrefix(authHeader, "Bearer ") {
+		token = strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer "))
+	}
+	if token == "" {
+		token = c.Query("token")
+	}
+
+	if token == "" {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+			"error": "Unauthorized: missing token query param or authorization header",
+		})
+	}
+
+	user, err := h.authService.ValidateSession(c.Context(), token)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+			"error": "Unauthorized: invalid or expired session",
+		})
+	}
+
+	// Store user attributes in Locals for the WebSocket connection
+	c.Locals("user_id", user.ID.String())
+	c.Locals("username", user.Username)
+
+	return c.Next()
+}
+
+// WSConnectionHandler establishes event-driven WebSocket communication
+func (h *ChatHandler) WSConnectionHandler() fiber.Handler {
+	return event.New(func(kws *event.Websocket) {
+		userIDStr, _ := kws.Locals("user_id").(string)
+		if userIDStr == "" {
+			userIDStr = kws.Query("user_id")
+		}
+
+		userID, err := uuid.Parse(userIDStr)
+		if err != nil {
+			log.Printf("[WS] Invalid user_id on connection: %v", err)
+			kws.Close()
+			return
+		}
+
+		username, _ := kws.Locals("username").(string)
+		kws.SetAttribute("user_id", userID.String())
+		kws.SetAttribute("username", username)
+
+		// Register connection in hub
+		h.hub.Register(userID, kws)
+
+		// 1. Handle incoming text/event messages
+		kws.On(event.EventMessage, func(ep *event.EventPayload) {
+			var rawEvent struct {
+				Type           string          `json:"type"`
+				ConversationID *uuid.UUID      `json:"conversation_id,omitempty"`
+				Payload        json.RawMessage `json:"payload"`
+			}
+
+			if err := json.Unmarshal(ep.Data, &rawEvent); err != nil {
+				return
+			}
+
+			switch rawEvent.Type {
+			case dto.WSEventSendMessage:
+				if rawEvent.ConversationID == nil {
+					return
+				}
+				var req dto.SendMessageRequest
+				if err := json.Unmarshal(rawEvent.Payload, &req); err != nil {
+					return
+				}
+
+				// Workflow:
+				// 1. Message created over WebSocket
+				// 2. Saved to database
+				// 3. Delivered immediately to online users, offline users fetch from DB later
+				msg, recipientIDs, err := h.chatService.SendMessage(context.Background(), *rawEvent.ConversationID, userID, req)
+				if err != nil {
+					kws.Emit([]byte(`{"type":"chat:error","payload":"`+err.Error()+`"}`), event.TextMessage)
+					return
+				}
+
+				// Dispatch real-time delivery to online users
+				go h.dispatchRealtimeMessage(context.Background(), *rawEvent.ConversationID, userID, msg, recipientIDs)
+
+			case dto.WSEventTyping:
+				if rawEvent.ConversationID == nil {
+					return
+				}
+				var typingReq struct {
+					IsTyping bool `json:"is_typing"`
+				}
+				_ = json.Unmarshal(rawEvent.Payload, &typingReq)
+
+				participantIDs, err := h.chatService.GetParticipantUserIDs(context.Background(), *rawEvent.ConversationID)
+				if err == nil {
+					payload := dto.WSTypingPayload{
+						ConversationID: *rawEvent.ConversationID,
+						UserID:         userID,
+						Username:       username,
+						IsTyping:       typingReq.IsTyping,
+					}
+					h.hub.SendToUsersExcept(participantIDs, userID, dto.WSEventTyping, payload)
+				}
+
+			case dto.WSEventReadReceipt:
+				if rawEvent.ConversationID == nil {
+					return
+				}
+				_ = h.chatService.MarkAsRead(context.Background(), *rawEvent.ConversationID, userID)
+
+				participantIDs, err := h.chatService.GetParticipantUserIDs(context.Background(), *rawEvent.ConversationID)
+				if err == nil {
+					payload := dto.WSReadPayload{
+						ConversationID: *rawEvent.ConversationID,
+						UserID:         userID,
+						ReadAt:         time.Now(),
+					}
+					h.hub.SendToUsersExcept(participantIDs, userID, dto.WSEventReadReceipt, payload)
+				}
+			}
+		})
+
+		// 2. Handle disconnection
+		kws.On(event.EventDisconnect, func(ep *event.EventPayload) {
+			h.hub.Unregister(userID, kws)
+		})
+	})
+}
