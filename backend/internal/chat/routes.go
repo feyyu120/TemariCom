@@ -35,13 +35,14 @@ func RegisterRoutes(
 	// 3. REST Endpoints under /api/v1/chat
 	chatGroup := api.Group("/chat")
 
-	// Health Check
+	// Health Check & Metrics Telemetry
 	chatGroup.Get("/health", func(c fiber.Ctx) error {
 		return c.JSON(fiber.Map{
 			"module": "chat",
 			"status": "ok",
 		})
 	})
+	chatGroup.Get("/metrics", chatHandler.GetMetrics)
 
 	// Conversations
 	chatGroup.Get("/conversations", chatHandler.GetUserConversations)
