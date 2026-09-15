@@ -13,11 +13,13 @@ type CreateDirectChatRequest struct {
 
 // SendMessageRequest payload for REST and WebSocket message sending
 type SendMessageRequest struct {
-	Content     string     `json:"content"`
-	MessageType string     `json:"message_type" validate:"omitempty,oneof=text image file audio system"`
-	MediaURL    string     `json:"media_url,omitempty"`
-	MediaKey    string     `json:"media_key,omitempty"`
-	ReplyToID   *uuid.UUID `json:"reply_to_id,omitempty"`
+	Content                string     `json:"content"`
+	MessageType            string     `json:"message_type" validate:"omitempty,oneof=text image video file audio system"`
+	MediaKey               string     `json:"media_key,omitempty"`
+	MediaMimeType          string     `json:"media_mime_type,omitempty"`
+	MediaSizeBytes         *int64     `json:"media_size_bytes,omitempty"`
+	ReplyToID              *uuid.UUID `json:"reply_to_id,omitempty"`
+	ForwardedFromMessageID *uuid.UUID `json:"forwarded_from_message_id,omitempty"`
 }
 
 // UserSummaryDTO provides sender or peer identification with CDN avatar resolution
@@ -29,19 +31,24 @@ type UserSummaryDTO struct {
 	IsOnline  bool      `json:"is_online"`
 }
 
-// MessageResponse represents a single message with populated sender profile
+// MessageResponse represents a single message with populated sender profile and delivery status
 type MessageResponse struct {
-	ID             uuid.UUID       `json:"id"`
-	ConversationID uuid.UUID       `json:"conversation_id"`
-	SenderID       uuid.UUID       `json:"sender_id"`
-	Sender         *UserSummaryDTO `json:"sender,omitempty"`
-	Content        string          `json:"content"`
-	MessageType    string          `json:"message_type"`
-	MediaURL       string          `json:"media_url,omitempty"`
-	ReplyToID      *uuid.UUID      `json:"reply_to_id,omitempty"`
-	Status         string          `json:"status"`
-	CreatedAt      time.Time       `json:"created_at"`
-	UpdatedAt      time.Time       `json:"updated_at"`
+	ID                     uuid.UUID       `json:"id"`
+	ConversationID         uuid.UUID       `json:"conversation_id"`
+	SenderID               uuid.UUID       `json:"sender_id"`
+	Sender                 *UserSummaryDTO `json:"sender,omitempty"`
+	Content                string          `json:"content"`
+	MessageType            string          `json:"message_type"`
+	MediaKey               string          `json:"media_key,omitempty"`
+	MediaURL               string          `json:"media_url,omitempty"`
+	MediaMimeType          string          `json:"media_mime_type,omitempty"`
+	MediaSizeBytes         *int64          `json:"media_size_bytes,omitempty"`
+	ReplyToID              *uuid.UUID      `json:"reply_to_id,omitempty"`
+	ForwardedFromMessageID *uuid.UUID      `json:"forwarded_from_message_id,omitempty"`
+	IsDelivered            bool            `json:"is_delivered"`
+	IsRead                 bool            `json:"is_read"`
+	CreatedAt              time.Time       `json:"created_at"`
+	EditedAt               *time.Time      `json:"edited_at,omitempty"`
 }
 
 // ConversationResponse represents an inbox conversation item with unread badge count
@@ -49,9 +56,10 @@ type ConversationResponse struct {
 	ID                 uuid.UUID       `json:"id"`
 	Type               string          `json:"type"`
 	Title              string          `json:"title"`
+	AvatarKey          string          `json:"avatar_key,omitempty"`
 	AvatarURL          string          `json:"avatar_url"`
 	LastMessagePreview string          `json:"last_message_preview"`
-	LastMessageAt      time.Time       `json:"last_message_at"`
+	LastMessageAt      *time.Time      `json:"last_message_at,omitempty"`
 	UnreadCount        int             `json:"unread_count"`
 	IsMuted            bool            `json:"is_muted"`
 	IsPinned           bool            `json:"is_pinned"`
@@ -73,12 +81,13 @@ type MessagesPageResponse struct {
 
 // WebSocket Event Constants
 const (
-	WSEventNewMessage  = "chat:new_message"
-	WSEventSendMessage = "chat:send_message"
-	WSEventTyping      = "chat:typing"
-	WSEventReadReceipt = "chat:read"
-	WSEventPresence    = "chat:presence"
-	WSEventError       = "chat:error"
+	WSEventNewMessage       = "chat:new_message"
+	WSEventSendMessage      = "chat:send_message"
+	WSEventMessageDelivered = "chat:delivered"
+	WSEventReadReceipt      = "chat:read"
+	WSEventTyping           = "chat:typing"
+	WSEventPresence         = "chat:presence"
+	WSEventError            = "chat:error"
 )
 
 // WSEvent wrapper for all client/server WebSocket events
@@ -101,4 +110,12 @@ type WSReadPayload struct {
 	ConversationID uuid.UUID `json:"conversation_id"`
 	UserID         uuid.UUID `json:"user_id"`
 	ReadAt         time.Time `json:"read_at"`
+}
+
+// WSDeliveredPayload broadcast when message is delivered to online recipient
+type WSDeliveredPayload struct {
+	ConversationID uuid.UUID `json:"conversation_id"`
+	MessageID      uuid.UUID `json:"message_id"`
+	UserID         uuid.UUID `json:"user_id"`
+	DeliveredAt    time.Time `json:"delivered_at"`
 }

@@ -1,13 +1,56 @@
 package chat
 
-import "github.com/gofiber/fiber/v3"
+import (
+	authService "TemariCom/internal/auth/service"
+	"TemariCom/internal/chat/handler"
+	"TemariCom/internal/chat/repository"
+	"TemariCom/internal/chat/service"
+	"TemariCom/pkg/storage"
 
-func RegisterRoutes(router fiber.Router) {
-	group := router.Group("/chat")
-	group.Get("/health", func(c fiber.Ctx) error {
+	"github.com/gofiber/fiber/v3"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func RegisterRoutes(
+	app *fiber.App,
+	api fiber.Router,
+	db *pgxpool.Pool,
+	authSvc authService.AuthService,
+	r2Storage *storage.R2Client,
+) {
+	// 1. Initialize Clean Architecture Dependencies
+	chatRepo := repository.NewChatRepository(db)
+	chatSvc := service.NewChatService(chatRepo, r2Storage)
+	wsHub := handler.NewWSHub()
+	chatHandler := handler.NewChatHandler(chatSvc, authSvc, wsHub)
+
+	// 2. WebSocket Real-Time Endpoints (GoFiber contrib websocket/event)
+	// Supports /ws/chat and /api/v1/chat/ws with ?token=<token> or Bearer auth
+	app.Use("/ws/chat", chatHandler.WSUpgradeMiddleware)
+	app.Get("/ws/chat", chatHandler.WSConnectionHandler())
+
+	api.Use("/chat/ws", chatHandler.WSUpgradeMiddleware)
+	api.Get("/chat/ws", chatHandler.WSConnectionHandler())
+
+	// 3. REST Endpoints under /api/v1/chat
+	chatGroup := api.Group("/chat")
+
+	// Health Check
+	chatGroup.Get("/health", func(c fiber.Ctx) error {
 		return c.JSON(fiber.Map{
 			"module": "chat",
 			"status": "ok",
 		})
 	})
+
+	// Conversations
+	chatGroup.Get("/conversations", chatHandler.GetUserConversations)
+	chatGroup.Post("/conversations/direct", chatHandler.CreateDirectChat)
+
+	// Messages with Cursor-Based Pagination
+	chatGroup.Get("/conversations/:id/messages", chatHandler.GetMessages)
+	chatGroup.Post("/conversations/:id/messages", chatHandler.SendMessage)
+
+	// Read Receipts
+	chatGroup.Post("/conversations/:id/read", chatHandler.MarkAsRead)
 }

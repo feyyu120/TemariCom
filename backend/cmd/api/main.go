@@ -7,6 +7,7 @@ import (
 
 	"TemariCom/config"
 	"TemariCom/internal/auth"
+	"TemariCom/internal/chat"
 	"TemariCom/internal/profile"
 	"TemariCom/pkg/database"
 	"TemariCom/pkg/email"
@@ -87,6 +88,7 @@ func main() {
 	// registering to other packages
 	authSvc := auth.RegisterRoutes(api, db, emailService, r2Storage)
 	profile.RegisterRoutes(api, db, authSvc, r2Storage)
+	chat.RegisterRoutes(app, api, db, authSvc, r2Storage)
 
 	port := cfg.Port
 	log.Printf("TemariCom backend starting on port %s...", port)
