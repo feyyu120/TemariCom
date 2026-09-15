@@ -27,6 +27,7 @@ type ChatService interface {
 	MarkMessageDelivered(ctx context.Context, messageID, recipientID uuid.UUID) error
 	MarkAsRead(ctx context.Context, conversationID, currentUserID uuid.UUID) error
 	GetParticipantUserIDs(ctx context.Context, conversationID uuid.UUID) ([]uuid.UUID, error)
+	IsParticipant(ctx context.Context, conversationID, userID uuid.UUID) (bool, error)
 }
 
 type chatService struct {
@@ -272,4 +273,9 @@ func (s *chatService) MarkAsRead(ctx context.Context, conversationID, currentUse
 // GetParticipantUserIDs retrieves participant user IDs for broadcast
 func (s *chatService) GetParticipantUserIDs(ctx context.Context, conversationID uuid.UUID) ([]uuid.UUID, error) {
 	return s.repo.GetParticipantUserIDs(ctx, conversationID)
+}
+
+// IsParticipant verifies if a user belongs to a conversation
+func (s *chatService) IsParticipant(ctx context.Context, conversationID, userID uuid.UUID) (bool, error) {
+	return s.repo.IsParticipant(ctx, conversationID, userID)
 }
