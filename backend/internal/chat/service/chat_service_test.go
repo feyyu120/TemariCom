@@ -176,3 +176,29 @@ func TestCursorPagination(t *testing.T) {
 		t.Fatalf("expected non-nil NextCursor")
 	}
 }
+
+func TestIsParticipant(t *testing.T) {
+	convID := uuid.New()
+	user1 := uuid.New()
+	user2 := uuid.New()
+
+	mockRepo := &MockChatRepository{
+		IsParticipantFn: func(ctx context.Context, cID, uID uuid.UUID) (bool, error) {
+			if cID == convID && uID == user1 {
+				return true, nil
+			}
+			return false, nil
+		},
+	}
+	svc := service.NewChatService(mockRepo, nil)
+
+	isPart1, err := svc.IsParticipant(context.Background(), convID, user1)
+	if err != nil || !isPart1 {
+		t.Fatalf("expected user1 to be participant, got %v, err=%v", isPart1, err)
+	}
+
+	isPart2, err := svc.IsParticipant(context.Background(), convID, user2)
+	if err != nil || isPart2 {
+		t.Fatalf("expected user2 to NOT be participant, got %v, err=%v", isPart2, err)
+	}
+}
