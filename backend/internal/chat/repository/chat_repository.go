@@ -1,0 +1,521 @@
+package repository
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"TemariCom/internal/chat/dto"
+	"TemariCom/internal/chat/model"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+var (
+	ErrNotFound       = errors.New("chat resource not found")
+	ErrForbidden      = errors.New("not a participant in this conversation")
+	ErrDuplicateChat  = errors.New("conversation already exists")
+	ErrCannotChatSelf = errors.New("cannot create direct chat with yourself")
+)
+
+type ChatRepository interface {
+	GetOrCreateDirectConversation(ctx context.Context, user1ID, user2ID uuid.UUID) (*model.Conversation, error)
+	GetUserConversations(ctx context.Context, userID uuid.UUID, limit, offset int) ([]dto.ConversationResponse, error)
+	GetConversationByID(ctx context.Context, conversationID, userID uuid.UUID) (*model.Conversation, error)
+	GetMessages(ctx context.Context, conversationID, currentUserID uuid.UUID, limit int, before *time.Time) ([]dto.MessageResponse, error)
+	CreateMessage(ctx context.Context, msg *model.Message) (*dto.MessageResponse, []uuid.UUID, error)
+	MarkMessageDelivered(ctx context.Context, messageID, userID uuid.UUID) error
+	MarkConversationAsRead(ctx context.Context, conversationID, userID uuid.UUID) error
+	GetParticipantUserIDs(ctx context.Context, conversationID uuid.UUID) ([]uuid.UUID, error)
+	IsParticipant(ctx context.Context, conversationID, userID uuid.UUID) (bool, error)
+}
+
+type pgChatRepository struct {
+	db *pgxpool.Pool
+}
+
+func NewChatRepository(db *pgxpool.Pool) ChatRepository {
+	return &pgChatRepository{db: db}
+}
+
+// GetOrCreateDirectConversation finds an existing 1-on-1 chat or atomically creates one
+func (r *pgChatRepository) GetOrCreateDirectConversation(ctx context.Context, user1ID, user2ID uuid.UUID) (*model.Conversation, error) {
+	if user1ID == user2ID {
+		return nil, ErrCannotChatSelf
+	}
+
+	// 1. Check if direct chat already exists
+	findQuery := `
+		SELECT c.id, c.type, c.title, c.avatar_key, c.created_by,
+		       c.last_message_id, c.last_message_preview, c.last_message_at,
+		       c.created_at, c.updated_at
+		FROM conversations c
+		JOIN conversation_participants p1 ON c.id = p1.conversation_id AND p1.user_id = $1
+		JOIN conversation_participants p2 ON c.id = p2.conversation_id AND p2.user_id = $2
+		WHERE c.type = 'direct'
+		LIMIT 1;
+	`
+
+	var conv model.Conversation
+	err := r.db.QueryRow(ctx, findQuery, user1ID, user2ID).Scan(
+		&conv.ID, &conv.Type, &conv.Title, &conv.AvatarKey, &conv.CreatedBy,
+		&conv.LastMessageID, &conv.LastMessagePreview, &conv.LastMessageAt,
+		&conv.CreatedAt, &conv.UpdatedAt,
+	)
+	if err == nil {
+		return &conv, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("failed to query existing direct conversation: %w", err)
+	}
+
+	// 2. Create new direct conversation in transaction
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	insertConvQuery := `
+		INSERT INTO conversations (type, created_by, last_message_at, created_at, updated_at)
+		VALUES ('direct', $1, NOW(), NOW(), NOW())
+		RETURNING id, type, title, avatar_key, created_by, last_message_id, last_message_preview, last_message_at, created_at, updated_at;
+	`
+	err = tx.QueryRow(ctx, insertConvQuery, user1ID).Scan(
+		&conv.ID, &conv.Type, &conv.Title, &conv.AvatarKey, &conv.CreatedBy,
+		&conv.LastMessageID, &conv.LastMessagePreview, &conv.LastMessageAt,
+		&conv.CreatedAt, &conv.UpdatedAt,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create conversation: %w", err)
+	}
+
+	// Add both participants
+	insertParticipantsQuery := `
+		INSERT INTO conversation_participants (conversation_id, user_id, role, last_read_at, joined_at)
+		VALUES 
+			($1, $2, 'member', NOW(), NOW()),
+			($1, $3, 'member', NOW(), NOW());
+	`
+	_, err = tx.Exec(ctx, insertParticipantsQuery, conv.ID, user1ID, user2ID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to insert participants: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("failed to commit transaction: %w", err)
+	}
+
+	return &conv, nil
+}
+
+// GetUserConversations fetches user inbox items with unread count and peer profiles
+func (r *pgChatRepository) GetUserConversations(ctx context.Context, userID uuid.UUID, limit, offset int) ([]dto.ConversationResponse, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 30
+	}
+	if offset < 0 {
+		offset = 0
+	}
+
+	query := `
+		SELECT 
+			c.id, c.type, COALESCE(c.title, ''), COALESCE(c.avatar_key, ''),
+			COALESCE(c.last_message_preview, ''), c.last_message_at,
+			cp.is_muted, cp.is_pinned,
+			COALESCE(unread.count, 0) AS unread_count,
+			peer.id, COALESCE(peer.full_name, ''), COALESCE(peer.username, ''), COALESCE(peer.avatar_url, '')
+		FROM conversation_participants cp
+		JOIN conversations c ON cp.conversation_id = c.id
+		LEFT JOIN LATERAL (
+			SELECT COUNT(*)::INT AS count
+			FROM messages m
+			WHERE m.conversation_id = c.id
+			  AND (cp.last_read_at IS NULL OR m.created_at > cp.last_read_at)
+			  AND m.sender_id != $1
+			  AND m.deleted_at IS NULL
+		) unread ON true
+		LEFT JOIN LATERAL (
+			SELECT u.id, u.full_name, u.username, u.avatar_url
+			FROM conversation_participants p_other
+			JOIN users u ON p_other.user_id = u.id
+			WHERE p_other.conversation_id = c.id
+			  AND p_other.user_id != $1
+			LIMIT 1
+		) peer ON c.type = 'direct'
+		WHERE cp.user_id = $1
+		  AND cp.left_at IS NULL
+		ORDER BY cp.is_pinned DESC, c.last_message_at DESC NULLS LAST
+		LIMIT $2 OFFSET $3;
+	`
+
+	rows, err := r.db.Query(ctx, query, userID, limit, offset)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch user conversations: %w", err)
+	}
+	defer rows.Close()
+
+	var result []dto.ConversationResponse
+	for rows.Next() {
+		var item dto.ConversationResponse
+		var peerID *uuid.UUID
+		var peerFullName, peerUsername, peerAvatar string
+
+		err := rows.Scan(
+			&item.ID, &item.Type, &item.Title, &item.AvatarKey,
+			&item.LastMessagePreview, &item.LastMessageAt,
+			&item.IsMuted, &item.IsPinned,
+			&item.UnreadCount,
+			&peerID, &peerFullName, &peerUsername, &peerAvatar,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan conversation row: %w", err)
+		}
+
+		if peerID != nil && *peerID != uuid.Nil {
+			item.Peer = &dto.UserSummaryDTO{
+				ID:        *peerID,
+				FullName:  peerFullName,
+				Username:  peerUsername,
+				AvatarURL: peerAvatar,
+			}
+			if item.Title == "" {
+				if peerFullName != "" {
+					item.Title = peerFullName
+				} else {
+					item.Title = peerUsername
+				}
+			}
+		}
+
+		result = append(result, item)
+	}
+
+	return result, nil
+}
+
+// GetConversationByID returns conversation if user is a participant
+func (r *pgChatRepository) GetConversationByID(ctx context.Context, conversationID, userID uuid.UUID) (*model.Conversation, error) {
+	query := `
+		SELECT c.id, c.type, c.title, c.avatar_key, c.created_by,
+		       c.last_message_id, c.last_message_preview, c.last_message_at,
+		       c.created_at, c.updated_at
+		FROM conversations c
+		JOIN conversation_participants cp ON c.id = cp.conversation_id
+		WHERE c.id = $1 AND cp.user_id = $2 AND cp.left_at IS NULL
+		LIMIT 1;
+	`
+
+	var conv model.Conversation
+	err := r.db.QueryRow(ctx, query, conversationID, userID).Scan(
+		&conv.ID, &conv.Type, &conv.Title, &conv.AvatarKey, &conv.CreatedBy,
+		&conv.LastMessageID, &conv.LastMessagePreview, &conv.LastMessageAt,
+		&conv.CreatedAt, &conv.UpdatedAt,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrForbidden
+		}
+		return nil, fmt.Errorf("failed to get conversation: %w", err)
+	}
+
+	return &conv, nil
+}
+
+// GetMessages retrieves messages using cursor pagination (created_at < before) with receipt status
+func (r *pgChatRepository) GetMessages(ctx context.Context, conversationID, currentUserID uuid.UUID, limit int, before *time.Time) ([]dto.MessageResponse, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 30
+	}
+
+	query := `
+		SELECT 
+			m.id, m.conversation_id, m.sender_id, COALESCE(m.content, ''),
+			m.message_type, COALESCE(m.media_key, ''), m.media_mime_type, m.media_size_bytes,
+			m.reply_to_id, m.forwarded_from_message_id,
+			m.created_at, m.edited_at,
+			u.id, COALESCE(u.full_name, ''), COALESCE(u.username, ''), COALESCE(u.avatar_url, ''),
+			COALESCE(bool_or(mr.delivered_at IS NOT NULL), false) AS is_delivered,
+			COALESCE(bool_or(mr.read_at IS NOT NULL), false) AS is_read
+		FROM messages m
+		JOIN users u ON m.sender_id = u.id
+		LEFT JOIN message_receipts mr ON m.id = mr.message_id
+		WHERE m.conversation_id = $1
+		  AND ($2::TIMESTAMPTZ IS NULL OR m.created_at < $2)
+		  AND m.deleted_at IS NULL
+		GROUP BY m.id, u.id
+		ORDER BY m.created_at DESC
+		LIMIT $3;
+	`
+
+	rows, err := r.db.Query(ctx, query, conversationID, before, limit)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch messages: %w", err)
+	}
+	defer rows.Close()
+
+	var result []dto.MessageResponse
+	for rows.Next() {
+		var msg dto.MessageResponse
+		var sender dto.UserSummaryDTO
+
+		err := rows.Scan(
+			&msg.ID, &msg.ConversationID, &msg.SenderID, &msg.Content,
+			&msg.MessageType, &msg.MediaKey, &msg.MediaMimeType, &msg.MediaSizeBytes,
+			&msg.ReplyToID, &msg.ForwardedFromMessageID,
+			&msg.CreatedAt, &msg.EditedAt,
+			&sender.ID, &sender.FullName, &sender.Username, &sender.AvatarURL,
+			&msg.IsDelivered, &msg.IsRead,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan message row: %w", err)
+		}
+
+		msg.Sender = &sender
+		result = append(result, msg)
+	}
+
+	return result, nil
+}
+
+// CreateMessage inserts a message, initializes receipts for other participants, and updates preview
+func (r *pgChatRepository) CreateMessage(ctx context.Context, msg *model.Message) (*dto.MessageResponse, []uuid.UUID, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	insertMsgQuery := `
+		INSERT INTO messages (
+			conversation_id, sender_id, content, message_type, media_key, media_mime_type, media_size_bytes,
+			reply_to_id, forwarded_from_message_id, created_at, updated_at
+		) VALUES (
+			$1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW()
+		)
+		RETURNING id, created_at, updated_at;
+	`
+
+	if msg.MessageType == "" {
+		msg.MessageType = model.MessageTypeText
+	}
+
+	err = tx.QueryRow(ctx, insertMsgQuery,
+		msg.ConversationID, msg.SenderID, msg.Content, msg.MessageType,
+		msg.MediaKey, msg.MediaMimeType, msg.MediaSizeBytes,
+		msg.ReplyToID, msg.ForwardedFromMessageID,
+	).Scan(&msg.ID, &msg.CreatedAt, &msg.UpdatedAt)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to insert message: %w", err)
+	}
+
+	// Prepare preview text
+	preview := ""
+	if msg.Content != nil && *msg.Content != "" {
+		preview = *msg.Content
+		if len(preview) > 100 {
+			preview = preview[:97] + "..."
+		}
+	} else {
+		preview = fmt.Sprintf("[%s message]", msg.MessageType)
+	}
+
+	// Update conversation's last message info
+	updateConvQuery := `
+		UPDATE conversations
+		SET last_message_id = $1,
+		    last_message_preview = $2,
+		    last_message_at = $3,
+		    updated_at = NOW()
+		WHERE id = $4;
+	`
+	_, err = tx.Exec(ctx, updateConvQuery, msg.ID, preview, msg.CreatedAt, msg.ConversationID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to update conversation last message: %w", err)
+	}
+
+	// Update sender's last_read_at
+	updateReadQuery := `
+		UPDATE conversation_participants
+		SET last_read_at = $1
+		WHERE conversation_id = $2 AND user_id = $3;
+	`
+	_, err = tx.Exec(ctx, updateReadQuery, msg.CreatedAt, msg.ConversationID, msg.SenderID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to update sender last_read_at: %w", err)
+	}
+
+	// Fetch all other participant IDs in the conversation
+	partQuery := `
+		SELECT user_id
+		FROM conversation_participants
+		WHERE conversation_id = $1 AND user_id != $2 AND left_at IS NULL;
+	`
+	rows, err := tx.Query(ctx, partQuery, msg.ConversationID, msg.SenderID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to query participants: %w", err)
+	}
+	defer rows.Close()
+
+	var recipientIDs []uuid.UUID
+	for rows.Next() {
+		var uid uuid.UUID
+		if err := rows.Scan(&uid); err != nil {
+			return nil, nil, err
+		}
+		recipientIDs = append(recipientIDs, uid)
+	}
+	rows.Close()
+
+	// Pre-insert receipt records for other participants
+	if len(recipientIDs) > 0 {
+		receiptQuery := `
+			INSERT INTO message_receipts (message_id, user_id)
+			VALUES ($1, $2)
+			ON CONFLICT (message_id, user_id) DO NOTHING;
+		`
+		for _, recipientID := range recipientIDs {
+			_, err = tx.Exec(ctx, receiptQuery, msg.ID, recipientID)
+			if err != nil {
+				return nil, nil, fmt.Errorf("failed to insert message receipt: %w", err)
+			}
+		}
+	}
+
+	// Fetch sender details
+	var sender dto.UserSummaryDTO
+	fetchSenderQuery := `
+		SELECT id, COALESCE(full_name, ''), COALESCE(username, ''), COALESCE(avatar_url, '')
+		FROM users
+		WHERE id = $1;
+	`
+	err = tx.QueryRow(ctx, fetchSenderQuery, msg.SenderID).Scan(
+		&sender.ID, &sender.FullName, &sender.Username, &sender.AvatarURL,
+	)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to fetch sender info: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, nil, fmt.Errorf("failed to commit transaction: %w", err)
+	}
+
+	contentStr := ""
+	if msg.Content != nil {
+		contentStr = *msg.Content
+	}
+	mediaKeyStr := ""
+	if msg.MediaKey != nil {
+		mediaKeyStr = *msg.MediaKey
+	}
+	mimeTypeStr := ""
+	if msg.MediaMimeType != nil {
+		mimeTypeStr = *msg.MediaMimeType
+	}
+
+	return &dto.MessageResponse{
+		ID:                     msg.ID,
+		ConversationID:         msg.ConversationID,
+		SenderID:               msg.SenderID,
+		Sender:                 &sender,
+		Content:                contentStr,
+		MessageType:            string(msg.MessageType),
+		MediaKey:               mediaKeyStr,
+		MediaMimeType:          mimeTypeStr,
+		MediaSizeBytes:         msg.MediaSizeBytes,
+		ReplyToID:              msg.ReplyToID,
+		ForwardedFromMessageID: msg.ForwardedFromMessageID,
+		IsDelivered:            false,
+		IsRead:                 false,
+		CreatedAt:              msg.CreatedAt,
+	}, recipientIDs, nil
+}
+
+// MarkMessageDelivered sets delivered_at timestamp for a specific recipient
+func (r *pgChatRepository) MarkMessageDelivered(ctx context.Context, messageID, userID uuid.UUID) error {
+	query := `
+		INSERT INTO message_receipts (message_id, user_id, delivered_at)
+		VALUES ($1, $2, NOW())
+		ON CONFLICT (message_id, user_id)
+		DO UPDATE SET delivered_at = COALESCE(message_receipts.delivered_at, NOW());
+	`
+	_, err := r.db.Exec(ctx, query, messageID, userID)
+	return err
+}
+
+// MarkConversationAsRead updates participant's last_read_at and marks message_receipts.read_at
+func (r *pgChatRepository) MarkConversationAsRead(ctx context.Context, conversationID, userID uuid.UUID) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	updateParticipantQuery := `
+		UPDATE conversation_participants
+		SET last_read_at = NOW()
+		WHERE conversation_id = $1 AND user_id = $2;
+	`
+	_, err = tx.Exec(ctx, updateParticipantQuery, conversationID, userID)
+	if err != nil {
+		return fmt.Errorf("failed to update participant read timestamp: %w", err)
+	}
+
+	updateReceiptsQuery := `
+		UPDATE message_receipts mr
+		SET read_at = NOW(),
+		    delivered_at = COALESCE(mr.delivered_at, NOW())
+		FROM messages m
+		WHERE mr.message_id = m.id
+		  AND m.conversation_id = $1
+		  AND mr.user_id = $2
+		  AND mr.read_at IS NULL;
+	`
+	_, err = tx.Exec(ctx, updateReceiptsQuery, conversationID, userID)
+	if err != nil {
+		return fmt.Errorf("failed to mark message receipts as read: %w", err)
+	}
+
+	return tx.Commit(ctx)
+}
+
+// GetParticipantUserIDs returns all user IDs in a conversation
+func (r *pgChatRepository) GetParticipantUserIDs(ctx context.Context, conversationID uuid.UUID) ([]uuid.UUID, error) {
+	query := `
+		SELECT user_id
+		FROM conversation_participants
+		WHERE conversation_id = $1 AND left_at IS NULL;
+	`
+	rows, err := r.db.Query(ctx, query, conversationID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get participant user IDs: %w", err)
+	}
+	defer rows.Close()
+
+	var userIDs []uuid.UUID
+	for rows.Next() {
+		var uid uuid.UUID
+		if err := rows.Scan(&uid); err != nil {
+			return nil, err
+		}
+		userIDs = append(userIDs, uid)
+	}
+
+	return userIDs, nil
+}
+
+// IsParticipant checks if a user is currently a participant in a conversation
+func (r *pgChatRepository) IsParticipant(ctx context.Context, conversationID, userID uuid.UUID) (bool, error) {
+	query := `
+		SELECT EXISTS(
+			SELECT 1 FROM conversation_participants
+			WHERE conversation_id = $1 AND user_id = $2 AND left_at IS NULL
+		);
+	`
+	var exists bool
+	err := r.db.QueryRow(ctx, query, conversationID, userID).Scan(&exists)
+	return exists, err
+}
