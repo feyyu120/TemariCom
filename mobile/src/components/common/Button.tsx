@@ -1,0 +1,106 @@
+import React from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  PressableProps,
+  Text,
+} from 'react-native';
+
+export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
+export type ButtonSize = 'sm' | 'md' | 'lg';
+
+export interface ButtonProps extends Omit<PressableProps, 'style'> {
+  title: string;
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  loading?: boolean;
+  disabled?: boolean;
+  className?: string;
+  textClassName?: string;
+}
+
+export function Button({
+  title,
+  variant = 'primary',
+  size = 'md',
+  loading = false,
+  disabled = false,
+  className = '',
+  textClassName = '',
+  ...rest
+}: ButtonProps) {
+  const getVariantClasses = () => {
+    switch (variant) {
+      case 'primary':
+        return {
+          container: 'bg-active active:opacity-85', // #1D2B53
+          text: 'text-active-text',
+        };
+      case 'secondary':
+        return {
+          container:
+            'bg-surface-elevated-light dark:bg-surface-elevated border border-border-light dark:border-border active:opacity-85',
+          text: 'text-textPrimary-light dark:text-textPrimary',
+        };
+      case 'danger':
+        return {
+          container: 'bg-danger active:opacity-85', // #E53935
+          text: 'text-active-text',
+        };
+      case 'ghost':
+        return {
+          container: 'bg-transparent active:opacity-75',
+          text: 'text-textSecondary-light dark:text-textSecondary',
+        };
+    }
+  };
+
+  const getSizeClasses = () => {
+    switch (size) {
+      case 'sm':
+        return {
+          container: 'py-1.5 px-3 rounded-small',
+          text: 'text-xs font-semibold',
+        };
+      case 'lg':
+        return {
+          container: 'py-4 px-8 rounded-medium',
+          text: 'text-base font-semibold',
+        };
+      case 'md':
+      default:
+        return {
+          container: 'py-3 px-6 rounded-medium',
+          text: 'text-sm font-semibold',
+        };
+    }
+  };
+
+  const variantClasses = getVariantClasses();
+  const sizeClasses = getSizeClasses();
+
+  return (
+    <Pressable
+      disabled={disabled || loading}
+      className={`flex-row items-center justify-center ${variantClasses.container} ${sizeClasses.container} ${
+        disabled ? 'opacity-50' : ''
+      } ${className}`}
+      accessibilityRole="button"
+      {...rest}
+    >
+      {loading ? (
+        <ActivityIndicator
+          size="small"
+          color={variant === 'primary' || variant === 'danger' ? '#F2F3F5' : '#8A8F98'}
+        />
+      ) : (
+        <Text
+          className={`${variantClasses.text} ${sizeClasses.text} ${textClassName}`}
+        >
+          {title}
+        </Text>
+      )}
+    </Pressable>
+  );
+}
+
