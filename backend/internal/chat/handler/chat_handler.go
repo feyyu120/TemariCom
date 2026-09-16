@@ -22,16 +22,18 @@ import (
 )
 
 type ChatHandler struct {
-	chatService service.ChatService
-	authService authService.AuthService
-	hub         *WSHub
+	chatService     service.ChatService
+	authService     authService.AuthService
+	hub             *WSHub
+	typingThrottler *TypingThrottler
 }
 
 func NewChatHandler(chatService service.ChatService, authService authService.AuthService, hub *WSHub) *ChatHandler {
 	return &ChatHandler{
-		chatService: chatService,
-		authService: authService,
-		hub:         hub,
+		chatService:     chatService,
+		authService:     authService,
+		hub:             hub,
+		typingThrottler: NewTypingThrottler(DefaultTypingThrottleInterval),
 	}
 }
 
@@ -60,10 +62,7 @@ func (h *ChatHandler) extractAuthUser(c fiber.Ctx) (uuid.UUID, error) {
 
 // dispatchRealtimeMessage delivers message to online recipients and records receipts
 func (h *ChatHandler) dispatchRealtimeMessage(ctx context.Context, convID, senderID uuid.UUID, msg *dto.MessageResponse, recipientIDs []uuid.UUID) {
-	// 1. Sync with sender's other connected devices
-	h.hub.SendToUser(senderID, dto.WSEventNewMessage, msg)
-
-	// 2. Deliver to online recipients
+	// Deliver to online recipients only; the sender already has the sent message.
 	for _, recipientID := range recipientIDs {
 		if h.hub.IsUserOnline(recipientID) {
 			// Recipient is online: Deliver via WebSocket immediately
@@ -131,6 +130,7 @@ func (h *ChatHandler) CreateDirectChat(c fiber.Ctx) error {
 
 	return c.Status(fiber.StatusOK).JSON(fiber.Map{
 		"success":      true,
+		"data":         conv,
 		"conversation": conv,
 	})
 }
@@ -162,6 +162,7 @@ func (h *ChatHandler) GetUserConversations(c fiber.Ctx) error {
 
 	return c.Status(fiber.StatusOK).JSON(fiber.Map{
 		"success":       true,
+		"data":          convs,
 		"conversations": convs,
 	})
 }
@@ -204,6 +205,7 @@ func (h *ChatHandler) GetMessages(c fiber.Ctx) error {
 
 	return c.Status(fiber.StatusOK).JSON(fiber.Map{
 		"success":     true,
+		"data":        page,
 		"messages":    page.Messages,
 		"next_cursor": page.NextCursor,
 		"has_more":    page.HasMore,
@@ -248,7 +250,13 @@ func (h *ChatHandler) SendMessage(c fiber.Ctx) error {
 		if errors.Is(err, service.ErrEmptyMessage) {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 				"success": false,
-				"error":   "Message content or media is required",
+				"error":   err.Error(),
+			})
+		}
+		if errors.Is(err, service.ErrInvalidMessageType) {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+				"success": false,
+				"error":   err.Error(),
 			})
 		}
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
@@ -262,6 +270,7 @@ func (h *ChatHandler) SendMessage(c fiber.Ctx) error {
 
 	return c.Status(fiber.StatusCreated).JSON(fiber.Map{
 		"success": true,
+		"data":    msg,
 		"message": msg,
 	})
 }
@@ -316,6 +325,44 @@ func (h *ChatHandler) MarkAsRead(c fiber.Ctx) error {
 	})
 }
 
+// SearchUsers searches students/users by username, full name, or email to initiate new chats
+func (h *ChatHandler) SearchUsers(c fiber.Ctx) error {
+	currentUserID, err := h.extractAuthUser(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+			"success": false,
+			"error":   "Unauthorized session",
+		})
+	}
+
+	q := strings.TrimSpace(c.Query("q"))
+	if q == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"success": false,
+			"error":   "Search query is required",
+		})
+	}
+	limit := 20
+	if l := c.Query("limit"); l != "" {
+		if parsed, err := strconv.Atoi(l); err == nil && parsed > 0 && parsed <= 50 {
+			limit = parsed
+		}
+	}
+
+	users, err := h.chatService.SearchUsers(c.Context(), currentUserID, q, limit)
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"success": false,
+			"error":   "Failed to search users",
+		})
+	}
+
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"success": true,
+		"data":    users,
+	})
+}
+
 // ============================================================================
 // WEBSOCKET REAL-TIME HANDLERS (GoFiber contrib websocket/event)
 // ============================================================================
@@ -349,36 +396,94 @@ func (h *ChatHandler) WSUpgradeMiddleware(c fiber.Ctx) error {
 	}
 
 	// Store user attributes in Locals for the WebSocket connection
+	usernameStr := ""
+	if user.Username != nil {
+		usernameStr = *user.Username
+	}
 	c.Locals("user_id", user.ID.String())
-	c.Locals("username", user.Username)
+	c.Locals("username", usernameStr)
 
 	return c.Next()
 }
 
 // WSConnectionHandler establishes event-driven WebSocket communication
 func (h *ChatHandler) WSConnectionHandler() fiber.Handler {
-	return event.New(func(kws *event.Websocket) {
+	eventCfg := event.Config{
+		PingInterval:    30 * time.Second,
+		ReadIdleTimeout: 10 * time.Minute,
+		WriteTimeout:    10 * time.Second,
+	}
+
+	return event.NewWithConfig(func(kws *event.Websocket) {
+		var userID uuid.UUID
+		var username string
+
+		// Attempt 1: From Locals (set during upgrade middleware)
 		userIDStr, _ := kws.Locals("user_id").(string)
-		if userIDStr == "" {
-			userIDStr = kws.Query("user_id")
+		if userIDStr != "" {
+			if parsed, err := uuid.Parse(userIDStr); err == nil {
+				userID = parsed
+			}
+			username, _ = kws.Locals("username").(string)
 		}
 
-		userID, err := uuid.Parse(userIDStr)
-		if err != nil {
-			log.Printf("[WS] Invalid user_id on connection: %v", err)
+		// Attempt 2: Fallback to token query param if Locals was not preserved across upgrade
+		if userID == uuid.Nil {
+			token := kws.Query("token")
+			if token != "" {
+				user, err := h.authService.ValidateSession(context.Background(), token)
+				if err == nil {
+					userID = user.ID
+					if user.Username != nil {
+						username = *user.Username
+					}
+				} else {
+					log.Printf("[WS] Session validation failed for query token: %v", err)
+				}
+			}
+		}
+
+		// Attempt 3: Direct user_id query param
+		if userID == uuid.Nil {
+			if uidStr := kws.Query("user_id"); uidStr != "" {
+				if parsed, err := uuid.Parse(uidStr); err == nil {
+					userID = parsed
+				}
+			}
+		}
+
+		if userID == uuid.Nil {
+			log.Printf("[WS] Unauthorized connection rejected (could not resolve user)")
 			kws.Close()
 			return
 		}
 
-		username, _ := kws.Locals("username").(string)
+		log.Printf("[WS] Connection authenticated: user_id=%s, username=%s", userID, username)
 		kws.SetAttribute("user_id", userID.String())
 		kws.SetAttribute("username", username)
 
 		// Register connection in hub
 		h.hub.Register(userID, kws)
 
+		// Connection-scoped token bucket rate limiter
+		limiter := NewConnectionRateLimiter(DefaultRateLimitTokensPerSec, DefaultRateLimitBurst)
+
 		// 1. Handle incoming text/event messages
 		kws.On(event.EventMessage, func(ep *event.EventPayload) {
+			// Message-size limit check
+			if len(ep.Data) > MaxWSMessageSize {
+				h.hub.Metrics().RecordDroppedMessage("payload_too_large")
+				kws.Emit([]byte(`{"type":"chat:error","payload":"message size exceeds maximum limit of 64KB"}`), event.TextMessage)
+				return
+			}
+
+			// Connection rate limit check
+			if !limiter.Allow() {
+				h.hub.Metrics().RecordDroppedMessage("rate_limited")
+				kws.Emit([]byte(`{"type":"chat:error","payload":"rate limit exceeded, please slow down"}`), event.TextMessage)
+				return
+			}
+
 			var rawEvent struct {
 				Type           string          `json:"type"`
 				ConversationID *uuid.UUID      `json:"conversation_id,omitempty"`
@@ -386,16 +491,27 @@ func (h *ChatHandler) WSConnectionHandler() fiber.Handler {
 			}
 
 			if err := json.Unmarshal(ep.Data, &rawEvent); err != nil {
+				log.Printf("[WS] Malformed JSON received from user %s: %s", userID, string(ep.Data))
+				h.hub.Metrics().RecordDroppedMessage("invalid_json")
+				kws.Emit([]byte(`{"type":"chat:error","payload":"malformed JSON event payload"}`), event.TextMessage)
 				return
 			}
 
 			switch rawEvent.Type {
 			case dto.WSEventSendMessage:
 				if rawEvent.ConversationID == nil {
+					log.Printf("[WS] SendMessage rejected: missing conversation_id from user %s", userID)
+					h.hub.Metrics().RecordDroppedMessage("missing_conversation_id")
+					kws.Emit([]byte(`{"type":"chat:error","payload":"conversation_id is required"}`), event.TextMessage)
 					return
 				}
+				h.hub.Metrics().RecordEvent(dto.WSEventSendMessage)
+
 				var req dto.SendMessageRequest
 				if err := json.Unmarshal(rawEvent.Payload, &req); err != nil {
+					log.Printf("[WS] SendMessage rejected: invalid payload struct from user %s: %v", userID, err)
+					h.hub.Metrics().RecordDroppedMessage("invalid_send_payload")
+					kws.Emit([]byte(`{"type":"chat:error","payload":"invalid send message payload format"}`), event.TextMessage)
 					return
 				}
 
@@ -405,21 +521,44 @@ func (h *ChatHandler) WSConnectionHandler() fiber.Handler {
 				// 3. Delivered immediately to online users, offline users fetch from DB later
 				msg, recipientIDs, err := h.chatService.SendMessage(context.Background(), *rawEvent.ConversationID, userID, req)
 				if err != nil {
-					kws.Emit([]byte(`{"type":"chat:error","payload":"`+err.Error()+`"}`), event.TextMessage)
+					log.Printf("[WS] SendMessage error from user %s in conv %s: %v", userID, *rawEvent.ConversationID, err)
+					h.hub.Metrics().RecordDroppedMessage("send_failed")
+					kws.Emit([]byte(`{"type":"chat:error","payload":"message could not be sent"}`), event.TextMessage)
 					return
 				}
+
+				log.Printf("[WS] Message %s created by user %s in conv %s (delivering to %d recipients)", msg.ID, userID, *rawEvent.ConversationID, len(recipientIDs))
 
 				// Dispatch real-time delivery to online users
 				go h.dispatchRealtimeMessage(context.Background(), *rawEvent.ConversationID, userID, msg, recipientIDs)
 
 			case dto.WSEventTyping:
 				if rawEvent.ConversationID == nil {
+					h.hub.Metrics().RecordDroppedMessage("missing_conversation_id")
 					return
 				}
+				h.hub.Metrics().RecordEvent(dto.WSEventTyping)
+
 				var typingReq struct {
 					IsTyping bool `json:"is_typing"`
 				}
-				_ = json.Unmarshal(rawEvent.Payload, &typingReq)
+				if err := json.Unmarshal(rawEvent.Payload, &typingReq); err != nil {
+					h.hub.Metrics().RecordDroppedMessage("invalid_typing_payload")
+					return
+				}
+
+				// Security authorization check: Verify sender is a genuine participant in this conversation
+				isPart, err := h.chatService.IsParticipant(context.Background(), *rawEvent.ConversationID, userID)
+				if err != nil || !isPart {
+					h.hub.Metrics().RecordDroppedMessage("unauthorized_typing")
+					return
+				}
+
+				// Throttle typing events to prevent event spam
+				if h.typingThrottler.ShouldThrottle(userID, *rawEvent.ConversationID, typingReq.IsTyping) {
+					h.hub.Metrics().RecordDroppedMessage("throttled_typing")
+					return
+				}
 
 				participantIDs, err := h.chatService.GetParticipantUserIDs(context.Background(), *rawEvent.ConversationID)
 				if err == nil {
@@ -434,9 +573,17 @@ func (h *ChatHandler) WSConnectionHandler() fiber.Handler {
 
 			case dto.WSEventReadReceipt:
 				if rawEvent.ConversationID == nil {
+					h.hub.Metrics().RecordDroppedMessage("missing_conversation_id")
 					return
 				}
-				_ = h.chatService.MarkAsRead(context.Background(), *rawEvent.ConversationID, userID)
+				h.hub.Metrics().RecordEvent(dto.WSEventReadReceipt)
+
+				// Security check: Stop processing read receipts when MarkAsRead returns an error.
+				// Broadcast ONLY after successful participant authorization and database persistence.
+				if err := h.chatService.MarkAsRead(context.Background(), *rawEvent.ConversationID, userID); err != nil {
+					h.hub.Metrics().RecordDroppedMessage("unauthorized_or_failed_read_receipt")
+					return
+				}
 
 				participantIDs, err := h.chatService.GetParticipantUserIDs(context.Background(), *rawEvent.ConversationID)
 				if err == nil {
@@ -447,12 +594,24 @@ func (h *ChatHandler) WSConnectionHandler() fiber.Handler {
 					}
 					h.hub.SendToUsersExcept(participantIDs, userID, dto.WSEventReadReceipt, payload)
 				}
+
+			default:
+				h.hub.Metrics().RecordDroppedMessage("unknown_event_type")
 			}
 		})
 
 		// 2. Handle disconnection
 		kws.On(event.EventDisconnect, func(ep *event.EventPayload) {
+			log.Printf("[WS] Connection closed: user_id=%s, err=%v", userID, ep.Error)
 			h.hub.Unregister(userID, kws)
 		})
+	}, eventCfg)
+}
+
+// GetMetrics returns real-time WebSocket telemetry and performance metrics
+func (h *ChatHandler) GetMetrics(c fiber.Ctx) error {
+	return c.JSON(fiber.Map{
+		"success": true,
+		"data":    h.hub.Metrics().GetSnapshot(),
 	})
 }

@@ -44,6 +44,29 @@ export const ChatListSkeleton: React.FC = () => {
   );
 };
 
+export const ChatMessagesSkeleton: React.FC = () => {
+  return (
+    <View className="flex-1 px-4 py-4 justify-end">
+      {[...Array(6)].map((_, index) => {
+        const isMine = index % 2 === 0;
+        return (
+          <View
+            key={`message-skel-${index}`}
+            className={`mb-4 ${isMine ? 'items-end' : 'items-start'}`}
+          >
+            <Skeleton
+              width={isMine ? `${55 + index * 3}%` : `${45 + index * 4}%`}
+              height={42 + (index % 2) * 12}
+              borderRadius={18}
+            />
+            <SkeletonText width={42} height={9} className="mt-1" />
+          </View>
+        );
+      })}
+    </View>
+  );
+};
+
 /**
  * Campus Screen Skeleton (Clubs, Announcements, Campus Delivery)
  */
@@ -137,4 +160,3 @@ export const LearnSkeleton: React.FC = () => {
     </ScrollView>
   );
 };
-

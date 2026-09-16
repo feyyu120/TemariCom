@@ -19,6 +19,15 @@ export const ENDPOINTS = {
     CAMPUS: (institutionId: string) => `/profile/campus/${institutionId}`,
     AVATAR_PRESIGN: '/profile/avatar/presign',
   },
+  CHAT: {
+    HEALTH: '/chat/health',
+    METRICS: '/chat/metrics',
+    CONVERSATIONS: '/chat/conversations',
+    DIRECT_CONVERSATION: '/chat/conversations/direct',
+    MESSAGES: (id: string) => `/chat/conversations/${id}/messages`,
+    MARK_READ: (id: string) => `/chat/conversations/${id}/read`,
+    USERS_SEARCH: '/chat/users/search',
+  },
 } as const;
 
 export default ENDPOINTS;

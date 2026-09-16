@@ -16,7 +16,8 @@ import (
 )
 
 var (
-	ErrEmptyMessage = errors.New("message content or media is required")
+	ErrEmptyMessage       = errors.New("message content or media is required")
+	ErrInvalidMessageType = errors.New("invalid message type")
 )
 
 type ChatService interface {
@@ -27,6 +28,8 @@ type ChatService interface {
 	MarkMessageDelivered(ctx context.Context, messageID, recipientID uuid.UUID) error
 	MarkAsRead(ctx context.Context, conversationID, currentUserID uuid.UUID) error
 	GetParticipantUserIDs(ctx context.Context, conversationID uuid.UUID) ([]uuid.UUID, error)
+	IsParticipant(ctx context.Context, conversationID, userID uuid.UUID) (bool, error)
+	SearchUsers(ctx context.Context, currentUserID uuid.UUID, query string, limit int) ([]dto.UserSearchResponse, error)
 }
 
 type chatService struct {
@@ -208,6 +211,12 @@ func (s *chatService) SendMessage(ctx context.Context, conversationID, senderID 
 			msgType = model.MessageTypeText
 		}
 	}
+	switch msgType {
+	case model.MessageTypeText, model.MessageTypeImage, model.MessageTypeVideo,
+		model.MessageTypeFile, model.MessageTypeAudio, model.MessageTypeSystem:
+	default:
+		return nil, nil, ErrInvalidMessageType
+	}
 
 	var contentPtr *string
 	if content != "" {
@@ -272,4 +281,25 @@ func (s *chatService) MarkAsRead(ctx context.Context, conversationID, currentUse
 // GetParticipantUserIDs retrieves participant user IDs for broadcast
 func (s *chatService) GetParticipantUserIDs(ctx context.Context, conversationID uuid.UUID) ([]uuid.UUID, error) {
 	return s.repo.GetParticipantUserIDs(ctx, conversationID)
+}
+
+// IsParticipant verifies if a user belongs to a conversation
+func (s *chatService) IsParticipant(ctx context.Context, conversationID, userID uuid.UUID) (bool, error) {
+	return s.repo.IsParticipant(ctx, conversationID, userID)
+}
+
+// SearchUsers searches students/users and resolves their avatar URLs
+func (s *chatService) SearchUsers(ctx context.Context, currentUserID uuid.UUID, query string, limit int) ([]dto.UserSearchResponse, error) {
+	users, err := s.repo.SearchUsers(ctx, currentUserID, query, limit)
+	if err != nil {
+		return nil, err
+	}
+
+	for i := range users {
+		if users[i].AvatarURL != "" {
+			users[i].AvatarURL = s.resolveMediaURL(users[i].AvatarURL)
+		}
+	}
+
+	return users, nil
 }

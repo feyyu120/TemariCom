@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"TemariCom/internal/chat/dto"
@@ -31,6 +32,7 @@ type ChatRepository interface {
 	MarkConversationAsRead(ctx context.Context, conversationID, userID uuid.UUID) error
 	GetParticipantUserIDs(ctx context.Context, conversationID uuid.UUID) ([]uuid.UUID, error)
 	IsParticipant(ctx context.Context, conversationID, userID uuid.UUID) (bool, error)
+	SearchUsers(ctx context.Context, currentUserID uuid.UUID, query string, limit int) ([]dto.UserSearchResponse, error)
 }
 
 type pgChatRepository struct {
@@ -53,8 +55,8 @@ func (r *pgChatRepository) GetOrCreateDirectConversation(ctx context.Context, us
 		       c.last_message_id, c.last_message_preview, c.last_message_at,
 		       c.created_at, c.updated_at
 		FROM conversations c
-		JOIN conversation_participants p1 ON c.id = p1.conversation_id AND p1.user_id = $1
-		JOIN conversation_participants p2 ON c.id = p2.conversation_id AND p2.user_id = $2
+		JOIN conversation_participants p1 ON c.id = p1.conversation_id AND p1.user_id = $1 AND p1.left_at IS NULL
+		JOIN conversation_participants p2 ON c.id = p2.conversation_id AND p2.user_id = $2 AND p2.left_at IS NULL
 		WHERE c.type = 'direct'
 		LIMIT 1;
 	`
@@ -234,7 +236,7 @@ func (r *pgChatRepository) GetMessages(ctx context.Context, conversationID, curr
 	query := `
 		SELECT 
 			m.id, m.conversation_id, m.sender_id, COALESCE(m.content, ''),
-			m.message_type, COALESCE(m.media_key, ''), m.media_mime_type, m.media_size_bytes,
+			m.message_type, COALESCE(m.media_key, ''), COALESCE(m.media_mime_type, ''), m.media_size_bytes,
 			m.reply_to_id, m.forwarded_from_message_id,
 			m.created_at, m.edited_at,
 			u.id, COALESCE(u.full_name, ''), COALESCE(u.username, ''), COALESCE(u.avatar_url, ''),
@@ -276,6 +278,9 @@ func (r *pgChatRepository) GetMessages(ctx context.Context, conversationID, curr
 
 		msg.Sender = &sender
 		result = append(result, msg)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed while reading messages: %w", err)
 	}
 
 	return result, nil
@@ -518,4 +523,46 @@ func (r *pgChatRepository) IsParticipant(ctx context.Context, conversationID, us
 	var exists bool
 	err := r.db.QueryRow(ctx, query, conversationID, userID).Scan(&exists)
 	return exists, err
+}
+
+// SearchUsers searches for students/users by username or full name excluding current user
+func (r *pgChatRepository) SearchUsers(ctx context.Context, currentUserID uuid.UUID, query string, limit int) ([]dto.UserSearchResponse, error) {
+	if limit <= 0 || limit > 50 {
+		limit = 20
+	}
+
+	exactPattern := strings.TrimPrefix(strings.TrimSpace(query), "@")
+
+	sqlQuery := `
+		SELECT
+			u.id,
+			COALESCE(u.username, ''),
+			COALESCE(u.full_name, ''),
+			COALESCE(u.avatar_url, '')
+		FROM users u
+		WHERE u.id != $1
+		  AND LOWER(u.username) = LOWER($2)
+		LIMIT $3;
+	`
+
+	rows, err := r.db.Query(ctx, sqlQuery, currentUserID, exactPattern, limit)
+	if err != nil {
+		return nil, fmt.Errorf("failed to search users: %w", err)
+	}
+	defer rows.Close()
+
+	var users []dto.UserSearchResponse
+	for rows.Next() {
+		var u dto.UserSearchResponse
+		if err := rows.Scan(&u.ID, &u.Username, &u.FullName, &u.AvatarURL); err != nil {
+			return nil, err
+		}
+		users = append(users, u)
+	}
+
+	if users == nil {
+		users = []dto.UserSearchResponse{}
+	}
+
+	return users, nil
 }
