@@ -12,6 +12,9 @@ import { DrawerProvider, useDrawer } from "@/context/DrawerContext";
 import { SideBar } from "@/components/navigation/SideBar";
 import { AuthProvider } from "@/features/auth/context/AuthContext";
 import { ThemeProvider, useTheme } from "@/theme";
+import { ChatUnreadProvider } from "@/features/chat";
+import { QueryProvider } from "@/services/query";
+import { initDatabase } from "@/services/database";
 
 // Keep native splash screen visible until fonts and layout are ready
 SplashScreen.preventAutoHideAsync().catch(() => {
@@ -55,6 +58,12 @@ export default function RootLayout() {
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    initDatabase().catch((err) => {
+      if (__DEV__) console.warn('[RootLayout] SQLite initialization warning:', err);
+    });
+  }, []);
+
+  useEffect(() => {
     if (fontsLoaded || fontError) {
       setAppIsReady(true);
     }
@@ -83,11 +92,15 @@ export default function RootLayout() {
       <GestureHandlerRootView style={{ flex: 1 }}>
         <SafeAreaProvider initialMetrics={initialWindowMetrics}>
           <AuthProvider>
-            <DrawerProvider>
-              <Animated.View style={{ flex: 1, opacity: fadeAnim }}>
-                <RootStack onLayout={onLayoutRootView} />
-              </Animated.View>
-            </DrawerProvider>
+            <QueryProvider>
+              <ChatUnreadProvider>
+                <DrawerProvider>
+                  <Animated.View style={{ flex: 1, opacity: fadeAnim }}>
+                    <RootStack onLayout={onLayoutRootView} />
+                  </Animated.View>
+                </DrawerProvider>
+              </ChatUnreadProvider>
+            </QueryProvider>
           </AuthProvider>
         </SafeAreaProvider>
       </GestureHandlerRootView>

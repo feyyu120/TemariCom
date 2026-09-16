@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log"
 	"sync"
+	"time"
 
 	"TemariCom/internal/chat/dto"
 
@@ -11,19 +12,26 @@ import (
 	"github.com/google/uuid"
 )
 
-// WSHub manages active WebSocket connections per user, supporting multiple devices
+// WSHub manages active WebSocket connections per user, supporting multiple devices and telemetry
 type WSHub struct {
 	mu          sync.RWMutex
 	connections map[uuid.UUID]map[*event.Websocket]struct{}
+	metrics     *ChatMetrics
 }
 
 func NewWSHub() *WSHub {
 	return &WSHub{
 		connections: make(map[uuid.UUID]map[*event.Websocket]struct{}),
+		metrics:     NewChatMetrics(),
 	}
 }
 
-// Register adds a socket connection for a user
+// Metrics returns the active telemetry collector for the hub
+func (h *WSHub) Metrics() *ChatMetrics {
+	return h.metrics
+}
+
+// Register adds a socket connection for a user and updates telemetry
 func (h *WSHub) Register(userID uuid.UUID, kws *event.Websocket) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -32,9 +40,11 @@ func (h *WSHub) Register(userID uuid.UUID, kws *event.Websocket) {
 		h.connections[userID] = make(map[*event.Websocket]struct{})
 	}
 	h.connections[userID][kws] = struct{}{}
+
+	h.metrics.RecordConnection()
 }
 
-// Unregister removes a socket connection for a user
+// Unregister removes a socket connection for a user and updates telemetry
 func (h *WSHub) Unregister(userID uuid.UUID, kws *event.Websocket) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -45,6 +55,8 @@ func (h *WSHub) Unregister(userID uuid.UUID, kws *event.Websocket) {
 			delete(h.connections, userID)
 		}
 	}
+
+	h.metrics.RecordDisconnection()
 }
 
 // IsUserOnline returns true if the user has at least one active connection
@@ -58,6 +70,8 @@ func (h *WSHub) IsUserOnline(userID uuid.UUID) bool {
 
 // SendToUser emits a typed JSON event to all connected devices of a specific user
 func (h *WSHub) SendToUser(userID uuid.UUID, eventType string, payload any) {
+	start := time.Now()
+
 	h.mu.RLock()
 	userConns, exists := h.connections[userID]
 	if !exists || len(userConns) == 0 {
@@ -80,6 +94,7 @@ func (h *WSHub) SendToUser(userID uuid.UUID, eventType string, payload any) {
 	data, err := json.Marshal(eventMsg)
 	if err != nil {
 		log.Printf("[WSHub] Failed to marshal event %s: %v", eventType, err)
+		h.metrics.RecordDroppedMessage("marshal_error")
 		return
 	}
 
@@ -88,20 +103,62 @@ func (h *WSHub) SendToUser(userID uuid.UUID, eventType string, payload any) {
 			kws.Emit(data, event.TextMessage)
 		}
 	}
+
+	h.metrics.RecordBroadcast(1, time.Since(start))
 }
 
-// SendToUsers emits an event to a list of users
+// SendToUsers emits an event to a list of users, optimized to serialize JSON once
 func (h *WSHub) SendToUsers(userIDs []uuid.UUID, eventType string, payload any) {
-	for _, uid := range userIDs {
-		h.SendToUser(uid, eventType, payload)
-	}
+	h.broadcastToUsers(userIDs, uuid.Nil, eventType, payload)
 }
 
 // SendToUsersExcept emits an event to a list of users, excluding a specific user (e.g. the sender)
 func (h *WSHub) SendToUsersExcept(userIDs []uuid.UUID, exceptUserID uuid.UUID, eventType string, payload any) {
+	h.broadcastToUsers(userIDs, exceptUserID, eventType, payload)
+}
+
+// broadcastToUsers performs atomic payload marshaling and multi-user message distribution
+func (h *WSHub) broadcastToUsers(userIDs []uuid.UUID, exceptUserID uuid.UUID, eventType string, payload any) {
+	start := time.Now()
+
+	eventMsg := dto.WSEvent{
+		Type:    eventType,
+		Payload: payload,
+	}
+
+	data, err := json.Marshal(eventMsg)
+	if err != nil {
+		log.Printf("[WSHub] Failed to marshal broadcast event %s: %v", eventType, err)
+		h.metrics.RecordDroppedMessage("marshal_error")
+		return
+	}
+
+	// Collect all target sockets under a single read lock
+	var targetSockets []*event.Websocket
+	participantCount := 0
+
+	h.mu.RLock()
 	for _, uid := range userIDs {
-		if uid != exceptUserID {
-			h.SendToUser(uid, eventType, payload)
+		if uid == exceptUserID {
+			continue
+		}
+		participantCount++
+		if conns, exists := h.connections[uid]; exists {
+			for kws := range conns {
+				if kws != nil {
+					targetSockets = append(targetSockets, kws)
+				}
+			}
 		}
 	}
+	h.mu.RUnlock()
+
+	// Emit messages outside the lock to prevent socket I/O from blocking other threads
+	for _, kws := range targetSockets {
+		if kws.IsAlive() {
+			kws.Emit(data, event.TextMessage)
+		}
+	}
+
+	h.metrics.RecordBroadcast(participantCount, time.Since(start))
 }

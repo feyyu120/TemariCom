@@ -11,6 +11,14 @@ type CreateDirectChatRequest struct {
 	TargetUserID uuid.UUID `json:"target_user_id" validate:"required"`
 }
 
+// UserSearchResponse represents a student/peer found in database user search
+type UserSearchResponse struct {
+	ID        uuid.UUID `json:"id"`
+	Username  string    `json:"username"`
+	FullName  string    `json:"full_name"`
+	AvatarURL string    `json:"avatar_url"`
+}
+
 // SendMessageRequest payload for REST and WebSocket message sending
 type SendMessageRequest struct {
 	Content                string     `json:"content"`

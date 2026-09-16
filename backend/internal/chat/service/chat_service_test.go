@@ -24,6 +24,7 @@ type MockChatRepository struct {
 	MarkAsReadFn        func(ctx context.Context, convID, userID uuid.UUID) error
 	GetParticipantIDsFn func(ctx context.Context, convID uuid.UUID) ([]uuid.UUID, error)
 	IsParticipantFn     func(ctx context.Context, convID, userID uuid.UUID) (bool, error)
+	SearchUsersFn       func(ctx context.Context, currentUserID uuid.UUID, query string, limit int) ([]dto.UserSearchResponse, error)
 }
 
 func (m *MockChatRepository) GetOrCreateDirectConversation(ctx context.Context, user1ID, user2ID uuid.UUID) (*model.Conversation, error) {
@@ -174,5 +175,68 @@ func TestCursorPagination(t *testing.T) {
 	}
 	if page.NextCursor == nil {
 		t.Fatalf("expected non-nil NextCursor")
+	}
+}
+
+func TestIsParticipant(t *testing.T) {
+	convID := uuid.New()
+	user1 := uuid.New()
+	user2 := uuid.New()
+
+	mockRepo := &MockChatRepository{
+		IsParticipantFn: func(ctx context.Context, cID, uID uuid.UUID) (bool, error) {
+			if cID == convID && uID == user1 {
+				return true, nil
+			}
+			return false, nil
+		},
+	}
+	svc := service.NewChatService(mockRepo, nil)
+
+	isPart1, err := svc.IsParticipant(context.Background(), convID, user1)
+	if err != nil || !isPart1 {
+		t.Fatalf("expected user1 to be participant, got %v, err=%v", isPart1, err)
+	}
+
+	isPart2, err := svc.IsParticipant(context.Background(), convID, user2)
+	if err != nil || isPart2 {
+		t.Fatalf("expected user2 to NOT be participant, got %v, err=%v", isPart2, err)
+	}
+}
+
+func (m *MockChatRepository) SearchUsers(ctx context.Context, currentUserID uuid.UUID, query string, limit int) ([]dto.UserSearchResponse, error) {
+	if m.SearchUsersFn != nil {
+		return m.SearchUsersFn(ctx, currentUserID, query, limit)
+	}
+	return []dto.UserSearchResponse{}, nil
+}
+
+func TestSearchUsers(t *testing.T) {
+	currentUserID := uuid.New()
+	targetID := uuid.New()
+
+	mockRepo := &MockChatRepository{
+		SearchUsersFn: func(ctx context.Context, uID uuid.UUID, query string, limit int) ([]dto.UserSearchResponse, error) {
+			return []dto.UserSearchResponse{
+				{
+					ID:        targetID,
+					Username:  "nebi_test",
+					FullName:  "Nebiyu Tadesse",
+					AvatarURL: "avatars/nebi.jpg",
+				},
+			}, nil
+		},
+	}
+	svc := service.NewChatService(mockRepo, nil)
+
+	users, err := svc.SearchUsers(context.Background(), currentUserID, "nebi", 10)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(users) != 1 {
+		t.Fatalf("expected 1 user, got %d", len(users))
+	}
+	if users[0].Username != "nebi_test" {
+		t.Fatalf("expected username nebi_test, got %s", users[0].Username)
 	}
 }

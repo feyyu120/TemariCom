@@ -4,9 +4,11 @@ import { Ionicons } from "@expo/vector-icons";
 import Entypo from '@expo/vector-icons/Entypo';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/theme";
+import { useChatUnread } from "@/features/chat";
 
 export default function TabsLayout() {
   const { colors, isDark } = useTheme();
+  const { unreadCount } = useChatUnread();
   const insets = useSafeAreaInsets();
 
   const activeColor = colors.iconPrimary;
@@ -83,6 +85,15 @@ export default function TabsLayout() {
         name="chat"
         options={{
           title: "Messenger",
+          tabBarBadge: unreadCount > 0 ? (unreadCount > 99 ? "99+" : unreadCount) : undefined,
+          tabBarBadgeStyle: {
+            backgroundColor: colors.unread,
+            color: "#FFFFFF",
+            fontSize: 10,
+            minWidth: 18,
+            height: 18,
+            lineHeight: 18,
+          },
           tabBarIcon: ({ focused, color }) => (
             <Ionicons
               name={focused ? "chatbubble-ellipses" : "chatbubble-ellipses-outline"}
