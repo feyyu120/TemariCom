@@ -54,4 +54,7 @@ func RegisterRoutes(
 
 	// Read Receipts
 	chatGroup.Post("/conversations/:id/read", chatHandler.MarkAsRead)
+
+	// User Search for Starting Chats
+	chatGroup.Get("/users/search", chatHandler.SearchUsers)
 }
