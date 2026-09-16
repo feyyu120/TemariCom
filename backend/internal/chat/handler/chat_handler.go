@@ -130,6 +130,7 @@ func (h *ChatHandler) CreateDirectChat(c fiber.Ctx) error {
 
 	return c.Status(fiber.StatusOK).JSON(fiber.Map{
 		"success":      true,
+		"data":         conv,
 		"conversation": conv,
 	})
 }
@@ -161,6 +162,7 @@ func (h *ChatHandler) GetUserConversations(c fiber.Ctx) error {
 
 	return c.Status(fiber.StatusOK).JSON(fiber.Map{
 		"success":       true,
+		"data":          convs,
 		"conversations": convs,
 	})
 }
@@ -203,6 +205,7 @@ func (h *ChatHandler) GetMessages(c fiber.Ctx) error {
 
 	return c.Status(fiber.StatusOK).JSON(fiber.Map{
 		"success":     true,
+		"data":        page,
 		"messages":    page.Messages,
 		"next_cursor": page.NextCursor,
 		"has_more":    page.HasMore,
@@ -247,7 +250,13 @@ func (h *ChatHandler) SendMessage(c fiber.Ctx) error {
 		if errors.Is(err, service.ErrEmptyMessage) {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 				"success": false,
-				"error":   "Message content or media is required",
+				"error":   err.Error(),
+			})
+		}
+		if errors.Is(err, service.ErrInvalidMessageType) {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+				"success": false,
+				"error":   err.Error(),
 			})
 		}
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
@@ -261,6 +270,7 @@ func (h *ChatHandler) SendMessage(c fiber.Ctx) error {
 
 	return c.Status(fiber.StatusCreated).JSON(fiber.Map{
 		"success": true,
+		"data":    msg,
 		"message": msg,
 	})
 }
@@ -312,6 +322,44 @@ func (h *ChatHandler) MarkAsRead(c fiber.Ctx) error {
 
 	return c.Status(fiber.StatusOK).JSON(fiber.Map{
 		"success": true,
+	})
+}
+
+// SearchUsers searches students/users by username, full name, or email to initiate new chats
+func (h *ChatHandler) SearchUsers(c fiber.Ctx) error {
+	currentUserID, err := h.extractAuthUser(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+			"success": false,
+			"error":   "Unauthorized session",
+		})
+	}
+
+	q := strings.TrimSpace(c.Query("q"))
+	if q == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"success": false,
+			"error":   "Search query is required",
+		})
+	}
+	limit := 20
+	if l := c.Query("limit"); l != "" {
+		if parsed, err := strconv.Atoi(l); err == nil && parsed > 0 && parsed <= 50 {
+			limit = parsed
+		}
+	}
+
+	users, err := h.chatService.SearchUsers(c.Context(), currentUserID, q, limit)
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"success": false,
+			"error":   "Failed to search users",
+		})
+	}
+
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"success": true,
+		"data":    users,
 	})
 }
 
@@ -475,7 +523,7 @@ func (h *ChatHandler) WSConnectionHandler() fiber.Handler {
 				if err != nil {
 					log.Printf("[WS] SendMessage error from user %s in conv %s: %v", userID, *rawEvent.ConversationID, err)
 					h.hub.Metrics().RecordDroppedMessage("send_failed")
-					kws.Emit([]byte(`{"type":"chat:error","payload":"`+err.Error()+`"}`), event.TextMessage)
+					kws.Emit([]byte(`{"type":"chat:error","payload":"message could not be sent"}`), event.TextMessage)
 					return
 				}
 
