@@ -28,6 +28,10 @@ type SendMessageRequest struct {
 	MediaSizeBytes         *int64     `json:"media_size_bytes,omitempty"`
 	ReplyToID              *uuid.UUID `json:"reply_to_id,omitempty"`
 	ForwardedFromMessageID *uuid.UUID `json:"forwarded_from_message_id,omitempty"`
+	ReplyToContent         string     `json:"reply_to_content,omitempty"`
+	ReplyToSenderName      string     `json:"reply_to_sender_name,omitempty"`
+	ForwardedFromContent   string     `json:"forwarded_from_content,omitempty"`
+	ForwardedFromName      string     `json:"forwarded_from_name,omitempty"`
 }
 
 // UserSummaryDTO provides sender or peer identification with CDN avatar resolution
@@ -52,7 +56,11 @@ type MessageResponse struct {
 	MediaMimeType          string          `json:"media_mime_type,omitempty"`
 	MediaSizeBytes         *int64          `json:"media_size_bytes,omitempty"`
 	ReplyToID              *uuid.UUID      `json:"reply_to_id,omitempty"`
+	ReplyToContent         string          `json:"reply_to_content,omitempty"`
+	ReplyToSenderName      string          `json:"reply_to_sender_name,omitempty"`
 	ForwardedFromMessageID *uuid.UUID      `json:"forwarded_from_message_id,omitempty"`
+	ForwardedFromContent   string          `json:"forwarded_from_content,omitempty"`
+	ForwardedFromName      string          `json:"forwarded_from_name,omitempty"`
 	IsDelivered            bool            `json:"is_delivered"`
 	IsRead                 bool            `json:"is_read"`
 	CreatedAt              time.Time       `json:"created_at"`
@@ -87,6 +95,10 @@ type MessagesPageResponse struct {
 	HasMore    bool              `json:"has_more"`
 }
 
+type EditMessageRequest struct {
+	Content string `json:"content" validate:"required,min=1"`
+}
+
 // WebSocket Event Constants
 const (
 	WSEventNewMessage       = "chat:new_message"
@@ -96,6 +108,8 @@ const (
 	WSEventTyping           = "chat:typing"
 	WSEventPresence         = "chat:presence"
 	WSEventError            = "chat:error"
+	WSEventMessageEdited    = "chat:message_edited"
+	WSEventMessageDeleted   = "chat:message_deleted"
 )
 
 // WSEvent wrapper for all client/server WebSocket events
