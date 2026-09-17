@@ -30,7 +30,11 @@ interface MessageRow {
   media_mime_type: string | null;
   media_size_bytes: number | null;
   reply_to_id: string | null;
+  reply_to_content: string | null;
+  reply_to_sender_name: string | null;
   forwarded_from_message_id: string | null;
+  forwarded_from_content: string | null;
+  forwarded_from_name: string | null;
   created_at: string;
   edited_at: string | null;
   deleted_at: string | null;
@@ -86,7 +90,11 @@ function rowToMessage(row: MessageRow): ChatMessage {
     media_mime_type: row.media_mime_type || undefined,
     media_size_bytes: row.media_size_bytes ? Number(row.media_size_bytes) : undefined,
     reply_to_id: row.reply_to_id || undefined,
+    reply_to_content: row.reply_to_content || undefined,
+    reply_to_sender_name: row.reply_to_sender_name || undefined,
     forwarded_from_message_id: row.forwarded_from_message_id || undefined,
+    forwarded_from_content: row.forwarded_from_content || undefined,
+    forwarded_from_name: row.forwarded_from_name || undefined,
     is_delivered: Boolean(row.is_delivered),
     is_read: Boolean(row.is_read),
     created_at: row.created_at,
@@ -167,9 +175,10 @@ export const chatLocalDb = {
         `INSERT INTO messages (
           id, conversation_id, sender_id, sender_data, content,
           message_type, media_key, media_url, media_mime_type, media_size_bytes,
-          reply_to_id, forwarded_from_message_id, created_at, edited_at,
-          deleted_at, is_delivered, is_read, sync_status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          reply_to_id, reply_to_content, reply_to_sender_name,
+          forwarded_from_message_id, forwarded_from_content, forwarded_from_name,
+          created_at, edited_at, deleted_at, is_delivered, is_read, sync_status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           content = excluded.content,
           message_type = excluded.message_type,
@@ -177,6 +186,10 @@ export const chatLocalDb = {
           media_url = COALESCE(excluded.media_url, messages.media_url),
           media_mime_type = COALESCE(excluded.media_mime_type, messages.media_mime_type),
           media_size_bytes = COALESCE(excluded.media_size_bytes, messages.media_size_bytes),
+          reply_to_content = COALESCE(excluded.reply_to_content, messages.reply_to_content),
+          reply_to_sender_name = COALESCE(excluded.reply_to_sender_name, messages.reply_to_sender_name),
+          forwarded_from_content = COALESCE(excluded.forwarded_from_content, messages.forwarded_from_content),
+          forwarded_from_name = COALESCE(excluded.forwarded_from_name, messages.forwarded_from_name),
           edited_at = excluded.edited_at,
           is_delivered = excluded.is_delivered,
           is_read = excluded.is_read,
@@ -192,7 +205,11 @@ export const chatLocalDb = {
         m.media_mime_type || null,
         m.media_size_bytes || null,
         m.reply_to_id || null,
+        m.reply_to_content || null,
+        m.reply_to_sender_name || null,
         m.forwarded_from_message_id || null,
+        m.forwarded_from_content || null,
+        m.forwarded_from_name || null,
         m.created_at,
         m.edited_at || null,
         null,
@@ -315,6 +332,35 @@ export const chatLocalDb = {
     const db = await getDatabase();
     await db.runAsync(`DELETE FROM messages WHERE id = ?;`, tempId);
     await chatLocalDb.saveMessages([confirmedMsg], 'synced');
+  },
+
+  /**
+   * Update message content and edited_at timestamp in SQLite.
+   */
+  async updateMessageContent(id: string, content: string, editedAt?: string): Promise<void> {
+    const db = await getDatabase();
+    await db.runAsync(
+      `UPDATE messages SET content = ?, edited_at = ? WHERE id = ?;`,
+      content,
+      editedAt || new Date().toISOString(),
+      id
+    );
+  },
+
+  /**
+   * Delete a specific message by ID from SQLite.
+   */
+  async deleteMessage(id: string): Promise<void> {
+    const db = await getDatabase();
+    await db.runAsync(`DELETE FROM messages WHERE id = ?;`, id);
+  },
+
+  /**
+   * Delete all orphaned temporary messages for a conversation.
+   */
+  async cleanOrphanedTempMessages(conversationId: string): Promise<void> {
+    const db = await getDatabase();
+    await db.runAsync(`DELETE FROM messages WHERE conversation_id = ? AND id LIKE 'temp-%';`, conversationId);
   },
 
   /**
