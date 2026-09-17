@@ -122,9 +122,10 @@ func (h *ChatHandler) CreateDirectChat(c fiber.Ctx) error {
 				"error":   "Cannot start a chat with yourself",
 			})
 		}
+		log.Printf("[ChatHandler] CreateDirectChat error: %v", err)
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"success": false,
-			"error":   err.Error(),
+			"error":   "Failed to create direct conversation",
 		})
 	}
 
@@ -150,9 +151,10 @@ func (h *ChatHandler) GetUserConversations(c fiber.Ctx) error {
 
 	convs, err := h.chatService.GetUserConversations(c.Context(), currentUserID, limit, offset)
 	if err != nil {
+		log.Printf("[ChatHandler] GetUserConversations error: %v", err)
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"success": false,
-			"error":   err.Error(),
+			"error":   "Failed to retrieve conversations",
 		})
 	}
 
@@ -197,9 +199,16 @@ func (h *ChatHandler) GetMessages(c fiber.Ctx) error {
 				"error":   "You are not a participant in this conversation",
 			})
 		}
+		if errors.Is(err, repository.ErrNotFound) {
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{
+				"success": false,
+				"error":   "Conversation not found",
+			})
+		}
+		log.Printf("[ChatHandler] GetMessages error: %v", err)
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"success": false,
-			"error":   err.Error(),
+			"error":   "Failed to retrieve messages",
 		})
 	}
 
@@ -250,18 +259,19 @@ func (h *ChatHandler) SendMessage(c fiber.Ctx) error {
 		if errors.Is(err, service.ErrEmptyMessage) {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 				"success": false,
-				"error":   err.Error(),
+				"error":   "Message content or media is required",
 			})
 		}
 		if errors.Is(err, service.ErrInvalidMessageType) {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 				"success": false,
-				"error":   err.Error(),
+				"error":   "Invalid message type",
 			})
 		}
+		log.Printf("[ChatHandler] SendMessage error: %v", err)
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"success": false,
-			"error":   err.Error(),
+			"error":   "Failed to send message",
 		})
 	}
 
@@ -272,6 +282,162 @@ func (h *ChatHandler) SendMessage(c fiber.Ctx) error {
 		"success": true,
 		"data":    msg,
 		"message": msg,
+	})
+}
+
+// EditMessage edits an existing message text content
+func (h *ChatHandler) EditMessage(c fiber.Ctx) error {
+	currentUserID, err := h.extractAuthUser(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+			"success": false,
+			"error":   "Unauthorized session",
+		})
+	}
+
+	convID, err := uuid.Parse(c.Params("id"))
+	if err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"success": false,
+			"error":   "Invalid conversation ID",
+		})
+	}
+
+	msgID, err := uuid.Parse(c.Params("msgId"))
+	if err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"success": false,
+			"error":   "Invalid message ID",
+		})
+	}
+
+	var req dto.EditMessageRequest
+	if err := c.Bind().Body(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"success": false,
+			"error":   "Invalid request body",
+		})
+	}
+
+	trimmed := strings.TrimSpace(req.Content)
+	if trimmed == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"success": false,
+			"error":   "Message content cannot be empty",
+		})
+	}
+
+	updatedMsg, recipientIDs, err := h.chatService.EditMessage(c.Context(), convID, msgID, currentUserID, trimmed)
+	if err != nil {
+		if errors.Is(err, repository.ErrForbidden) {
+			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
+				"success": false,
+				"error":   "You are not allowed to edit this message",
+			})
+		}
+		if errors.Is(err, repository.ErrNotFound) {
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{
+				"success": false,
+				"error":   "Message not found",
+			})
+		}
+		if errors.Is(err, service.ErrEmptyMessage) {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+				"success": false,
+				"error":   "Message content cannot be empty",
+			})
+		}
+		log.Printf("[ChatHandler] EditMessage error: %v", err)
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"success": false,
+			"error":   "Failed to update message",
+		})
+	}
+
+	// Notify other participants via WebSocket
+	go func() {
+		h.hub.SendToUsersExcept(recipientIDs, currentUserID, dto.WSEventMessageEdited, updatedMsg)
+	}()
+
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"success": true,
+		"data":    updatedMsg,
+	})
+}
+
+// DeleteMessage removes a message with the requested scope.
+// Body: { "scope": "everyone" | "me" }
+// scope="everyone" — soft-deletes in PostgreSQL and notifies all participants (sender only).
+// scope="me"       — inserts a user-scoped hide record; invisible only to caller, no WS broadcast.
+func (h *ChatHandler) DeleteMessage(c fiber.Ctx) error {
+	currentUserID, err := h.extractAuthUser(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+			"success": false,
+			"error":   "Unauthorized session",
+		})
+	}
+
+	convID, err := uuid.Parse(c.Params("id"))
+	if err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"success": false,
+			"error":   "Invalid conversation ID",
+		})
+	}
+
+	msgID, err := uuid.Parse(c.Params("msgId"))
+	if err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"success": false,
+			"error":   "Invalid message ID",
+		})
+	}
+
+	// Parse scope from request body
+	var body struct {
+		Scope string `json:"scope"` // "everyone" or "me"
+	}
+	_ = c.Bind().Body(&body) // ignore parse error; default to "me" if missing
+
+	forAll := body.Scope == "everyone"
+
+	recipientIDs, err := h.chatService.DeleteMessage(c.Context(), convID, msgID, currentUserID, forAll)
+	if err != nil {
+		if errors.Is(err, repository.ErrForbidden) {
+			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
+				"success": false,
+				"error":   "You are not authorized to delete this message",
+			})
+		}
+		if errors.Is(err, repository.ErrNotFound) {
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{
+				"success": false,
+				"error":   "Message not found",
+			})
+		}
+		log.Printf("[ChatHandler] DeleteMessage error: %v", err)
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"success": false,
+			"error":   "Failed to delete message",
+		})
+	}
+
+	// Only broadcast WebSocket event for delete-for-everyone
+	if forAll {
+		go func() {
+			deletePayload := map[string]interface{}{
+				"conversation_id": convID,
+				"message_id":      msgID,
+			}
+			h.hub.SendToUsersExcept(recipientIDs, currentUserID, dto.WSEventMessageDeleted, deletePayload)
+		}()
+	}
+
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"success":    true,
+		"message_id": msgID,
+		"scope":      body.Scope,
 	})
 }
 
@@ -301,9 +467,16 @@ func (h *ChatHandler) MarkAsRead(c fiber.Ctx) error {
 				"error":   "You are not a participant in this conversation",
 			})
 		}
+		if errors.Is(err, repository.ErrNotFound) {
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{
+				"success": false,
+				"error":   "Conversation not found",
+			})
+		}
+		log.Printf("[ChatHandler] MarkAsRead error: %v", err)
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"success": false,
-			"error":   err.Error(),
+			"error":   "Failed to mark messages as read",
 		})
 	}
 
@@ -351,6 +524,7 @@ func (h *ChatHandler) SearchUsers(c fiber.Ctx) error {
 
 	users, err := h.chatService.SearchUsers(c.Context(), currentUserID, q, limit)
 	if err != nil {
+		log.Printf("[ChatHandler] SearchUsers error: %v", err)
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"success": false,
 			"error":   "Failed to search users",
@@ -439,15 +613,6 @@ func (h *ChatHandler) WSConnectionHandler() fiber.Handler {
 					}
 				} else {
 					log.Printf("[WS] Session validation failed for query token: %v", err)
-				}
-			}
-		}
-
-		// Attempt 3: Direct user_id query param
-		if userID == uuid.Nil {
-			if uidStr := kws.Query("user_id"); uidStr != "" {
-				if parsed, err := uuid.Parse(uidStr); err == nil {
-					userID = parsed
 				}
 			}
 		}
