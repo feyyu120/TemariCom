@@ -1,8 +1,10 @@
-import React, { Fragment, useCallback, useMemo, useState } from 'react';
+import React, { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
 import {
   FlatList,
   RefreshControl,
   Text,
+  TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,6 +13,7 @@ import { useTheme } from '@/theme';
 import {
   ChatFABs,
   ChatHeader,
+  ChatMessage,
   ChatSearchBar,
   Conversation,
   ConversationItem,
@@ -25,7 +28,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 
 export default function ChatScreen() {
-  const { isDark } = useTheme();
+  const { isDark, colors } = useTheme();
   const { setActiveConversationId, markConversationRead } = useChatUnread();
 
   // Real database conversations & WebSocket subscriptions
@@ -50,9 +53,12 @@ export default function ChatScreen() {
     createOrOpenChat,
   } = useUserSearch();
 
+  const { openId } = useLocalSearchParams<{ openId?: string }>();
+
   // Active chat modal
   const [activeConversation, setActiveConversation] = useState<Conversation | null>(null);
   const [isChatModalVisible, setIsChatModalVisible] = useState<boolean>(false);
+  const [forwardingMessage, setForwardingMessage] = useState<ChatMessage | null>(null);
 
   const handleOpenConversation = useCallback((conv: Conversation) => {
     setActiveConversationId(conv.id);
@@ -62,6 +68,16 @@ export default function ChatScreen() {
       markConversationRead(conv.id);
     }
   }, [setActiveConversationId, markConversationRead]);
+
+  // Auto-open conversation if navigated here with openId (e.g. from in-app toast click)
+  useEffect(() => {
+    if (openId && conversations.length > 0) {
+      const target = conversations.find((c) => c.id === openId);
+      if (target) {
+        handleOpenConversation(target);
+      }
+    }
+  }, [openId, conversations, handleOpenConversation]);
 
   const handleSelectSearchedUser = useCallback(
     async (user: UserSearchResult) => {
@@ -115,6 +131,41 @@ export default function ChatScreen() {
             // Can open options or filter modal
           }}
         />
+
+        {/* Forwarding Message Selection Banner */}
+        {forwardingMessage && (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              paddingHorizontal: 16,
+              paddingVertical: 10,
+              backgroundColor: colors.active,
+              borderBottomWidth: 1,
+              borderBottomColor: colors.border,
+            }}
+          >
+            <Ionicons name="arrow-redo" size={20} color="#38BDF8" style={{ marginRight: 10 }} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 13, fontWeight: '700', color: '#F2F3F5' }}>
+                Forwarding message:
+              </Text>
+              <Text numberOfLines={1} style={{ fontSize: 12, color: 'rgba(242, 243, 245, 0.85)', marginTop: 1 }}>
+                {forwardingMessage.content}
+              </Text>
+              <Text style={{ fontSize: 11, color: 'rgba(242, 243, 245, 0.65)', marginTop: 1 }}>
+                Select a chat or contact below to forward to
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => setForwardingMessage(null)}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              style={{ padding: 4 }}
+            >
+              <Ionicons name="close-circle" size={22} color="rgba(242, 243, 245, 0.85)" />
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* Stories / Active Contacts Carousel */}
         <StoriesCarousel
@@ -231,6 +282,11 @@ export default function ChatScreen() {
           onClose={handleCloseChatModal}
           onConversationRead={markConversationRead}
           onMessageSent={updateConversationPreview}
+          onForwardMessage={(msg) => {
+            setForwardingMessage(msg);
+          }}
+          initialForwardMessage={forwardingMessage}
+          onClearInitialForward={() => setForwardingMessage(null)}
         />
       </SafeAreaView>
     </ScreenContainer>
