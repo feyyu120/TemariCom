@@ -37,8 +37,13 @@ export interface ChatMessage {
   media_size_bytes?: number;
   reply_to_id?: string;
   forwarded_from_message_id?: string;
+  reply_to_content?: string;
+  reply_to_sender_name?: string;
+  forwarded_from_content?: string;
+  forwarded_from_name?: string;
   is_delivered: boolean;
   is_read: boolean;
+  status?: 'pending' | 'sent' | 'delivered' | 'read' | 'error';
   created_at: string;
   edited_at?: string;
 }
@@ -84,4 +89,9 @@ export interface WSDeliveredPayload {
   message_id: string;
   user_id: string;
   delivered_at: string;
+}
+
+export interface WSDeletedPayload {
+  conversation_id: string;
+  message_id: string;
 }
