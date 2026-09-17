@@ -9,6 +9,7 @@ import { useFonts } from "expo-font";
 import { Ionicons, Entypo, MaterialCommunityIcons, Feather } from "@expo/vector-icons";
 import "@/global.css";
 import { DrawerProvider, useDrawer } from "@/context/DrawerContext";
+import { InAppToastProvider } from "@/context";
 import { SideBar } from "@/components/navigation/SideBar";
 import { AuthProvider } from "@/features/auth/context/AuthContext";
 import { ThemeProvider, useTheme } from "@/theme";
@@ -93,13 +94,15 @@ export default function RootLayout() {
         <SafeAreaProvider initialMetrics={initialWindowMetrics}>
           <AuthProvider>
             <QueryProvider>
-              <ChatUnreadProvider>
-                <DrawerProvider>
-                  <Animated.View style={{ flex: 1, opacity: fadeAnim }}>
-                    <RootStack onLayout={onLayoutRootView} />
-                  </Animated.View>
-                </DrawerProvider>
-              </ChatUnreadProvider>
+              <InAppToastProvider>
+                <ChatUnreadProvider>
+                  <DrawerProvider>
+                    <Animated.View style={{ flex: 1, opacity: fadeAnim }}>
+                      <RootStack onLayout={onLayoutRootView} />
+                    </Animated.View>
+                  </DrawerProvider>
+                </ChatUnreadProvider>
+              </InAppToastProvider>
             </QueryProvider>
           </AuthProvider>
         </SafeAreaProvider>
