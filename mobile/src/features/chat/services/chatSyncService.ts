@@ -85,15 +85,17 @@ export const chatSyncService = {
    *
    * @param conversationLastMessageAt  Pass conversation.last_message_at so we can skip the server
    *   fetch when it is null/undefined (brand-new chat with no history yet).
+   * @param forceRefresh  Force fetching latest state from server even if local timestamp matches.
    */
   async syncConversationMessages(
     conversationId: string,
     limit = 50,
-    conversationLastMessageAt?: string | null
+    conversationLastMessageAt?: string | null,
+    forceRefresh = false
   ): Promise<MessagesPage> {
     const queryKey = chatQueryKeys.messages(conversationId, limit);
 
-    // 1. Read local SQLite messages immediately
+    // 1. Read local SQLite messages immediately for 0ms initial render
     let localMessages: ChatMessage[] = [];
     try {
       localMessages = await chatLocalDb.getMessages(conversationId, limit);
@@ -121,10 +123,9 @@ export const chatSyncService = {
     }
 
     // 3. Cache Hit Check:
-    // If SQLite already has messages and our newest local message is at least as new as
-    // the conversation's last_message_at, we already have the latest messages!
-    // Real-time messages are handled via WebSocket, so we skip redundant HTTP server requests.
-    if (localMessages.length > 0) {
+    // If not forcing refresh, and SQLite already has messages and our newest local message is
+    // at least as new as the conversation's last_message_at, we already have the latest messages.
+    if (!forceRefresh && localMessages.length > 0) {
       if (!conversationLastMessageAt) {
         return {
           messages: localMessages,
@@ -149,26 +150,53 @@ export const chatSyncService = {
       }
     }
 
-    // 4. Cache Miss / Gap Sync: Fetch latest messages from server in background
+    // 4. Fetch latest messages from server (handles offline edits, deletes, and gap sync)
     try {
       const remotePage = await chatApiService.getMessages(conversationId, limit);
       if (remotePage && Array.isArray(remotePage.messages) && remotePage.messages.length > 0) {
-        // 5. Persist new messages to SQLite (non-blocking / resilient)
+        // 5. Persist new & updated messages to SQLite (non-blocking / resilient)
         try {
           await chatLocalDb.saveMessages(remotePage.messages, 'synced');
         } catch (dbErr) {
           if (__DEV__) console.warn('[chatSyncService] Failed to cache messages to SQLite:', dbErr);
         }
 
-        // 5. Merge remote messages with existing local messages without duplicates
+        // 6. Merge remote messages with existing local messages without duplicates
         const mergedMap = new Map<string, ChatMessage>();
-        // Remote messages first (authoritative)
+        // Remote messages first (authoritative server state)
         for (const m of remotePage.messages) {
           mergedMap.set(m.id, m);
         }
-        // Retain any pending or older local messages not in the remote page
+
+        const oldestRemoteTime = remotePage.messages[remotePage.messages.length - 1]?.created_at;
+        const oldestRemoteEpoch = oldestRemoteTime ? new Date(oldestRemoteTime).getTime() : 0;
+
+        // Retain pending messages or older messages outside the fetched window
         for (const m of localMessages) {
-          if (!mergedMap.has(m.id)) {
+          if (m.id.startsWith('temp-')) {
+            const alreadyInRemote = remotePage.messages.some(
+              (rm) => rm.content === m.content && rm.sender_id === m.sender_id
+            );
+            if (alreadyInRemote) {
+              chatLocalDb.deleteMessage(m.id).catch(() => {});
+              continue;
+            }
+            mergedMap.set(m.id, m);
+            continue;
+          }
+
+          if (mergedMap.has(m.id)) {
+            continue;
+          }
+
+          const localEpoch = new Date(m.created_at).getTime();
+          if (oldestRemoteEpoch > 0 && localEpoch < oldestRemoteEpoch) {
+            mergedMap.set(m.id, m);
+          } else if (forceRefresh) {
+            // It fell within the server window but was omitted from the server response
+            // That means it was deleted or hidden while the user was offline!
+            chatLocalDb.deleteMessage(m.id).catch(() => {});
+          } else {
             mergedMap.set(m.id, m);
           }
         }
@@ -183,7 +211,7 @@ export const chatSyncService = {
           next_cursor: remotePage.next_cursor || mergedList[mergedList.length - 1]?.created_at,
         };
 
-        // 6. Update TanStack Query
+        // 7. Update TanStack Query
         queryClient.setQueryData<MessagesPage>(queryKey, updatedPage);
         return updatedPage;
       }
@@ -305,9 +333,10 @@ export const chatSyncService = {
     const messagesQueryKey = chatQueryKeys.messages(message.conversation_id, 50);
     queryClient.setQueryData<MessagesPage>(messagesQueryKey, (old) => {
       if (!old) return { messages: [message], has_more: false };
+      const filtered = old.messages.filter((m) => m.id !== message.id);
       return {
         ...old,
-        messages: [message, ...old.messages],
+        messages: [message, ...filtered],
       };
     });
 
