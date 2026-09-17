@@ -30,6 +30,9 @@ type ChatService interface {
 	GetParticipantUserIDs(ctx context.Context, conversationID uuid.UUID) ([]uuid.UUID, error)
 	IsParticipant(ctx context.Context, conversationID, userID uuid.UUID) (bool, error)
 	SearchUsers(ctx context.Context, currentUserID uuid.UUID, query string, limit int) ([]dto.UserSearchResponse, error)
+	EditMessage(ctx context.Context, conversationID, messageID, userID uuid.UUID, content string) (*dto.MessageResponse, []uuid.UUID, error)
+	// DeleteMessage deletes a message; forAll=true removes it for all participants, forAll=false hides it only for the caller.
+	DeleteMessage(ctx context.Context, conversationID, messageID, userID uuid.UUID, forAll bool) ([]uuid.UUID, error)
 }
 
 type chatService struct {
@@ -302,4 +305,31 @@ func (s *chatService) SearchUsers(ctx context.Context, currentUserID uuid.UUID, 
 	}
 
 	return users, nil
+}
+
+// EditMessage updates message content and returns the updated message with participant IDs
+func (s *chatService) EditMessage(ctx context.Context, conversationID, messageID, userID uuid.UUID, content string) (*dto.MessageResponse, []uuid.UUID, error) {
+	content = strings.TrimSpace(content)
+	if content == "" {
+		return nil, nil, ErrEmptyMessage
+	}
+
+	msg, partIDs, err := s.repo.UpdateMessageContent(ctx, conversationID, messageID, userID, content)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if msg.Sender != nil {
+		msg.Sender.AvatarURL = s.resolveMediaURL(msg.Sender.AvatarURL)
+	}
+	if msg.MediaKey != "" {
+		msg.MediaURL = s.resolveMediaURL(msg.MediaKey)
+	}
+
+	return msg, partIDs, nil
+}
+
+// DeleteMessage delegates scope-aware deletion to the repository layer
+func (s *chatService) DeleteMessage(ctx context.Context, conversationID, messageID, userID uuid.UUID, forAll bool) ([]uuid.UUID, error) {
+	return s.repo.DeleteMessage(ctx, conversationID, messageID, userID, forAll)
 }
