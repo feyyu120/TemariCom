@@ -11,6 +11,7 @@ export * from './components/ConversationItem';
 export * from './components/UserSearchResults';
 export * from './components/ChatFABs';
 export * from './components/DirectChatModal';
+export * from './components/ChatInAppToast';
 export * from './database/chatLocalDb';
 export * from './services/chatSyncService';
 export * from './utils/chatUtils';
