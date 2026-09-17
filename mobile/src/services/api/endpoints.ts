@@ -25,6 +25,7 @@ export const ENDPOINTS = {
     CONVERSATIONS: '/chat/conversations',
     DIRECT_CONVERSATION: '/chat/conversations/direct',
     MESSAGES: (id: string) => `/chat/conversations/${id}/messages`,
+    MESSAGE_ITEM: (convId: string, msgId: string) => `/chat/conversations/${convId}/messages/${msgId}`,
     MARK_READ: (id: string) => `/chat/conversations/${id}/read`,
     USERS_SEARCH: '/chat/users/search',
   },

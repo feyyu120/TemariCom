@@ -1,6 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { router } from 'expo-router';
 import { useAuth } from '@/features/auth';
+import { useInAppToast } from '@/context';
 import { chatApiService, chatQueryKeys } from '../services/chatApiService';
 import { chatLocalDb } from '../database/chatLocalDb';
 import { chatSyncService } from '../services/chatSyncService';
@@ -22,8 +24,10 @@ const ChatUnreadContext = createContext<ChatUnreadContextValue | null>(null);
 export function ChatUnreadProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const { isAuthenticated, isLoading: isAuthLoading, user } = useAuth();
+  const { showChatToast } = useInAppToast();
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const activeConversationIdRef = useRef<string | null>(null);
+  const conversationsRef = useRef<Conversation[]>([]);
 
   const handleSetActiveConversationId = useCallback((id: string | null) => {
     activeConversationIdRef.current = id;
@@ -67,6 +71,10 @@ export function ChatUnreadProvider({ children }: { children: React.ReactNode }) 
   });
 
   useEffect(() => {
+    conversationsRef.current = conversations;
+  }, [conversations]);
+
+  useEffect(() => {
     if (!isAuthenticated || !user?.id) return;
 
     chatWebSocketService.connect();
@@ -80,6 +88,27 @@ export function ChatUnreadProvider({ children }: { children: React.ReactNode }) 
       if (isCurrentlyOpenChat) {
         chatWebSocketService.sendReadReceipt(message.conversation_id);
         chatApiService.markAsRead(message.conversation_id).catch(() => {});
+      } else {
+        // Show in-app toast popup when user is anywhere else in the app
+        const conv = conversationsRef.current.find((c) => c.id === message.conversation_id);
+        const title =
+          message.sender?.full_name ||
+          message.sender?.username ||
+          conv?.title ||
+          conv?.peer?.full_name ||
+          conv?.peer?.username ||
+          'New Message';
+        const avatarUrl =
+          message.sender?.avatar_url || conv?.avatar_url || conv?.peer?.avatar_url;
+        const preview =
+          message.content || (message.media_key ? '📷 Photo' : 'Sent an attachment');
+
+        showChatToast({
+          conversationId: message.conversation_id,
+          senderName: title,
+          message: preview,
+          avatarUrl,
+        });
       }
 
       // Persist to SQLite and update TanStack Query cache via chatSyncService
@@ -103,7 +132,7 @@ export function ChatUnreadProvider({ children }: { children: React.ReactNode }) 
       unsubscribeMsg();
       unsubscribeRead();
     };
-  }, [isAuthenticated, user?.id, queryClient]);
+  }, [isAuthenticated, user?.id]);
 
   const markConversationRead = useCallback(
     (conversationId: string) => {

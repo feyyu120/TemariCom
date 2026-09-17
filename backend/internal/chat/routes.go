@@ -48,9 +48,11 @@ func RegisterRoutes(
 	chatGroup.Get("/conversations", chatHandler.GetUserConversations)
 	chatGroup.Post("/conversations/direct", chatHandler.CreateDirectChat)
 
-	// Messages with Cursor-Based Pagination
+	// Messages with Cursor-Based Pagination, Editing & Deletion
 	chatGroup.Get("/conversations/:id/messages", chatHandler.GetMessages)
 	chatGroup.Post("/conversations/:id/messages", chatHandler.SendMessage)
+	chatGroup.Put("/conversations/:id/messages/:msgId", chatHandler.EditMessage)
+	chatGroup.Delete("/conversations/:id/messages/:msgId", chatHandler.DeleteMessage)
 
 	// Read Receipts
 	chatGroup.Post("/conversations/:id/read", chatHandler.MarkAsRead)
