@@ -33,6 +33,10 @@ type ChatRepository interface {
 	GetParticipantUserIDs(ctx context.Context, conversationID uuid.UUID) ([]uuid.UUID, error)
 	IsParticipant(ctx context.Context, conversationID, userID uuid.UUID) (bool, error)
 	SearchUsers(ctx context.Context, currentUserID uuid.UUID, query string, limit int) ([]dto.UserSearchResponse, error)
+	UpdateMessageContent(ctx context.Context, conversationID, messageID, userID uuid.UUID, newContent string) (*dto.MessageResponse, []uuid.UUID, error)
+	// DeleteMessage soft-deletes a message for everyone (forAll=true sets deleted_at on the message row)
+	// or hides it only for the requesting user (forAll=false inserts into message_deletions).
+	DeleteMessage(ctx context.Context, conversationID, messageID, userID uuid.UUID, forAll bool) ([]uuid.UUID, error)
 }
 
 type pgChatRepository struct {
@@ -124,7 +128,7 @@ func (r *pgChatRepository) GetUserConversations(ctx context.Context, userID uuid
 	}
 
 	query := `
-		SELECT 
+		SELECT
 			c.id, c.type, COALESCE(c.title, ''), COALESCE(c.avatar_key, ''),
 			COALESCE(c.last_message_preview, ''), c.last_message_at,
 			cp.is_muted, cp.is_pinned,
@@ -139,6 +143,10 @@ func (r *pgChatRepository) GetUserConversations(ctx context.Context, userID uuid
 			  AND (cp.last_read_at IS NULL OR m.created_at > cp.last_read_at)
 			  AND m.sender_id != $1
 			  AND m.deleted_at IS NULL
+			  AND NOT EXISTS (
+			        SELECT 1 FROM message_deletions mdi
+			        WHERE mdi.message_id = m.id AND mdi.user_id = $1
+			  )
 		) unread ON true
 		LEFT JOIN LATERAL (
 			SELECT u.id, u.full_name, u.username, u.avatar_url
@@ -234,26 +242,36 @@ func (r *pgChatRepository) GetMessages(ctx context.Context, conversationID, curr
 	}
 
 	query := `
-		SELECT 
+		SELECT
 			m.id, m.conversation_id, m.sender_id, COALESCE(m.content, ''),
 			m.message_type, COALESCE(m.media_key, ''), COALESCE(m.media_mime_type, ''), m.media_size_bytes,
 			m.reply_to_id, m.forwarded_from_message_id,
 			m.created_at, m.edited_at,
 			u.id, COALESCE(u.full_name, ''), COALESCE(u.username, ''), COALESCE(u.avatar_url, ''),
 			COALESCE(bool_or(mr.delivered_at IS NOT NULL), false) AS is_delivered,
-			COALESCE(bool_or(mr.read_at IS NOT NULL), false) AS is_read
+			COALESCE(bool_or(mr.read_at IS NOT NULL), false) AS is_read,
+			COALESCE(rm.content, '') AS reply_to_content,
+			COALESCE(ru.full_name, ru.username, '') AS reply_to_sender_name,
+			COALESCE(fm.content, '') AS forwarded_from_content,
+			COALESCE(fu.full_name, fu.username, '') AS forwarded_from_name
 		FROM messages m
 		JOIN users u ON m.sender_id = u.id
+		LEFT JOIN messages rm ON m.reply_to_id = rm.id
+		LEFT JOIN users ru ON rm.sender_id = ru.id
+		LEFT JOIN messages fm ON m.forwarded_from_message_id = fm.id
+		LEFT JOIN users fu ON fm.sender_id = fu.id
 		LEFT JOIN message_receipts mr ON m.id = mr.message_id
+		LEFT JOIN message_deletions mdel ON mdel.message_id = m.id AND mdel.user_id = $4
 		WHERE m.conversation_id = $1
 		  AND ($2::TIMESTAMPTZ IS NULL OR m.created_at < $2)
 		  AND m.deleted_at IS NULL
-		GROUP BY m.id, u.id
+		  AND mdel.message_id IS NULL
+		GROUP BY m.id, u.id, rm.id, ru.id, fm.id, fu.id
 		ORDER BY m.created_at DESC
 		LIMIT $3;
 	`
 
-	rows, err := r.db.Query(ctx, query, conversationID, before, limit)
+	rows, err := r.db.Query(ctx, query, conversationID, before, limit, currentUserID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch messages: %w", err)
 	}
@@ -271,6 +289,8 @@ func (r *pgChatRepository) GetMessages(ctx context.Context, conversationID, curr
 			&msg.CreatedAt, &msg.EditedAt,
 			&sender.ID, &sender.FullName, &sender.Username, &sender.AvatarURL,
 			&msg.IsDelivered, &msg.IsRead,
+			&msg.ReplyToContent, &msg.ReplyToSenderName,
+			&msg.ForwardedFromContent, &msg.ForwardedFromName,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan message row: %w", err)
@@ -404,6 +424,29 @@ func (r *pgChatRepository) CreateMessage(ctx context.Context, msg *model.Message
 		return nil, nil, fmt.Errorf("failed to fetch sender info: %w", err)
 	}
 
+	replyToContent := ""
+	replyToSenderName := ""
+	forwardedFromContent := ""
+	forwardedFromName := ""
+
+	if msg.ReplyToID != nil || msg.ForwardedFromMessageID != nil {
+		fetchRefQuery := `
+			SELECT 
+				COALESCE(rm.content, ''),
+				COALESCE(ru.full_name, ru.username, ''),
+				COALESCE(fm.content, ''),
+				COALESCE(fu.full_name, fu.username, '')
+			FROM (SELECT $1::uuid AS rep_id, $2::uuid AS fwd_id) p
+			LEFT JOIN messages rm ON p.rep_id = rm.id
+			LEFT JOIN users ru ON rm.sender_id = ru.id
+			LEFT JOIN messages fm ON p.fwd_id = fm.id
+			LEFT JOIN users fu ON fm.sender_id = fu.id;
+		`
+		_ = tx.QueryRow(ctx, fetchRefQuery, msg.ReplyToID, msg.ForwardedFromMessageID).Scan(
+			&replyToContent, &replyToSenderName, &forwardedFromContent, &forwardedFromName,
+		)
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return nil, nil, fmt.Errorf("failed to commit transaction: %w", err)
 	}
@@ -429,10 +472,15 @@ func (r *pgChatRepository) CreateMessage(ctx context.Context, msg *model.Message
 		Content:                contentStr,
 		MessageType:            string(msg.MessageType),
 		MediaKey:               mediaKeyStr,
+		MediaURL:               "", // Resolved to full CDN URL by the service layer via resolveMediaURL
 		MediaMimeType:          mimeTypeStr,
 		MediaSizeBytes:         msg.MediaSizeBytes,
 		ReplyToID:              msg.ReplyToID,
+		ReplyToContent:         replyToContent,
+		ReplyToSenderName:      replyToSenderName,
 		ForwardedFromMessageID: msg.ForwardedFromMessageID,
+		ForwardedFromContent:   forwardedFromContent,
+		ForwardedFromName:      forwardedFromName,
 		IsDelivered:            false,
 		IsRead:                 false,
 		CreatedAt:              msg.CreatedAt,
@@ -565,4 +613,174 @@ func (r *pgChatRepository) SearchUsers(ctx context.Context, currentUserID uuid.U
 	}
 
 	return users, nil
+}
+
+// UpdateMessageContent updates message text content and sets edited_at = NOW()
+func (r *pgChatRepository) UpdateMessageContent(ctx context.Context, conversationID, messageID, userID uuid.UUID, newContent string) (*dto.MessageResponse, []uuid.UUID, error) {
+	isPart, err := r.IsParticipant(ctx, conversationID, userID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to verify participant status: %w", err)
+	}
+	if !isPart {
+		return nil, nil, ErrForbidden
+	}
+
+	// Verify message exists and belongs to caller
+	var senderID uuid.UUID
+	checkQuery := `SELECT sender_id FROM messages WHERE id = $1 AND conversation_id = $2 AND deleted_at IS NULL;`
+	err = r.db.QueryRow(ctx, checkQuery, messageID, conversationID).Scan(&senderID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil, ErrNotFound
+		}
+		return nil, nil, fmt.Errorf("failed to check message: %w", err)
+	}
+	if senderID != userID {
+		return nil, nil, ErrForbidden
+	}
+
+	query := `
+		UPDATE messages
+		SET content = $1,
+		    edited_at = NOW(),
+		    updated_at = NOW()
+		WHERE id = $2 AND conversation_id = $3 AND sender_id = $4 AND deleted_at IS NULL
+		RETURNING id, conversation_id, sender_id, COALESCE(content, ''), message_type,
+		          COALESCE(media_key, ''), COALESCE(media_mime_type, ''), media_size_bytes,
+		          reply_to_id, forwarded_from_message_id, created_at, edited_at;
+	`
+	var m dto.MessageResponse
+	err = r.db.QueryRow(ctx, query, newContent, messageID, conversationID, userID).Scan(
+		&m.ID, &m.ConversationID, &m.SenderID, &m.Content, &m.MessageType,
+		&m.MediaKey, &m.MediaMimeType, &m.MediaSizeBytes,
+		&m.ReplyToID, &m.ForwardedFromMessageID, &m.CreatedAt, &m.EditedAt,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil, ErrNotFound
+		}
+		return nil, nil, fmt.Errorf("failed to update message content: %w", err)
+	}
+
+	// Update conversation's preview if this was the last message
+	updateConvPreviewQuery := `
+		UPDATE conversations
+		SET last_message_preview = $1,
+		    updated_at = NOW()
+		WHERE id = $2 AND last_message_id = $3;
+	`
+	preview := newContent
+	if len(preview) > 100 {
+		preview = preview[:97] + "..."
+	}
+	_, _ = r.db.Exec(ctx, updateConvPreviewQuery, preview, conversationID, messageID)
+
+	// Fetch sender details
+	var sender dto.UserSummaryDTO
+	fetchSenderQuery := `
+		SELECT id, COALESCE(full_name, ''), COALESCE(username, ''), COALESCE(avatar_url, '')
+		FROM users
+		WHERE id = $1;
+	`
+	if err := r.db.QueryRow(ctx, fetchSenderQuery, m.SenderID).Scan(
+		&sender.ID, &sender.FullName, &sender.Username, &sender.AvatarURL,
+	); err == nil {
+		m.Sender = &sender
+	}
+
+	// Fetch reply & forward details if present
+	if m.ReplyToID != nil || m.ForwardedFromMessageID != nil {
+		fetchRefQuery := `
+			SELECT 
+				COALESCE(rm.content, ''),
+				COALESCE(ru.full_name, ru.username, ''),
+				COALESCE(fm.content, ''),
+				COALESCE(fu.full_name, fu.username, '')
+			FROM (SELECT $1::uuid AS rep_id, $2::uuid AS fwd_id) p
+			LEFT JOIN messages rm ON p.rep_id = rm.id
+			LEFT JOIN users ru ON rm.sender_id = ru.id
+			LEFT JOIN messages fm ON p.fwd_id = fm.id
+			LEFT JOIN users fu ON fm.sender_id = fu.id;
+		`
+		_ = r.db.QueryRow(ctx, fetchRefQuery, m.ReplyToID, m.ForwardedFromMessageID).Scan(
+			&m.ReplyToContent, &m.ReplyToSenderName, &m.ForwardedFromContent, &m.ForwardedFromName,
+		)
+	}
+
+	// Fetch participant user IDs to broadcast update
+	partIDs, _ := r.GetParticipantUserIDs(ctx, conversationID)
+	return &m, partIDs, nil
+}
+
+// DeleteMessage removes a message with scope control:
+//   - forAll=true: Soft-deletes from the messages table (sender only). Notified to all participants.
+//   - forAll=false: Inserts into message_deletions so the message is hidden only for this user.
+func (r *pgChatRepository) DeleteMessage(ctx context.Context, conversationID, messageID, userID uuid.UUID, forAll bool) ([]uuid.UUID, error) {
+	isPart, err := r.IsParticipant(ctx, conversationID, userID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to verify participant status: %w", err)
+	}
+	if !isPart {
+		return nil, ErrForbidden
+	}
+
+	// Verify message exists in this conversation
+	var senderID uuid.UUID
+	checkQuery := `SELECT sender_id FROM messages WHERE id = $1 AND conversation_id = $2 AND deleted_at IS NULL;`
+	err = r.db.QueryRow(ctx, checkQuery, messageID, conversationID).Scan(&senderID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, fmt.Errorf("failed to query message: %w", err)
+	}
+
+	if forAll {
+		// Only the original sender may delete for everyone
+		if senderID != userID {
+			return nil, ErrForbidden
+		}
+
+		query := `
+			UPDATE messages
+			SET deleted_at = NOW(),
+			    updated_at = NOW()
+			WHERE id = $1 AND conversation_id = $2 AND sender_id = $3 AND deleted_at IS NULL;
+		`
+		cmd, err := r.db.Exec(ctx, query, messageID, conversationID, userID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to delete message for everyone: %w", err)
+		}
+		if cmd.RowsAffected() == 0 {
+			return nil, ErrNotFound
+		}
+
+		// Update conversation preview if this was the last message
+		updateLastQuery := `
+			UPDATE conversations
+			SET last_message_preview = COALESCE(
+			    (SELECT COALESCE(content, '[' || message_type || ' message]')
+			     FROM messages
+			     WHERE conversation_id = $1 AND deleted_at IS NULL
+			     ORDER BY created_at DESC LIMIT 1),
+			    ''
+			),
+			updated_at = NOW()
+			WHERE id = $1 AND last_message_id = $2;
+		`
+		_, _ = r.db.Exec(ctx, updateLastQuery, conversationID, messageID)
+	} else {
+		// Delete for me only — insert hidden record
+		insertQuery := `
+			INSERT INTO message_deletions (message_id, user_id)
+			VALUES ($1, $2)
+			ON CONFLICT (message_id, user_id) DO NOTHING;
+		`
+		if _, err := r.db.Exec(ctx, insertQuery, messageID, userID); err != nil {
+			return nil, fmt.Errorf("failed to hide message for user: %w", err)
+		}
+	}
+
+	partIDs, _ := r.GetParticipantUserIDs(ctx, conversationID)
+	return partIDs, nil
 }

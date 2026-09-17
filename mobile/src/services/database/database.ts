@@ -80,7 +80,28 @@ async function initializeSchemaAndMigrations(db: SQLite.SQLiteDatabase): Promise
   // 2. Ensure messages table exists
   await db.execAsync(CREATE_MESSAGES_TABLE);
 
-  // 3. Ensure all indexes exist
+  // 3. Inspect and migrate messages columns if table was created previously
+  try {
+    const msgCols = await db.getAllAsync<{ name: string }>('PRAGMA table_info(messages);');
+    const existingColNames = new Set(msgCols.map((c) => c.name));
+
+    if (!existingColNames.has('reply_to_content')) {
+      await db.execAsync('ALTER TABLE messages ADD COLUMN reply_to_content TEXT;');
+    }
+    if (!existingColNames.has('reply_to_sender_name')) {
+      await db.execAsync('ALTER TABLE messages ADD COLUMN reply_to_sender_name TEXT;');
+    }
+    if (!existingColNames.has('forwarded_from_content')) {
+      await db.execAsync('ALTER TABLE messages ADD COLUMN forwarded_from_content TEXT;');
+    }
+    if (!existingColNames.has('forwarded_from_name')) {
+      await db.execAsync('ALTER TABLE messages ADD COLUMN forwarded_from_name TEXT;');
+    }
+  } catch (colErr) {
+    // Non-fatal if already migrated
+  }
+
+  // 4. Ensure all indexes exist
   await db.execAsync(CREATE_CHAT_INDEXES);
 }
 

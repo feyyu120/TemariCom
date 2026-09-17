@@ -1,4 +1,4 @@
-import { get, post } from '@/services/api/apiClient';
+import { get, post, put, del } from '@/services/api/apiClient';
 import { ENDPOINTS } from '@/services/api/endpoints';
 import { ChatMessage, Conversation, UserSearchResult } from '../types';
 
@@ -75,13 +75,49 @@ export const chatApiService = {
   async sendMessage(
     conversationId: string,
     content: string,
-    messageType: string = 'text'
+    messageType: string = 'text',
+    extra?: {
+      reply_to_id?: string;
+      forwarded_from_message_id?: string;
+      reply_to_content?: string;
+      reply_to_sender_name?: string;
+      forwarded_from_content?: string;
+      forwarded_from_name?: string;
+    }
   ): Promise<ChatMessage> {
-    const response = await post<ChatMessage>(ENDPOINTS.CHAT.MESSAGES(conversationId), {
+    const response = await post<any>(ENDPOINTS.CHAT.MESSAGES(conversationId), {
       content,
       message_type: messageType,
+      ...extra,
     });
-    return response.data;
+    const raw = response.data;
+    return (raw && raw.data) || (raw && raw.message) || raw;
+  },
+
+  /**
+   * Edit a sent message text content
+   */
+  async editMessage(
+    conversationId: string,
+    messageId: string,
+    content: string
+  ): Promise<ChatMessage> {
+    const response = await put<any>(ENDPOINTS.CHAT.MESSAGE_ITEM(conversationId, messageId), {
+      content,
+    });
+    const raw = response.data;
+    return (raw && raw.data) || raw;
+  },
+
+  /**
+   * Delete a sent message.
+   * scope="me"       — hide the message locally for the caller only (no WS broadcast to peer).
+   * scope="everyone" — soft-delete in DB and notify all participants via WS (sender only).
+   */
+  async deleteMessage(conversationId: string, messageId: string, scope: 'me' | 'everyone'): Promise<void> {
+    await del(ENDPOINTS.CHAT.MESSAGE_ITEM(conversationId, messageId), {
+      body: JSON.stringify({ scope }),
+    });
   },
 
   /**
