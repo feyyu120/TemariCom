@@ -1,4 +1,4 @@
-﻿package repository
+package repository
 
 import (
 	"context"
@@ -50,7 +50,7 @@ func (r *pgxStudentProfileRepository) GetFullProfile(ctx context.Context, userID
 			u.email,
 			u.phone,
 			u.full_name,
-			u.avatar_url,
+			u.avatar_key,
 			u.bio,
 			u.is_verified,
 			sp.study_level,
@@ -82,7 +82,7 @@ func (r *pgxStudentProfileRepository) GetFullProfile(ctx context.Context, userID
 		&res.User.Email,
 		&res.User.Phone,
 		&res.User.FullName,
-		&res.User.AvatarURL,
+		&res.User.AvatarKey,
 		&res.User.Bio,
 		&res.User.IsVerified,
 		&studyLevel,
@@ -132,10 +132,10 @@ func (r *pgxStudentProfileRepository) UpsertPartialProfile(
 				username   = COALESCE($2, username),
 				phone      = COALESCE($3, phone),
 				full_name  = COALESCE($4, full_name),
-				avatar_url = COALESCE($5, avatar_url),
+				avatar_key = COALESCE($5, avatar_key),
 				bio        = COALESCE($6, bio)
 			WHERE id = $1
-			RETURNING id, username, email, phone, full_name, avatar_url, bio, is_verified
+			RETURNING id, username, email, phone, full_name, avatar_key, bio, is_verified
 		),
 		upserted_profile AS (
 			INSERT INTO student_profiles (
@@ -162,7 +162,7 @@ func (r *pgxStudentProfileRepository) UpsertPartialProfile(
 			RETURNING user_id, study_level, academic_year, institution_id, department_id, portfolio_url, created_at, updated_at
 		)
 		SELECT 
-			u.id, u.username, u.email, u.phone, u.full_name, u.avatar_url, u.bio, u.is_verified,
+			u.id, u.username, u.email, u.phone, u.full_name, u.avatar_key, u.bio, u.is_verified,
 			p.study_level, p.academic_year, p.institution_id, p.department_id, p.portfolio_url, p.created_at, p.updated_at
 		FROM updated_user u
 		CROSS JOIN upserted_profile p;
@@ -180,7 +180,7 @@ func (r *pgxStudentProfileRepository) UpsertPartialProfile(
 		req.Username,
 		req.Phone,
 		req.FullName,
-		req.AvatarURL,
+		req.AvatarKey,
 		req.Bio,
 		req.StudyLevel,
 		req.AcademicYear,
@@ -193,7 +193,7 @@ func (r *pgxStudentProfileRepository) UpsertPartialProfile(
 		&res.User.Email,
 		&res.User.Phone,
 		&res.User.FullName,
-		&res.User.AvatarURL,
+		&res.User.AvatarKey,
 		&res.User.Bio,
 		&res.User.IsVerified,
 		&sp.StudyLevel,
@@ -247,7 +247,7 @@ func (r *pgxStudentProfileRepository) ListByInstitution(
 ) ([]model.FullStudentProfileResponse, error) {
 	query := `
 		SELECT 
-			u.id, u.username, u.email, u.phone, u.full_name, u.avatar_url, u.bio, u.is_verified,
+			u.id, u.username, u.email, u.phone, u.full_name, u.avatar_key, u.bio, u.is_verified,
 			sp.study_level, sp.academic_year, sp.institution_id, sp.department_id, sp.portfolio_url, sp.created_at, sp.updated_at
 		FROM student_profiles sp
 		INNER JOIN users u ON u.id = sp.user_id
@@ -276,7 +276,7 @@ func (r *pgxStudentProfileRepository) ListByInstitution(
 			&item.User.Email,
 			&item.User.Phone,
 			&item.User.FullName,
-			&item.User.AvatarURL,
+			&item.User.AvatarKey,
 			&item.User.Bio,
 			&item.User.IsVerified,
 			&sp.StudyLevel,
