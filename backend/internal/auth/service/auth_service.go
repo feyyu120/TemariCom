@@ -11,9 +11,9 @@ import (
 	"TemariCom/internal/auth/dto"
 	"TemariCom/internal/auth/model"
 	"TemariCom/internal/auth/repository"
-	"TemariCom/pkg/email"
-	"TemariCom/pkg/storage"
-	"TemariCom/pkg/utils"
+	"TemariCom/internal/infrastructure/email"
+	"TemariCom/internal/infrastructure/storage"
+	"TemariCom/internal/infrastructure/utils"
 
 	"github.com/google/uuid"
 )
@@ -421,15 +421,15 @@ func (s *authService) ValidateSession(ctx context.Context, rawSessionToken strin
 	return &resp, nil
 }
 
-func (s *authService) resolveAvatarURL(avatarURL *string) *string {
-	if avatarURL == nil || *avatarURL == "" {
+func (s *authService) resolveAvatarURL(avatarKey *string) *string {
+	if avatarKey == nil || *avatarKey == "" {
 		return nil
 	}
 	if s.r2Storage != nil {
-		resolved := s.r2Storage.AvatarURL(*avatarURL)
+		resolved := s.r2Storage.AvatarURL(*avatarKey)
 		return &resolved
 	}
-	return avatarURL
+	return avatarKey
 }
 
 func (s *authService) toUserResponse(user *model.User, roles []string) dto.UserResponse {
@@ -439,7 +439,7 @@ func (s *authService) toUserResponse(user *model.User, roles []string) dto.UserR
 		Phone:         user.Phone,
 		Username:      user.Username,
 		FullName:      user.FullName,
-		AvatarURL:     s.resolveAvatarURL(user.AvatarURL),
+		AvatarURL:     s.resolveAvatarURL(user.AvatarKey),
 		Bio:           user.Bio,
 		IsVerified:    user.IsVerified,
 		AccountStatus: string(user.AccountStatus),
