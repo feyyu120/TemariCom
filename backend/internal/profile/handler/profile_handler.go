@@ -11,7 +11,7 @@ import (
 	"TemariCom/internal/profile/dto"
 	"TemariCom/internal/profile/repository"
 	"TemariCom/internal/profile/service"
-	"TemariCom/pkg/validator"
+	"TemariCom/internal/middleware/validator"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
