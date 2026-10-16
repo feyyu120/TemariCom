@@ -12,7 +12,7 @@ type UpdateProfileRequest struct {
 	Username      *string           `json:"username" validate:"omitempty,min=3,max=50"`
 	Phone         *string           `json:"phone" validate:"omitempty,min=7,max=20"`
 	FullName      *string           `json:"full_name" validate:"omitempty,min=2,max=100"`
-	AvatarURL     *string           `json:"avatar_url" validate:"omitempty,max=500"`
+	AvatarKey     *string           `json:"avatar_key" validate:"omitempty,max=500"`
 	Bio           *string           `json:"bio" validate:"omitempty,max=255"`
 	StudyLevel    *model.StudyLevel `json:"study_level" validate:"omitempty,oneof=elementary high_school undergraduate postgraduate masters phd diploma other"`
 	AcademicYear  *int              `json:"academic_year" validate:"omitempty,min=1,max=12"`
