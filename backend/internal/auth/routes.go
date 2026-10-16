@@ -4,9 +4,9 @@ import (
 	"TemariCom/internal/auth/handler"
 	"TemariCom/internal/auth/repository"
 	"TemariCom/internal/auth/service"
-	"TemariCom/pkg/email"
-	"TemariCom/pkg/middleware"
-	"TemariCom/pkg/storage"
+	"TemariCom/internal/infrastructure/email"
+	"TemariCom/internal/infrastructure/storage"
+	"TemariCom/internal/middleware"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/jackc/pgx/v5/pgxpool"
