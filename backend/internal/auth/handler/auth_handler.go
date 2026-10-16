@@ -8,7 +8,7 @@ import (
 	"TemariCom/internal/auth/dto"
 	"TemariCom/internal/auth/repository"
 	"TemariCom/internal/auth/service"
-	"TemariCom/pkg/validator"
+	"TemariCom/internal/middleware/validator"
 
 	"github.com/gofiber/fiber/v3"
 )
