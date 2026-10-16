@@ -133,7 +133,7 @@ func (r *pgChatRepository) GetUserConversations(ctx context.Context, userID uuid
 			COALESCE(c.last_message_preview, ''), c.last_message_at,
 			cp.is_muted, cp.is_pinned,
 			COALESCE(unread.count, 0) AS unread_count,
-			peer.id, COALESCE(peer.full_name, ''), COALESCE(peer.username, ''), COALESCE(peer.avatar_url, '')
+			peer.id, COALESCE(peer.full_name, ''), COALESCE(peer.username, ''), COALESCE(peer.avatar_key, '')
 		FROM conversation_participants cp
 		JOIN conversations c ON cp.conversation_id = c.id
 		LEFT JOIN LATERAL (
@@ -149,7 +149,7 @@ func (r *pgChatRepository) GetUserConversations(ctx context.Context, userID uuid
 			  )
 		) unread ON true
 		LEFT JOIN LATERAL (
-			SELECT u.id, u.full_name, u.username, u.avatar_url
+			SELECT u.id, u.full_name, u.username, u.avatar_key
 			FROM conversation_participants p_other
 			JOIN users u ON p_other.user_id = u.id
 			WHERE p_other.conversation_id = c.id
@@ -237,8 +237,8 @@ func (r *pgChatRepository) GetConversationByID(ctx context.Context, conversation
 
 // GetMessages retrieves messages using cursor pagination (created_at < before) with receipt status
 func (r *pgChatRepository) GetMessages(ctx context.Context, conversationID, currentUserID uuid.UUID, limit int, before *time.Time) ([]dto.MessageResponse, error) {
-	if limit <= 0 || limit > 100 {
-		limit = 30
+	if limit <= 0 || limit > 70 {
+		limit = 20
 	}
 
 	query := `
@@ -247,7 +247,7 @@ func (r *pgChatRepository) GetMessages(ctx context.Context, conversationID, curr
 			m.message_type, COALESCE(m.media_key, ''), COALESCE(m.media_mime_type, ''), m.media_size_bytes,
 			m.reply_to_id, m.forwarded_from_message_id,
 			m.created_at, m.edited_at,
-			u.id, COALESCE(u.full_name, ''), COALESCE(u.username, ''), COALESCE(u.avatar_url, ''),
+			u.id, COALESCE(u.full_name, ''), COALESCE(u.username, ''), COALESCE(u.avatar_key, ''),
 			COALESCE(bool_or(mr.delivered_at IS NOT NULL), false) AS is_delivered,
 			COALESCE(bool_or(mr.read_at IS NOT NULL), false) AS is_read,
 			COALESCE(rm.content, '') AS reply_to_content,
@@ -413,7 +413,7 @@ func (r *pgChatRepository) CreateMessage(ctx context.Context, msg *model.Message
 	// Fetch sender details
 	var sender dto.UserSummaryDTO
 	fetchSenderQuery := `
-		SELECT id, COALESCE(full_name, ''), COALESCE(username, ''), COALESCE(avatar_url, '')
+		SELECT id, COALESCE(full_name, ''), COALESCE(username, ''), COALESCE(avatar_key, '')
 		FROM users
 		WHERE id = $1;
 	`
@@ -586,7 +586,7 @@ func (r *pgChatRepository) SearchUsers(ctx context.Context, currentUserID uuid.U
 			u.id,
 			COALESCE(u.username, ''),
 			COALESCE(u.full_name, ''),
-			COALESCE(u.avatar_url, '')
+			COALESCE(u.avatar_key, '')
 		FROM users u
 		WHERE u.id != $1
 		  AND LOWER(u.username) = LOWER($2)
@@ -678,7 +678,7 @@ func (r *pgChatRepository) UpdateMessageContent(ctx context.Context, conversatio
 	// Fetch sender details
 	var sender dto.UserSummaryDTO
 	fetchSenderQuery := `
-		SELECT id, COALESCE(full_name, ''), COALESCE(username, ''), COALESCE(avatar_url, '')
+		SELECT id, COALESCE(full_name, ''), COALESCE(username, ''), COALESCE(avatar_key, '')
 		FROM users
 		WHERE id = $1;
 	`
