@@ -7,7 +7,7 @@ import (
 	"TemariCom/internal/profile/dto"
 	"TemariCom/internal/profile/model"
 	"TemariCom/internal/profile/repository"
-	"TemariCom/pkg/storage"
+	"TemariCom/internal/infrastructure/storage"
 
 	"github.com/google/uuid"
 )
@@ -38,9 +38,9 @@ func (s *profileService) resolveAvatarURL(res *model.FullStudentProfileResponse)
 	if res == nil || s.storage == nil {
 		return
 	}
-	if res.User.AvatarURL != nil && *res.User.AvatarURL != "" {
-		resolved := s.storage.AvatarURL(*res.User.AvatarURL)
-		res.User.AvatarURL = &resolved
+	if res.User.AvatarKey != nil && *res.User.AvatarKey != "" {
+		resolved := s.storage.AvatarURL(*res.User.AvatarKey)
+		res.User.AvatarKey = &resolved
 	}
 }
 
@@ -67,10 +67,10 @@ func (s *profileService) GetUserProfile(ctx context.Context, viewerID *uuid.UUID
 }
 
 func (s *profileService) UpdateProfile(ctx context.Context, userID uuid.UUID, req dto.UpdateProfileRequest) (*model.FullStudentProfileResponse, error) {
-	// Normalize avatar_url to storage key before persisting in PostgreSQL
-	if req.AvatarURL != nil && *req.AvatarURL != "" && s.storage != nil {
-		key := s.storage.ExtractKey(*req.AvatarURL)
-		req.AvatarURL = &key
+	// Normalize avatar_key to storage key before persisting in PostgreSQL
+	if req.AvatarKey != nil && *req.AvatarKey != "" && s.storage != nil {
+		key := s.storage.ExtractKey(*req.AvatarKey)
+		req.AvatarKey = &key
 	}
 
 	res, err := s.repo.UpsertPartialProfile(ctx, userID, &req)
