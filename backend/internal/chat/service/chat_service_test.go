@@ -101,6 +101,14 @@ func (m *MockChatRepository) IsParticipant(ctx context.Context, convID, userID u
 	return true, nil
 }
 
+func (m *MockChatRepository) DeleteMessage(ctx context.Context, conversationID, messageID, userID uuid.UUID, forAll bool) ([]uuid.UUID, error) {
+	return []uuid.UUID{}, nil
+}
+
+func (m *MockChatRepository) UpdateMessageContent(ctx context.Context, conversationID, messageID, userID uuid.UUID, newContent string) (*dto.MessageResponse, []uuid.UUID, error) {
+	return nil, []uuid.UUID{}, nil
+}
+
 func TestCannotChatWithSelf(t *testing.T) {
 	mockRepo := &MockChatRepository{}
 	svc := service.NewChatService(mockRepo, nil)
@@ -221,7 +229,7 @@ func TestSearchUsers(t *testing.T) {
 				{
 					ID:        targetID,
 					Username:  "nebi_test",
-					FullName:  "Nebiyu Tadesse",
+					FullName:  "Sultan Habte",
 					AvatarURL: "avatars/nebi.jpg",
 				},
 			}, nil
