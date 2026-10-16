@@ -35,7 +35,7 @@ type User struct {
 	Phone         *string       `json:"phone,omitempty" db:"phone"`
 	Username      *string       `json:"username,omitempty" db:"username"`
 	FullName      *string       `json:"full_name,omitempty" db:"full_name"`
-	AvatarURL     *string       `json:"avatar_url,omitempty" db:"avatar_url"`
+	AvatarKey     *string       `json:"avatar_key,omitempty" db:"avatar_key"`
 	Bio           *string       `json:"bio,omitempty" db:"bio"`
 	IsVerified    bool          `json:"is_verified" db:"is_verified"`
 	PasswordHash  *string       `json:"-" db:"password_hash"`
