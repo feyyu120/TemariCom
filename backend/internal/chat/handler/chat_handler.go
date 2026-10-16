@@ -13,7 +13,7 @@ import (
 	"TemariCom/internal/chat/dto"
 	"TemariCom/internal/chat/repository"
 	"TemariCom/internal/chat/service"
-	"TemariCom/pkg/validator"
+	"TemariCom/internal/middleware/validator"
 
 	"github.com/gofiber/contrib/v3/websocket"
 	"github.com/gofiber/contrib/v3/websocket/event"
