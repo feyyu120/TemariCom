@@ -5,7 +5,7 @@ import (
 	"TemariCom/internal/profile/handler"
 	"TemariCom/internal/profile/repository"
 	"TemariCom/internal/profile/service"
-	"TemariCom/pkg/storage"
+	"TemariCom/internal/infrastructure/storage"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/jackc/pgx/v5/pgxpool"
