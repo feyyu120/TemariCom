@@ -5,7 +5,7 @@ import (
 	"TemariCom/internal/chat/handler"
 	"TemariCom/internal/chat/repository"
 	"TemariCom/internal/chat/service"
-	"TemariCom/pkg/storage"
+	"TemariCom/internal/infrastructure/storage"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/jackc/pgx/v5/pgxpool"
