@@ -1,5 +1,10 @@
 -- ============================================================================
--- TEMARICOM - AUTH MODULE DATABASE
+-- TEMARICOM — 001 AUTH MODULE
+-- ============================================================================
+-- Everything needed for identity, authentication, and account security.
+-- Profile-identity columns (full_name, avatar_key, bio, is_verified) live
+-- directly on the users table so every module (chat, social, marketplace)
+-- can JOIN a single source of truth without cross-module dependencies.
 -- ============================================================================
 
 -- UUID generation
@@ -9,21 +14,25 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 -- ============================================================================
 -- 1. USERS
 -- ============================================================================
--- Stores the permanent identity/account of a user.
--- Email OR phone can be used for authentication.
--- Password is optional initially because TemariCom uses OTP-first login.
--- It can be set later when the user enables two-step verification.
--- ============================================================================
 
 CREATE TABLE users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 
-    email VARCHAR(255) UNIQUE,
-    phone VARCHAR(20) UNIQUE,
+    -- Authentication identifiers (at least one required)
+    email    VARCHAR(255) UNIQUE,
+    phone    VARCHAR(20)  UNIQUE,
     username VARCHAR(50)  UNIQUE,
 
+    -- Optional password (set when two-step verification is enabled)
     password_hash TEXT,
 
+    -- Profile identity (shared across all modules: chat, social, marketplace)
+    full_name   VARCHAR(100),
+    avatar_key  VARCHAR(500),          -- Cloudflare R2 object key, resolved to CDN URL at runtime
+    bio         VARCHAR(255),
+    is_verified BOOLEAN NOT NULL DEFAULT FALSE,
+
+    -- Account lifecycle
     account_status VARCHAR(30) NOT NULL DEFAULT 'pending',
 
     last_login_at TIMESTAMPTZ,
@@ -32,7 +41,7 @@ CREATE TABLE users (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
-    -- At least one authentication identifier is required.
+    -- Constraints
     CONSTRAINT check_email_or_phone
         CHECK (email IS NOT NULL OR phone IS NOT NULL),
 
@@ -65,16 +74,16 @@ CREATE TABLE users (
         )
 );
 
-
--- Useful for admin/user listing and sorting.
 CREATE INDEX idx_users_created_at
     ON users(created_at DESC);
+
+CREATE INDEX idx_users_full_name
+    ON users(full_name)
+    WHERE full_name IS NOT NULL;
 
 
 -- ============================================================================
 -- 2. ROLES
--- ============================================================================
--- Defines the roles available in TemariCom.
 -- ============================================================================
 
 CREATE TABLE roles (
@@ -102,9 +111,6 @@ CREATE TABLE roles (
 -- ============================================================================
 -- 3. USER_ROLES
 -- ============================================================================
--- Many-to-many relationship between users and roles.
--- One user can have multiple roles.
--- ============================================================================
 
 CREATE TABLE user_roles (
     user_id UUID NOT NULL
@@ -131,15 +137,6 @@ CREATE INDEX idx_user_roles_role_id
 -- ============================================================================
 -- 4. VERIFICATION_CODES
 -- ============================================================================
--- Temporary OTP codes used during:
---   - First registration
---   - Login
---   - Account recovery
---
--- IMPORTANT:
--- The actual code is NOT stored.
--- Only a hash of the code is stored.
--- ============================================================================
 
 CREATE TABLE verification_codes (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -151,8 +148,8 @@ CREATE TABLE verification_codes (
     identifier VARCHAR(255) NOT NULL,
 
     code_hash TEXT NOT NULL,
-    purpose VARCHAR(30) NOT NULL,
-    channel VARCHAR(20) NOT NULL DEFAULT 'email',
+    purpose   VARCHAR(30)  NOT NULL,
+    channel   VARCHAR(20)  NOT NULL DEFAULT 'email',
 
     attempts INT NOT NULL DEFAULT 0,
 
@@ -163,21 +160,10 @@ CREATE TABLE verification_codes (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
     CONSTRAINT check_verification_purpose
-        CHECK (
-            purpose IN (
-                'registration',
-                'login',
-                'recovery'
-            )
-        ),
+        CHECK (purpose IN ('registration', 'login', 'recovery')),
 
     CONSTRAINT check_verification_channel
-        CHECK (
-            channel IN (
-                'app',
-                'email'
-            )
-        ),
+        CHECK (channel IN ('app', 'email')),
 
     CONSTRAINT check_verification_attempts
         CHECK (attempts >= 0)
@@ -196,18 +182,6 @@ CREATE INDEX idx_verification_codes_user_id
 -- ============================================================================
 -- 5. SESSIONS
 -- ============================================================================
--- Long-lived authenticated sessions.
---
--- This is the part that gives TemariCom the Telegram-like experience.
---
--- One user can have multiple sessions:
---   Android
---   Windows
---   Tablet
---
--- The actual session token is NOT stored.
--- Only its hash is stored.
--- ============================================================================
 
 CREATE TABLE sessions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -220,8 +194,8 @@ CREATE TABLE sessions (
 
     device_name VARCHAR(100),
     device_type VARCHAR(30),
-    ip_address INET,
-    user_agent TEXT,
+    ip_address  INET,
+    user_agent  TEXT,
 
     last_used_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
@@ -241,18 +215,6 @@ CREATE INDEX idx_sessions_user_id_active
 -- ============================================================================
 -- 6. LOGIN_REQUESTS
 -- ============================================================================
--- Used when an existing user tries to log in from a new device.
---
--- Example:
---
--- Existing Android
---        ↓
--- New Windows login request
---        ↓
--- Android receives approval request
---        ↓
--- Approve / Reject
--- ============================================================================
 
 CREATE TABLE login_requests (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -263,27 +225,19 @@ CREATE TABLE login_requests (
 
     requesting_device_name VARCHAR(100),
     requesting_device_type VARCHAR(30),
-    requesting_ip INET,
-    requesting_user_agent TEXT,
+    requesting_ip          INET,
+    requesting_user_agent  TEXT,
 
     status VARCHAR(20) NOT NULL DEFAULT 'pending',
 
-    expires_at TIMESTAMPTZ NOT NULL,
-
+    expires_at  TIMESTAMPTZ NOT NULL,
     approved_at TIMESTAMPTZ,
     rejected_at TIMESTAMPTZ,
 
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
     CONSTRAINT check_login_request_status
-        CHECK (
-            status IN (
-                'pending',
-                'approved',
-                'rejected',
-                'expired'
-            )
-        )
+        CHECK (status IN ('pending', 'approved', 'rejected', 'expired'))
 );
 
 CREATE INDEX idx_login_requests_user_id
@@ -296,11 +250,6 @@ CREATE INDEX idx_login_requests_status
 -- ============================================================================
 -- 7. USER_SECURITY
 -- ============================================================================
--- Stores optional additional security settings.
---
--- The password itself is stored in users.password_hash.
--- This table only stores whether two-step verification is enabled.
--- ============================================================================
 
 CREATE TABLE user_security (
     user_id UUID PRIMARY KEY
@@ -310,15 +259,12 @@ CREATE TABLE user_security (
     two_step_enabled BOOLEAN NOT NULL DEFAULT FALSE,
 
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 
 -- ============================================================================
 -- 8. LOGIN_ATTEMPTS
--- ============================================================================
--- Security/audit information about authentication attempts.
 -- ============================================================================
 
 CREATE TABLE login_attempts (
@@ -331,11 +277,9 @@ CREATE TABLE login_attempts (
     identifier VARCHAR(255) NOT NULL,
 
     ip_address INET,
-
     user_agent TEXT,
 
-    success BOOLEAN NOT NULL DEFAULT FALSE,
-
+    success        BOOLEAN NOT NULL DEFAULT FALSE,
     failure_reason VARCHAR(100),
 
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -352,7 +296,7 @@ CREATE INDEX idx_login_attempts_identifier_created_at
 
 
 -- ============================================================================
--- 9. UPDATED_AT TRIGGER
+-- 9. AUTOMATIC updated_at TRIGGER
 -- ============================================================================
 
 CREATE OR REPLACE FUNCTION update_updated_at_column()
@@ -363,12 +307,10 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-
 CREATE TRIGGER trigger_users_updated_at
     BEFORE UPDATE ON users
     FOR EACH ROW
     EXECUTE FUNCTION update_updated_at_column();
-
 
 CREATE TRIGGER trigger_user_security_updated_at
     BEFORE UPDATE ON user_security
@@ -377,14 +319,15 @@ CREATE TRIGGER trigger_user_security_updated_at
 
 
 -- ============================================================================
--- 10. DEFAULT ROLES
+-- 10. SEED DEFAULT ROLES
 -- ============================================================================
 
 INSERT INTO roles (name, description)
 VALUES
-    ('student', 'Regular TemariCom student'),
-    ('tutor', 'Verified tutor'),
+    ('student',      'Regular TemariCom student'),
+    ('tutor',        'Verified tutor'),
     ('organization', 'Organization account'),
-    ('admin', 'Administrator'),
-    ('superadmin', 'Super administrator')
+    ('admin',        'Administrator'),
+    ('superadmin',   'Super administrator')
 ON CONFLICT (name) DO NOTHING;
+
