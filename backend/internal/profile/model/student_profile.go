@@ -42,7 +42,7 @@ type UserProfileSummary struct {
 	Email      *string   `json:"email,omitempty"`
 	Phone      *string   `json:"phone,omitempty"`
 	FullName   *string   `json:"full_name,omitempty"`
-	AvatarURL  *string   `json:"avatar_url,omitempty"`
+	AvatarKey  *string   `json:"avatar_key,omitempty"`
 	Bio        *string   `json:"bio,omitempty"`
 	IsVerified bool      `json:"is_verified"`
 }
