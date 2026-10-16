@@ -1,7 +1,8 @@
 -- ============================================================================
--- TEMARICOM - CHAT MODULE ROLLBACK MIGRATION
+-- TEMARICOM — 003 CHAT MODULE (DOWN)
 -- ============================================================================
 
+DROP TABLE IF EXISTS message_deletions CASCADE;
 DROP TABLE IF EXISTS message_receipts CASCADE;
 DROP TABLE IF EXISTS messages CASCADE;
 DROP TABLE IF EXISTS conversation_participants CASCADE;
