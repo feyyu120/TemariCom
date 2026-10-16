@@ -10,7 +10,7 @@ import (
 	"TemariCom/internal/chat/dto"
 	"TemariCom/internal/chat/model"
 	"TemariCom/internal/chat/repository"
-	"TemariCom/pkg/storage"
+	"TemariCom/internal/infrastructure/storage"
 
 	"github.com/google/uuid"
 )
