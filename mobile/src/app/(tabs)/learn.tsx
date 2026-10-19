@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { LearnSkeleton, ScreenContainer, TopBar } from '@/components';
+import { LearnSkeleton, ScreenContainer } from '@/components/common';
 import { useTheme } from '@/theme';
 
 export default function LearnScreen() {
-  const { isDark } = useTheme();
+  const { colors, isDark } = useTheme();
   const scrollViewRef = useRef<ScrollView>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -24,24 +24,24 @@ export default function LearnScreen() {
     }, 600);
   }, []);
 
-  const handleScrollToTopAndRefresh = useCallback(() => {
-    scrollViewRef.current?.scrollTo({ y: 0, animated: true });
-    handleRefresh();
-  }, [handleRefresh]);
-
   return (
     <ScreenContainer activeItem="Learn">
       <SafeAreaView
         edges={['top']}
+        style={{ backgroundColor: colors.background }}
         className="flex-1 bg-background-light dark:bg-background"
       >
-        <TopBar
-          title="Learn"
-          notificationCount={3}
-          onTitlePress={handleScrollToTopAndRefresh}
-          onSearchPress={() => {}}
-          onNotificationsPress={() => {}}
-        />
+        <View
+          style={{ borderBottomColor: colors.border }}
+          className="w-full h-14 justify-center px-4 border-b"
+        >
+          <Text
+            style={{ color: colors.textPrimary }}
+            className="text-xl font-bold tracking-tight text-textPrimary-light dark:text-textPrimary"
+          >
+            Learn
+          </Text>
+        </View>
 
         {isLoading ? (
           <LearnSkeleton />
