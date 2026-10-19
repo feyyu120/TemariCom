@@ -1,6 +1,7 @@
 import React, { memo, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { VerificationBadge } from '@/components/common/VerificationBadge';
 import { useTheme } from '@/theme';
 import { UserProfileSummary, SocialCounts } from '../types';
 
@@ -181,11 +182,7 @@ export const ProfileHeader = memo(function ProfileHeader({
           {displayName}
         </Text>
         {user.is_verified ? (
-          <Ionicons
-            name="checkmark-circle"
-            size={18}
-            color={colors.verification}
-          />
+          <VerificationBadge size={18} />
         ) : !hasName ? (
           <Ionicons
             name="create-outline"
