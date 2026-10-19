@@ -14,14 +14,19 @@ export function ScreenContainer({
 }: ScreenContainerProps) {
   const { isOpen, openDrawer } = useDrawer();
 
-  // Edge swipe responder: activates smoothly when dragging right from the left edge
+  // Edge swipe responder: captures rightward drag from the left edge before scrollviews can steal it
   const panResponder = useMemo(
     () =>
       PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (_, gestureState) => {
+          const { dx, dy, x0 } = gestureState;
+          const isHorizontal = Math.abs(dx) > Math.abs(dy) * 1.4;
+          return !isOpen && x0 <= 50 && isHorizontal && dx > 10;
+        },
         onMoveShouldSetPanResponder: (_, gestureState) => {
           const { dx, dy, x0 } = gestureState;
-          const isHorizontal = Math.abs(dx) > Math.abs(dy) * 1.3;
-          return !isOpen && x0 <= 65 && isHorizontal && dx > 12;
+          const isHorizontal = Math.abs(dx) > Math.abs(dy) * 1.4;
+          return !isOpen && x0 <= 50 && isHorizontal && dx > 10;
         },
         onPanResponderRelease: (_, gestureState) => {
           const { dx, vx } = gestureState;
