@@ -1,35 +1,34 @@
-﻿import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenContainer, TopBar } from '@/components';
 import {
+  Announcement,
+  AnnouncementsCarousel,
+  AnnouncementsModal,
   FeedHeader,
   FeedPost,
   FeedPostCard,
   HomeFeedSkeleton,
   homeService,
-  OpportunitiesCarousel,
-  Opportunity,
-  QuickAccessSection,
-  QuickAccessStory,
   SearchScreen,
 } from '@/features/home';
 import { useTheme } from '@/theme';
 
 export default function HomeScreen() {
-  const { isDark } = useTheme();
+  const { isDark, colors } = useTheme();
   const flatListRef = useRef<FlatList<FeedPost>>(null);
 
   // Feed State
-  const [stories, setStories] = useState<QuickAccessStory[]>([]);
-  const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [posts, setPosts] = useState<FeedPost[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [sortBy, setSortBy] = useState('Most relevant');
+  const [feedCategory, setFeedCategory] = useState<'For you' | 'Following'>('For you');
 
-  // Search Screen & Highlight state
+  // Search Screen & Announcements Modal state
   const [isSearchVisible, setIsSearchVisible] = useState(false);
+  const [isAnnouncementsModalVisible, setIsAnnouncementsModalVisible] = useState(false);
   const [highlightedPostId, setHighlightedPostId] = useState<string | null>(null);
 
   // Initial Load
@@ -37,8 +36,7 @@ export default function HomeScreen() {
     try {
       setIsLoading(true);
       const data = await homeService.fetchHomeFeed();
-      setStories(data.stories);
-      setOpportunities(data.opportunities);
+      setAnnouncements(data.announcements);
       setPosts(data.posts);
     } catch (err) {
       console.error('[HomeScreen] Error fetching home feed:', err);
@@ -56,8 +54,7 @@ export default function HomeScreen() {
     setRefreshing(true);
     try {
       const data = await homeService.fetchHomeFeed();
-      setStories(data.stories);
-      setOpportunities(data.opportunities);
+      setAnnouncements(data.announcements);
       setPosts(data.posts);
     } catch (err) {
       console.error('[HomeScreen] Error refreshing home feed:', err);
@@ -162,44 +159,73 @@ export default function HomeScreen() {
     [posts]
   );
 
-  // Header Component containing QuickAccess + OpportunitiesCarousel + FeedHeader
+  // Optimistic Repost
+  const handleRepost = useCallback(
+    async (postId: string) => {
+      const postIndex = posts.findIndex((p) => p.id === postId);
+      if (postIndex === -1) return;
+
+      const currentPost = posts[postIndex];
+      const nextReposted = !currentPost.isReposted;
+      const delta = nextReposted ? 1 : -1;
+
+      // Optimistic update
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === postId
+            ? {
+                ...p,
+                isReposted: nextReposted,
+                repostsCount: Math.max(0, p.repostsCount + delta),
+              }
+            : p
+        )
+      );
+
+      try {
+        await homeService.toggleRepostPost(postId, !!currentPost.isReposted);
+      } catch (err) {
+        // Rollback on error
+        setPosts((prev) =>
+          prev.map((p) => (p.id === postId ? currentPost : p))
+        );
+      }
+    },
+    [posts]
+  );
+
+  // Compute posts filtered by selected category (For you vs Following)
+  const displayedPosts = useMemo(() => {
+    if (feedCategory === 'Following') {
+      const followingPosts = posts.filter((p) => p.author.isFollowing);
+      return followingPosts.length > 0 ? followingPosts : posts;
+    }
+    return posts;
+  }, [posts, feedCategory]);
+
+  // Header Component containing Announcements Carousel + FeedHeader
   const renderListHeader = useCallback(() => {
     return (
       <View className="pt-2">
-        {/* Quick Access Stories */}
-        <QuickAccessSection
-          stories={stories}
-          onStoryPress={(story) => {
-            console.log('[HomeScreen] Pressed story:', story.title);
-          }}
-          onCreatePress={() => {
-            console.log('[HomeScreen] Pressed Create');
-          }}
-        />
-
-        {/* Official & Opportunities Carousel */}
-        <OpportunitiesCarousel
-          opportunities={opportunities}
-          onOpportunityPress={(opp) => {
-            console.log('[HomeScreen] Pressed opportunity:', opp.title);
+        {/* Announcements Carousel (matching Image 1) */}
+        <AnnouncementsCarousel
+          announcements={announcements}
+          onAnnouncementPress={(ann) => {
+            console.log('[HomeScreen] Pressed announcement:', ann.title);
           }}
           onSeeAllPress={() => {
-            console.log('[HomeScreen] Pressed See all opportunities');
+            setIsAnnouncementsModalVisible(true);
           }}
         />
 
-        {/* Feed Header */}
+        {/* Feed Header with Posts title & For You / Following tabs */}
         <FeedHeader
-          sortBy={sortBy}
-          onSortPress={() => {
-            setSortBy((prev) =>
-              prev === 'Most relevant' ? 'Latest' : 'Most relevant'
-            );
-          }}
+          activeCategory={feedCategory}
+          onCategoryChange={setFeedCategory}
         />
       </View>
     );
-  }, [stories, opportunities, sortBy]);
+  }, [announcements, feedCategory, isDark, colors]);
 
   const renderPostItem = useCallback(
     ({ item }: { item: FeedPost }) => (
@@ -207,20 +233,24 @@ export default function HomeScreen() {
         post={item}
         onLike={handleLike}
         onBookmark={handleBookmark}
+        onRepost={handleRepost}
         onComment={(id) => console.log('[HomeScreen] Comment:', id)}
-        onRepost={(id) => console.log('[HomeScreen] Repost:', id)}
-        onShare={(id) => console.log('[HomeScreen] Share:', id)}
+        onShare={(id) => {
+          console.log('[HomeScreen] Share:', id);
+          homeService.sharePost(id).catch(() => {});
+        }}
         onOptionsPress={(id) => console.log('[HomeScreen] Options:', id)}
         isHighlighted={item.id === highlightedPostId}
       />
     ),
-    [handleLike, handleBookmark, highlightedPostId]
+    [handleLike, handleBookmark, handleRepost, highlightedPostId, isDark, colors]
   );
 
   return (
     <ScreenContainer activeItem="Home">
       <SafeAreaView
         edges={['top']}
+        style={{ backgroundColor: colors.background }}
         className="flex-1 bg-background-light dark:bg-background"
       >
         {/* Navigation TopBar */}
@@ -234,13 +264,22 @@ export default function HomeScreen() {
           }
         />
 
-        {/* Fullscreen YouTube-Style Animated Search Screen Modal */}
+        {/* Fullscreen Search Screen Modal */}
         <SearchScreen
           visible={isSearchVisible}
           onClose={() => setIsSearchVisible(false)}
           onSelectPost={handleSelectPostFromSearch}
           posts={posts}
-          stories={stories}
+        />
+
+        {/* Fullscreen Announcements See All Modal with Return Option */}
+        <AnnouncementsModal
+          visible={isAnnouncementsModalVisible}
+          onClose={() => setIsAnnouncementsModalVisible(false)}
+          announcements={announcements}
+          onAnnouncementPress={(ann) => {
+            console.log('[HomeScreen] Modal announcement pressed:', ann.title);
+          }}
         />
 
         {/* Content: Skeleton Loader while initial data is fetching, or FlatList once loaded */}
@@ -249,7 +288,8 @@ export default function HomeScreen() {
         ) : (
           <FlatList
             ref={flatListRef}
-            data={posts}
+            data={displayedPosts}
+            extraData={[isDark, feedCategory]}
             keyExtractor={(item) => item.id}
             renderItem={renderPostItem}
             ListHeaderComponent={renderListHeader}
