@@ -670,7 +670,6 @@ func (r *pgChatRepository) UpdateMessageContent(ctx context.Context, conversatio
 		WHERE id = $2 AND last_message_id = $3;
 	`
 	preview := newContent
-	if len(preview) > 100 {
 		preview = preview[:97] + "..."
 	}
 	_, _ = r.db.Exec(ctx, updateConvPreviewQuery, preview, conversationID, messageID)
