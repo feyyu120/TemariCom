@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Animated, View } from "react-native";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Animated, PanResponder, View } from "react-native";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -24,13 +24,41 @@ SplashScreen.preventAutoHideAsync().catch(() => {
 
 function RootStack({ onLayout }: { onLayout: () => void }) {
   const { isDark, colors } = useTheme();
-  const { isOpen, closeDrawer } = useDrawer();
+  const { isOpen, openDrawer, closeDrawer } = useDrawer();
+
+  // Edge swipe responder: captures rightward swipes from the left edge anywhere in the app
+  const edgePanResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (_, gestureState) => {
+          const { dx, dy, x0 } = gestureState;
+          const isHorizontal = Math.abs(dx) > Math.abs(dy) * 1.4;
+          return !isOpen && x0 <= 50 && isHorizontal && dx > 10;
+        },
+        onMoveShouldSetPanResponder: (_, gestureState) => {
+          const { dx, dy, x0 } = gestureState;
+          const isHorizontal = Math.abs(dx) > Math.abs(dy) * 1.4;
+          return !isOpen && x0 <= 50 && isHorizontal && dx > 10;
+        },
+        onPanResponderRelease: (_, gestureState) => {
+          const { dx, vx } = gestureState;
+          if (dx > 25 || vx > 0.2) {
+            openDrawer();
+          }
+        },
+      }),
+    [isOpen, openDrawer]
+  );
 
   return (
-    <View onLayout={onLayout} className="flex-1 bg-background-light dark:bg-background">
+    <View
+      onLayout={onLayout}
+      style={{ backgroundColor: colors.background }}
+      className="flex-1 bg-background-light dark:bg-background"
+      {...edgePanResponder.panHandlers}
+    >
       <StatusBar
         style={isDark ? "light" : "dark"}
-        backgroundColor={colors.background}
       />
       <Stack
         screenOptions={{
@@ -55,7 +83,6 @@ export default function RootLayout() {
     ...Feather.font,
   });
 
-  const [appIsReady, setAppIsReady] = useState(false);
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -64,14 +91,8 @@ export default function RootLayout() {
     });
   }, []);
 
-  useEffect(() => {
-    if (fontsLoaded || fontError) {
-      setAppIsReady(true);
-    }
-  }, [fontsLoaded, fontError]);
-
   const onLayoutRootView = useCallback(async () => {
-    if (appIsReady) {
+    if (fontsLoaded || fontError) {
       // Hide native splash screen
       await SplashScreen.hideAsync().catch(() => {});
 
@@ -82,9 +103,9 @@ export default function RootLayout() {
         useNativeDriver: true,
       }).start();
     }
-  }, [appIsReady, fadeAnim]);
+  }, [fontsLoaded, fontError, fadeAnim]);
 
-  if (!appIsReady) {
+  if (!fontsLoaded && !fontError) {
     return null;
   }
 
