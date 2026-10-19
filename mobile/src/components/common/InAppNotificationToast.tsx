@@ -227,9 +227,7 @@ export const InAppNotificationToast: React.FC<InAppNotificationToastProps> = ({
                   { backgroundColor: theme.colors.active },
                 ]}
               >
-                <Text style={[styles.avatarInitial, { color: theme.colors.activeText }]}>
-                  {toast.title?.charAt(0)?.toUpperCase() || 'T'}
-                </Text>
+                <Ionicons name="person" size={16} color={theme.colors.activeText} />
               </View>
             )}
             {renderBadgeIcon()}
