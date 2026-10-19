@@ -1,7 +1,8 @@
-import React, { useCallback } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import React, { useCallback, useState } from 'react';
+import { Image, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { VerificationBadge } from '@/components/common/VerificationBadge';
 import { useTheme } from '@/theme';
 import { FeedPost } from '../types';
 import CodeSnippetBlock from './CodeSnippetBlock';
@@ -14,8 +15,24 @@ interface FeedPostCardProps {
   onComment?: (postId: string) => void;
   onRepost?: (postId: string) => void;
   onShare?: (postId: string) => void;
+  onFollow?: (authorId: string) => void;
   onOptionsPress?: (postId: string) => void;
   isHighlighted?: boolean;
+}
+
+/**
+ * Format metric counts for X/Twitter style action counts (e.g. 342, 1.2K, 4.8K, 128K)
+ */
+function formatMetricCount(count?: number | string): string {
+  if (count === undefined || count === null) return '0';
+  if (typeof count === 'string') return count;
+  if (count < 1000) return count.toString();
+  if (count < 1000000) {
+    const k = count / 1000;
+    return (k >= 10 ? Math.round(k) : Math.round(k * 10) / 10) + 'K';
+  }
+  const m = count / 1000000;
+  return (m >= 10 ? Math.round(m) : Math.round(m * 10) / 10) + 'M';
 }
 
 export const FeedPostCard: React.FC<FeedPostCardProps> = ({
@@ -25,10 +42,12 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
   onComment,
   onRepost,
   onShare,
+  onFollow,
   onOptionsPress,
   isHighlighted = false,
 }) => {
   const { colors, isDark } = useTheme();
+  const [isFollowing, setIsFollowing] = useState(post.author.isFollowing ?? false);
 
   const handleLike = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -40,11 +59,30 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
     onBookmark(post.id);
   }, [onBookmark, post.id]);
 
+  const handleRepost = useCallback(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    onRepost?.(post.id);
+  }, [onRepost, post.id]);
+
+  const handleShare = useCallback(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    onShare?.(post.id);
+  }, [onShare, post.id]);
+
+  const handleFollow = useCallback(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    setIsFollowing((prev) => !prev);
+    onFollow?.(post.author.id);
+  }, [onFollow, post.author.id]);
+
   // Format hashtags with sky blue accent
   const renderFormattedContent = (content: string) => {
     const parts = content.split(/(#[a-zA-Z0-9_]+)/g);
     return (
-      <Text className="text-sm leading-relaxed text-textPrimary-light dark:text-textPrimary">
+      <Text
+        style={{ color: colors.textPrimary }}
+        className="text-[16px] leading-relaxed text-textPrimary-light dark:text-textPrimary"
+      >
         {parts.map((part, i) => {
           if (part.startsWith('#')) {
             return (
@@ -56,69 +94,107 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
               </Text>
             );
           }
-          return <Text key={i}>{part}</Text>;
+          return <Text key={i} style={{ color: colors.textPrimary }}>{part}</Text>;
         })}
       </Text>
     );
   };
 
-  const iconSecondaryColor = isDark ? colors.textSecondary : colors.textSecondary;
+  const iconSecondaryColor = colors.textSecondary;
+  const authorHandle = post.author.username
+    ? `@${post.author.username}`
+    : post.author.campus
+    ? `@${post.author.name.toLowerCase().replace(/\s+/g, '')}`
+    : `@${post.author.name.toLowerCase()}`;
 
   return (
     <View
-      style={
-        isHighlighted
-          ? {
-              borderColor: '#0284C7',
-              borderWidth: 2,
-              shadowColor: '#0284C7',
-              shadowOffset: { width: 0, height: 0 },
-              shadowOpacity: 0.35,
-              shadowRadius: 8,
-              elevation: 4,
-            }
-          : undefined
-      }
-      className="p-4 mx-4 mb-3 rounded-2xl bg-surface-light dark:bg-surface border border-border-light dark:border-border"
+      style={[
+        {
+          backgroundColor: colors.surface,
+          borderColor: colors.border,
+        },
+        isHighlighted && {
+          borderColor: '#0284C7',
+          borderWidth: 2,
+          shadowColor: '#0284C7',
+          shadowOffset: { width: 0, height: 0 },
+          shadowOpacity: 0.35,
+          shadowRadius: 8,
+          elevation: 4,
+        },
+      ]}
+      className="p-4 mx-4 mb-3 rounded-2xl border bg-surface-light dark:bg-surface border-border-light dark:border-border"
     >
-      {/* Post Author Header */}
+      {/* Post Author Header: Avatar, Name + Verified check, Handle · Time, and Options menu */}
       <View className="flex-row items-center justify-between mb-3">
         <View className="flex-row items-center flex-1 mr-2">
-          {/* Avatar / Initials */}
-          <View
-            style={{ backgroundColor: post.author.avatarBg || '#3B82F6' }}
-            className="w-10 h-10 rounded-full items-center justify-center mr-3 shadow-sm"
-          >
-            <Text className="text-sm font-bold text-white">
-              {post.author.initials}
-            </Text>
-          </View>
+          {/* Avatar / Photo or Initials */}
+          {post.author.avatarUrl ? (
+            <Image
+              source={{ uri: post.author.avatarUrl }}
+              className="w-10 h-10 rounded-full mr-3 shadow-sm"
+              resizeMode="cover"
+            />
+          ) : (
+            <View
+              style={{ backgroundColor: isDark ? '#1F2430' : '#E2E8F0' }}
+              className="w-10 h-10 rounded-full items-center justify-center mr-3 shadow-sm"
+            >
+              <Ionicons
+                name="person"
+                size={20}
+                color={isDark ? '#9CA3AF' : '#64748B'}
+              />
+            </View>
+          )}
 
           {/* Author Details */}
-          <View className="flex-1">
-            <View className="flex-row items-center">
-              <Text className="text-sm font-bold text-textPrimary-light dark:text-textPrimary mr-1.5">
+          <View className="flex-1 min-w-0">
+            <View className="flex-row items-center flex-wrap">
+              <Text
+                numberOfLines={1}
+                style={{ color: colors.textPrimary }}
+                className="text-[16px] font-bold text-textPrimary-light dark:text-textPrimary shrink"
+              >
                 {post.author.name}
               </Text>
               {post.author.isVerified && (
-                <Ionicons name="checkmark-circle" size={15} color="#3B82F6" />
+                <VerificationBadge size={16} className="ml-1 shrink-0" />
               )}
+              <Pressable
+                onPress={handleFollow}
+                hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  isFollowing
+                    ? `Following ${post.author.name}`
+                    : `Follow ${post.author.name}`
+                }
+                className="ml-3.5 active:opacity-60 py-0.5 shrink-0"
+              >
+                <Text
+                  style={{
+                    color: isFollowing ? colors.textSecondary : colors.textPrimary,
+                  }}
+                  className={`text-sm ${isFollowing ? 'font-medium' : 'font-bold'}`}
+                >
+                  {isFollowing ? 'Following' : 'Follow'}
+                </Text>
+              </Pressable>
             </View>
 
             <Text
               numberOfLines={1}
-              className="text-xs text-textSecondary-light dark:text-textSecondary"
+              style={{ color: colors.textSecondary }}
+              className="text-[13px] text-textSecondary-light dark:text-textSecondary mt-0.5"
             >
-              {post.author.campus} · {post.author.department}
-            </Text>
-
-            <Text className="text-[11px] text-textTertiary-light dark:text-textTertiary">
-              {post.timestamp}
+              {authorHandle} · {post.timestamp}
             </Text>
           </View>
         </View>
 
-        {/* Options Button */}
+        {/* Options Button: Three dots */}
         <Pressable
           onPress={() => onOptionsPress?.(post.id)}
           className="p-1 -mr-1 rounded-full active:opacity-70"
@@ -146,13 +222,17 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
         <PostImageGallery images={post.images} />
       )}
 
-      {/* Post Actions Footer: Like, Comment, Repost, Share, Bookmark */}
-      <View className="flex-row items-center justify-between pt-2 mt-1 border-t border-border-light/60 dark:border-border/60">
-        <View className="flex-row items-center space-x-5">
-          {/* Like */}
+      {/* Post Actions Footer: Like, Comment, Repost, Views (left) and Share, Bookmark (right) */}
+      <View
+        style={{ borderTopColor: colors.border }}
+        className="flex-row items-center justify-between pt-3 mt-1 border-t"
+      >
+        {/* Left Side: Like, Comment, Repost, Views */}
+        <View className="flex-row items-center justify-between flex-1 mr-4">
+          {/* 1. Like */}
           <Pressable
             onPress={handleLike}
-            className="flex-row items-center mr-4 py-1 active:opacity-70"
+            className="flex-row items-center py-1 active:opacity-70"
             accessibilityRole="button"
             accessibilityLabel={`Like post, ${post.likesCount} likes`}
           >
@@ -162,91 +242,116 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
               color={post.isLiked ? '#EF4444' : iconSecondaryColor}
             />
             <Text
-              className={`ml-1.5 text-xs font-medium ${
-                post.isLiked
-                  ? 'text-red-500 font-semibold'
-                  : 'text-textSecondary-light dark:text-textSecondary'
+              style={{
+                color: post.isLiked ? '#EF4444' : colors.textSecondary,
+              }}
+              className={`ml-1.5 text-[13px] font-medium ${
+                post.isLiked ? 'font-semibold' : ''
               }`}
             >
-              {post.likesCount}
+              {formatMetricCount(post.likesCount)}
             </Text>
           </Pressable>
 
-          {/* Comment */}
+          {/* 2. Comment */}
           <Pressable
             onPress={() => onComment?.(post.id)}
-            className="flex-row items-center mr-4 py-1 active:opacity-70"
+            className="flex-row items-center py-1 active:opacity-70"
             accessibilityRole="button"
             accessibilityLabel={`Comment on post, ${post.commentsCount} comments`}
           >
             <Ionicons
               name="chatbubble-outline"
-              size={17}
+              size={18}
               color={iconSecondaryColor}
             />
-            <Text className="ml-1.5 text-xs font-medium text-textSecondary-light dark:text-textSecondary">
-              {post.commentsCount}
+            <Text
+              style={{ color: colors.textSecondary }}
+              className="ml-1.5 text-[13px] font-medium"
+            >
+              {formatMetricCount(post.commentsCount)}
             </Text>
           </Pressable>
 
-          {/* Repost */}
+          {/* 3. Repost */}
           <Pressable
-            onPress={() => onRepost?.(post.id)}
-            className="flex-row items-center mr-4 py-1 active:opacity-70"
+            onPress={handleRepost}
+            className="flex-row items-center py-1 active:opacity-70"
             accessibilityRole="button"
             accessibilityLabel={`Repost, ${post.repostsCount} reposts`}
           >
             <Ionicons
               name="repeat-outline"
+              size={19}
+              color={post.isReposted ? '#10B981' : iconSecondaryColor}
+            />
+            <Text
+              style={{
+                color: post.isReposted ? '#10B981' : colors.textSecondary,
+              }}
+              className={`ml-1.5 text-[13px] font-medium ${
+                post.isReposted ? 'font-semibold' : ''
+              }`}
+            >
+              {formatMetricCount(post.repostsCount)}
+            </Text>
+          </Pressable>
+
+          {/* 4. Views / Impressions (eye-outline) */}
+          <View className="flex-row items-center py-1">
+            <Ionicons
+              name="eye-outline"
               size={18}
               color={iconSecondaryColor}
             />
-            <Text className="ml-1.5 text-xs font-medium text-textSecondary-light dark:text-textSecondary">
-              {post.repostsCount}
+            <Text
+              style={{ color: colors.textSecondary }}
+              className="ml-1.5 text-[13px] font-medium"
+            >
+              {formatMetricCount(post.viewsCount || 0)}
             </Text>
-          </Pressable>
-
-          {/* Share */}
-          <Pressable
-            onPress={() => onShare?.(post.id)}
-            className="flex-row items-center py-1 active:opacity-70"
-            accessibilityRole="button"
-            accessibilityLabel={`Share, ${post.sharesCount} shares`}
-          >
-            <Ionicons
-              name="paper-plane-outline"
-              size={17}
-              color={iconSecondaryColor}
-            />
-            <Text className="ml-1.5 text-xs font-medium text-textSecondary-light dark:text-textSecondary">
-              {post.sharesCount}
-            </Text>
-          </Pressable>
+          </View>
         </View>
 
-        {/* Bookmark */}
-        <Pressable
-          onPress={handleBookmark}
-          className="py-1 pl-2 active:opacity-70"
-          accessibilityRole="button"
-          accessibilityLabel="Bookmark post"
-        >
-          <Ionicons
-            name={post.isBookmarked ? 'bookmark' : 'bookmark-outline'}
-            size={18}
-            color={
-              post.isBookmarked
-                ? isDark
-                  ? '#F2F3F5'
-                  : '#17191D'
-                : iconSecondaryColor
-            }
-          />
-        </Pressable>
+        {/* Right Side: Share (no count) and Save / Bookmark */}
+        <View className="flex-row items-center gap-3">
+          {/* 5. Share */}
+          <Pressable
+            onPress={handleShare}
+            className="p-1 active:opacity-70"
+            accessibilityRole="button"
+            accessibilityLabel="Share post"
+          >
+            <Ionicons
+              name="share-social-outline"
+              size={18}
+              color={iconSecondaryColor}
+            />
+          </Pressable>
+
+          {/* 6. Bookmark */}
+          <Pressable
+            onPress={handleBookmark}
+            className="p-1 active:opacity-70"
+            accessibilityRole="button"
+            accessibilityLabel="Bookmark post"
+          >
+            <Ionicons
+              name={post.isBookmarked ? 'bookmark' : 'bookmark-outline'}
+              size={18}
+              color={
+                post.isBookmarked
+                  ? isDark
+                    ? '#F2F3F5'
+                    : '#17191D'
+                  : iconSecondaryColor
+              }
+            />
+          </Pressable>
+        </View>
       </View>
     </View>
   );
 };
 
 export default React.memo(FeedPostCard);
-
