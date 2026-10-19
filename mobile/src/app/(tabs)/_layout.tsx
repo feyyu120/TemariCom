@@ -1,4 +1,5 @@
 import React from "react";
+import { View } from "react-native";
 import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import Entypo from '@expo/vector-icons/Entypo';
@@ -11,28 +12,26 @@ export default function TabsLayout() {
   const { unreadCount } = useChatUnread();
   const insets = useSafeAreaInsets();
 
-  const activeColor = colors.iconPrimary;
-  const inactiveColor = colors.iconSecondary;
+  const activeColor = isDark ? colors.iconPrimary : '#111419';
+  const inactiveColor = isDark ? colors.iconSecondary : '#475569';
 
-  const TAB_BAR_CONTENT_HEIGHT = 60;
+  const TAB_BAR_CONTENT_HEIGHT = 54;
 
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
+        tabBarShowLabel: false,
         tabBarStyle: {
           backgroundColor: isDark ? colors.background : colors.surface,
           borderTopColor: colors.border,
           borderTopWidth: 0.5,
           height: TAB_BAR_CONTENT_HEIGHT + insets.bottom,
-          paddingBottom: insets.bottom > 0 ? insets.bottom : 8,
+          paddingBottom: insets.bottom > 0 ? insets.bottom : 4,
+          paddingTop: 8,
         },
         tabBarActiveTintColor: activeColor,
         tabBarInactiveTintColor: inactiveColor,
-        tabBarLabelStyle: {
-          fontSize: 11,
-          fontWeight: "500",
-        },
       }}
     >
       {/* 1. HOME TAB */}
@@ -40,10 +39,10 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: "Home",
-          tabBarIcon: ({ focused, color }) => (
+          tabBarIcon: ({ color }) => (
             <Entypo
               name="home"
-              size={24}
+              size={28}
               color={color}
             />
           ),
@@ -58,25 +57,50 @@ export default function TabsLayout() {
           tabBarIcon: ({ focused, color }) => (
             <Ionicons
               name={focused ? "book" : "book-outline"}
-              size={24}
+              size={28}
               color={color}
             />
           ),
         }}
       />
 
-      {/* 3. CAMPUS TAB */}
+      {/* 3. CREATE TAB (TikTok-Style Bold Center Plus Button) */}
+      <Tabs.Screen
+        name="create"
+        options={{
+          title: "Create",
+          tabBarIcon: ({ focused }) => (
+            <View
+              style={{
+                width: 46,
+                height: 30,
+                borderRadius: 9,
+                backgroundColor: isDark ? '#FFFFFF' : '#17191D',
+                alignItems: 'center',
+                justifyContent: 'center',
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 1.5 },
+                shadowOpacity: 0.25,
+                shadowRadius: 2.5,
+                elevation: 3,
+                transform: [{ scale: focused ? 1.05 : 1 }],
+              }}
+            >
+              <Entypo
+                name="plus"
+                size={23}
+                color={isDark ? '#0B0D10' : '#FFFFFF'}
+              />
+            </View>
+          ),
+        }}
+      />
+
+      {/* Hidden Campus Tab (Accessible via SideBar) */}
       <Tabs.Screen
         name="campus"
         options={{
-          title: "Campus",
-          tabBarIcon: ({ focused, color }) => (
-            <Ionicons
-              name={focused ? "school" : "school-outline"}
-              size={25}
-              color={color}
-            />
-          ),
+          href: null,
         }}
       />
 
@@ -97,7 +121,7 @@ export default function TabsLayout() {
           tabBarIcon: ({ focused, color }) => (
             <Ionicons
               name={focused ? "chatbubble-ellipses" : "chatbubble-ellipses-outline"}
-              size={24}
+              size={28}
               color={color}
             />
           ),
@@ -112,7 +136,7 @@ export default function TabsLayout() {
           tabBarIcon: ({ focused, color }) => (
             <Ionicons
               name={focused ? "person" : "person-outline"}
-              size={24}
+              size={28}
               color={color}
             />
           ),
