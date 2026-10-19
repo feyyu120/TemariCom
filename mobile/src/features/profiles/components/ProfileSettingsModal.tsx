@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme';
 import { useAuth } from '@/features/auth/context/AuthContext';
-import { Button } from '@/components';
+import { Button } from '@/components/common/Button';
 
 interface ProfileSettingsModalProps {
   visible: boolean;
@@ -177,9 +177,7 @@ export const ProfileSettingsModal = memo(function ProfileSettingsModal({
                         style={{ backgroundColor: bgCol }}
                         className="w-9 h-9 rounded-full items-center justify-center mr-3"
                       >
-                        <Text className="text-sm font-bold text-white">
-                          {accName.charAt(0).toUpperCase()}
-                        </Text>
+                        <Ionicons name="person" size={17} color="#FFFFFF" />
                       </View>
                       <View className="flex-1">
                         <View className="flex-row items-center">
