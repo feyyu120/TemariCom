@@ -153,18 +153,7 @@ export const EditProfileModal = memo(function EditProfileModal({
       setIsUploadingAvatar(true);
       setPreviewAvatarUrl(picked.uri); // Instant optimistic preview
 
-      const presign = await profileService.getAvatarPresignedUrl(
-        picked.extension,
-        picked.mimeType
-      );
-      await profileService.uploadAvatarToR2(
-        presign.upload_url,
-        picked.uri,
-        picked.mimeType
-      );
-
-      setAvatarUrl(presign.key);
-      setPreviewAvatarUrl(presign.public_url);
+      const uploadResult = await profileService.uploadAvatar(picked.uri, picked.mimeType, picked.extension); setAvatarUrl(uploadResult.key); setPreviewAvatarUrl(uploadResult.public_url);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     } catch (err: any) {
       console.error('[EditProfileModal] Avatar upload failed:', err);
@@ -727,3 +716,4 @@ export const EditProfileModal = memo(function EditProfileModal({
 });
 
 export default EditProfileModal;
+
