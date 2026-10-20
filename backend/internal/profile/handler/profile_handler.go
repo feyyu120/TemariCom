@@ -49,7 +49,7 @@ func (h *ProfileHandler) extractAuthUser(c fiber.Ctx) (uuid.UUID, error) {
 	return user.ID, nil
 }
 
-// GetMyProfil
+// GetMyProfile
 func (h *ProfileHandler) GetMyProfile(c fiber.Ctx) error {
 	userID, err := h.extractAuthUser(c)
 	if err != nil {
@@ -285,6 +285,71 @@ func (h *ProfileHandler) GenerateAvatarUploadURL(c fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 			"success": false,
 			"error":   err.Error(),
+		})
+	}
+
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"success": true,
+		"data":    res,
+	})
+}
+
+// UploadAvatar handles direct multipart/form-data upload from React Native mobile clients
+func (h *ProfileHandler) UploadAvatar(c fiber.Ctx) error {
+	userID, err := h.extractAuthUser(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+			"success": false,
+			"error":   "Unauthorized session",
+		})
+	}
+
+	file, err := c.FormFile("avatar")
+	if err != nil {
+		file, err = c.FormFile("image")
+	}
+	if err != nil {
+		file, err = c.FormFile("file")
+	}
+	if err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"success": false,
+			"error":   "No image file uploaded in 'avatar', 'image' or 'file' form field",
+		})
+	}
+
+	if file.Size > 10*1024*1024 {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"success": false,
+			"error":   "Image size exceeds 10MB limit",
+		})
+	}
+
+	contentType := file.Header.Get("Content-Type")
+	if contentType == "" {
+		contentType = "image/jpeg"
+	}
+
+	ext := "jpg"
+	if parts := strings.Split(file.Filename, "."); len(parts) > 1 {
+		ext = parts[len(parts)-1]
+	}
+
+	src, err := file.Open()
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"success": false,
+			"error":   "Failed to read uploaded avatar file",
+		})
+	}
+	defer src.Close()
+
+	res, err := h.profileService.UploadAvatar(c.Context(), userID, ext, contentType, src, file.Size)
+	if err != nil {
+		log.Printf("[ProfileHandler.UploadAvatar] error: %v", err)
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"success": false,
+			"error":   "Failed to store uploaded avatar",
 		})
 	}
 
