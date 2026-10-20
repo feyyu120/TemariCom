@@ -169,11 +169,7 @@ export default function ProfileScreen() {
         });
       }
 
-      const res = await profileService.uploadAndSaveAvatar(picked.uri, picked.mimeType);
-      setProfileData(res.profile);
-      if (res.profile?.user) {
-        await updateUser(res.profile.user);
-      }
+      const res = await profileService.uploadAndSaveAvatar(picked.uri, picked.mimeType); const userWithAvatar = { ...res.profile.user, avatar_url: res.profile.user.avatar_url || res.profile.user.avatar_key || res.public_url }; setProfileData({ ...res.profile, user: userWithAvatar }); await updateUser(userWithAvatar);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (err: any) {
       console.error('[ProfileScreen] Avatar upload failed:', err);
@@ -493,3 +489,4 @@ export default function ProfileScreen() {
     </ScreenContainer>
   );
 }
+
