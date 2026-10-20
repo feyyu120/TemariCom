@@ -4,11 +4,11 @@ import {
   Image,
   Modal,
   Pressable,
-  SafeAreaView,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { VerificationBadge } from '@/components/common/VerificationBadge';
 import { useTheme } from '@/theme';
