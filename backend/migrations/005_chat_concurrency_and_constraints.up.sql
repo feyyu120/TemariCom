@@ -11,7 +11,7 @@ UPDATE conversations c
 SET direct_key = sub.dkey
 FROM (
     SELECT conversation_id, 
-           LEAST(MIN(user_id)::text, MAX(user_id)::text) || ':' || GREATEST(MIN(user_id)::text, MAX(user_id)::text) AS dkey
+           MIN(user_id::text) || ':' || MAX(user_id::text) AS dkey
     FROM conversation_participants
     GROUP BY conversation_id
     HAVING COUNT(*) = 2
