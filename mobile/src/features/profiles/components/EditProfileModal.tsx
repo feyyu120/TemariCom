@@ -411,7 +411,7 @@ export const EditProfileModal = memo(function EditProfileModal({
                 <TextInput
                   value={username}
                   onChangeText={setUsername}
-                  placeholder="e.g. feysel_yassin"
+                  placeholder="feysel_yassin"
                   placeholderTextColor={colors.iconSecondary}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -436,7 +436,7 @@ export const EditProfileModal = memo(function EditProfileModal({
                 <TextInput
                   value={fullName}
                   onChangeText={setFullName}
-                  placeholder="e.g. Feysel Yassin"
+                  placeholder="Feysel Yassin"
                   placeholderTextColor={colors.iconSecondary}
                   style={{
                     backgroundColor: colors.surface,
@@ -459,34 +459,9 @@ export const EditProfileModal = memo(function EditProfileModal({
                 <TextInput
                   value={phone}
                   onChangeText={setPhone}
-                  placeholder="e.g. +251912345678"
+                  placeholder="+251 912 345 678"
                   placeholderTextColor={colors.iconSecondary}
                   keyboardType="phone-pad"
-                  style={{
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
-                    borderWidth: 1,
-                    color: colors.textPrimary,
-                  }}
-                  className="w-full px-4 py-3 rounded-xl text-sm font-medium"
-                />
-              </View>
-
-              {/* Avatar Image URL */}
-              <View className="mb-4">
-                <Text
-                  style={{ color: colors.textSecondary }}
-                  className="text-xs font-semibold mb-1.5 uppercase tracking-wider"
-                >
-                  Avatar Image URL (Optional)
-                </Text>
-                <TextInput
-                  value={avatarUrl}
-                  onChangeText={setAvatarUrl}
-                  placeholder="https://example.com/avatar.jpg"
-                  placeholderTextColor={colors.iconSecondary}
-                  autoCapitalize="none"
-                  keyboardType="url"
                   style={{
                     backgroundColor: colors.surface,
                     borderColor: colors.border,
