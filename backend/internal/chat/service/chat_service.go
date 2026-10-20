@@ -139,16 +139,27 @@ func (s *chatService) GetMessages(ctx context.Context, conversationID, currentUs
 		return nil, repository.ErrForbidden
 	}
 
-	var before *time.Time
+	var beforeTime *time.Time
+	var beforeID *uuid.UUID
 	if beforeStr != "" {
-		parsed, err := time.Parse(time.RFC3339Nano, beforeStr)
+		timePart := beforeStr
+		if idx := strings.Index(beforeStr, "_"); idx != -1 {
+			timePart = beforeStr[:idx]
+			idPart := beforeStr[idx+1:]
+			parsedID, err := uuid.Parse(idPart)
+			if err != nil {
+				return nil, errors.New("invalid cursor message ID format")
+			}
+			beforeID = &parsedID
+		}
+		parsed, err := time.Parse(time.RFC3339Nano, timePart)
 		if err != nil {
-			// Fallback to standard RFC3339
-			parsed, err = time.Parse(time.RFC3339, beforeStr)
+			parsed, err = time.Parse(time.RFC3339, timePart)
+			if err != nil {
+				return nil, errors.New("invalid cursor timestamp format")
+			}
 		}
-		if err == nil {
-			before = &parsed
-		}
+		beforeTime = &parsed
 	}
 
 	if limit <= 0 || limit > 100 {
@@ -156,7 +167,7 @@ func (s *chatService) GetMessages(ctx context.Context, conversationID, currentUs
 	}
 
 	// Fetch limit + 1 to determine has_more
-	messages, err := s.repo.GetMessages(ctx, conversationID, currentUserID, limit+1, before)
+	messages, err := s.repo.GetMessages(ctx, conversationID, currentUserID, limit+1, beforeTime, beforeID)
 	if err != nil {
 		return nil, err
 	}
@@ -179,7 +190,7 @@ func (s *chatService) GetMessages(ctx context.Context, conversationID, currentUs
 
 	var nextCursor *string
 	if hasMore && len(messages) > 0 {
-		cursorStr := messages[len(messages)-1].CreatedAt.Format(time.RFC3339Nano)
+		cursorStr := messages[len(messages)-1].CreatedAt.Format(time.RFC3339Nano) + "_" + messages[len(messages)-1].ID.String()
 		nextCursor = &cursorStr
 	}
 
