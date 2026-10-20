@@ -12,8 +12,8 @@ export default function TabsLayout() {
   const { unreadCount } = useChatUnread();
   const insets = useSafeAreaInsets();
 
-  const activeColor = isDark ? colors.iconPrimary : '#111419';
-  const inactiveColor = isDark ? colors.iconSecondary : '#475569';
+  const activeColor = isDark ? colors.iconPrimary : colors.textPrimary;
+  const inactiveColor = isDark ? colors.iconSecondary : colors.textSecondary;
 
   const TAB_BAR_CONTENT_HEIGHT = 54;
 
@@ -75,7 +75,7 @@ export default function TabsLayout() {
                 width: 46,
                 height: 30,
                 borderRadius: 9,
-                backgroundColor: isDark ? '#FFFFFF' : '#17191D',
+                backgroundColor: colors.textPrimary,
                 alignItems: 'center',
                 justifyContent: 'center',
                 shadowColor: '#000',
@@ -89,7 +89,7 @@ export default function TabsLayout() {
               <Entypo
                 name="plus"
                 size={23}
-                color={isDark ? '#0B0D10' : '#FFFFFF'}
+                color={colors.background}
               />
             </View>
           ),
@@ -112,7 +112,7 @@ export default function TabsLayout() {
           tabBarBadge: unreadCount > 0 ? (unreadCount > 99 ? "99+" : unreadCount) : undefined,
           tabBarBadgeStyle: {
             backgroundColor: colors.unread,
-            color: "#FFFFFF",
+            color: colors.activeText,
             fontSize: 10,
             minWidth: 18,
             height: 18,

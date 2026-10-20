@@ -20,7 +20,6 @@ import {
   Conversation,
   ConversationItem,
   DirectChatModal,
-  StoriesCarousel,
   UserSearchResult,
   UserSearchResults,
   useConversations,
@@ -252,12 +251,6 @@ export default function ChatScreen() {
           </View>
         )}
 
-        {/* Stories / Active Contacts Carousel */}
-        <StoriesCarousel
-          onAddStoryPress={() => {
-            // Add story action
-          }}
-        />
 
         {/* Search Bar */}
         <ChatSearchBar
@@ -265,7 +258,7 @@ export default function ChatScreen() {
           onChangeText={setQuery}
           onClear={clearSearch}
           isLoading={isSearching}
-          placeholder="Search conversations or @username"
+          placeholder="Search chats"
         />
 
         {/* Main Content Area */}

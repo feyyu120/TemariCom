@@ -160,3 +160,41 @@ export const LearnSkeleton: React.FC = () => {
     </ScrollView>
   );
 };
+
+/**
+ * Lost & Found List Skeleton
+ */
+export const LostFoundListSkeleton: React.FC = () => {
+  return (
+    <ScrollView
+      showsVerticalScrollIndicator={false}
+      contentContainerStyle={{ padding: 16 }}
+      className="flex-1"
+    >
+      {[...Array(6)].map((_, i) => (
+        <SkeletonCard key={`lostfound-skel-${i}`} className="p-3.5 mb-3 flex-row items-start">
+          {/* Item thumbnail placeholder */}
+          <Skeleton width={80} height={80} borderRadius={12} className="mr-3.5" />
+
+          {/* Item content placeholder */}
+          <View className="flex-1 justify-between self-stretch py-0.5">
+            <View>
+              <View className="flex-row items-center gap-1.5 mb-2">
+                <Skeleton width={50} height={16} borderRadius={10} />
+                <Skeleton width={60} height={12} borderRadius={4} />
+              </View>
+              <SkeletonText width="85%" height={15} />
+              <SkeletonText width="65%" height={12} className="mt-2" />
+            </View>
+
+            <View className="flex-row items-center justify-between mt-3">
+              <Skeleton width={70} height={10} borderRadius={4} />
+              <Skeleton width={60} height={10} borderRadius={4} />
+            </View>
+          </View>
+        </SkeletonCard>
+      ))}
+    </ScrollView>
+  );
+};
+
