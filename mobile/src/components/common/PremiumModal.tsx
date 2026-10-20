@@ -56,13 +56,13 @@ export function PremiumModal({
                 </Text>
               </View>
 
-              <Text className="text-2xl font-bold tracking-tight text-textPrimary-light dark:text-white text-center">
+              <Text className="text-2xl font-bold tracking-tight text-textPrimary-light dark:text-textPrimary text-center">
                 Unlimited Accounts
               </Text>
 
               <Text className="text-sm text-textSecondary-light dark:text-[#9EA4B0] text-center mt-2 px-3 leading-relaxed">
                 You currently have{' '}
-                <Text className="font-bold text-textPrimary-light dark:text-white">
+                <Text className="font-bold text-textPrimary-light dark:text-textPrimary">
                   {currentCount} of 2 free accounts
                 </Text>{' '}
                 connected. Subscribe to TemariCom Premium to unlock unlimited
@@ -77,7 +77,7 @@ export function PremiumModal({
                   <Ionicons name="people" size={18} color="#3B82F6" />
                 </View>
                 <View className="flex-1">
-                  <Text className="text-sm font-bold text-textPrimary-light dark:text-white">
+                  <Text className="text-sm font-bold text-textPrimary-light dark:text-textPrimary">
                     Unlimited Active Accounts
                   </Text>
                   <Text className="text-xs text-textSecondary-light dark:text-[#8E95A3]">
@@ -91,7 +91,7 @@ export function PremiumModal({
                   <Ionicons name="school" size={18} color="#10B981" />
                 </View>
                 <View className="flex-1">
-                  <Text className="text-sm font-bold text-textPrimary-light dark:text-white">
+                  <Text className="text-sm font-bold text-textPrimary-light dark:text-textPrimary">
                     Cross-Campus Network
                   </Text>
                   <Text className="text-xs text-textSecondary-light dark:text-[#8E95A3]">
@@ -105,7 +105,7 @@ export function PremiumModal({
                   <Ionicons name="shield-checkmark" size={18} color="#8B5CF6" />
                 </View>
                 <View className="flex-1">
-                  <Text className="text-sm font-bold text-textPrimary-light dark:text-white">
+                  <Text className="text-sm font-bold text-textPrimary-light dark:text-textPrimary">
                     Verified Gold Star Badge
                   </Text>
                   <Text className="text-xs text-textSecondary-light dark:text-[#8E95A3]">
@@ -119,7 +119,7 @@ export function PremiumModal({
                   <Ionicons name="flash" size={18} color="#EC4899" />
                 </View>
                 <View className="flex-1">
-                  <Text className="text-sm font-bold text-textPrimary-light dark:text-white">
+                  <Text className="text-sm font-bold text-textPrimary-light dark:text-textPrimary">
                     Priority Support & Delivery
                   </Text>
                   <Text className="text-xs text-textSecondary-light dark:text-[#8E95A3]">
