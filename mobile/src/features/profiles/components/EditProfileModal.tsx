@@ -98,7 +98,7 @@ export const EditProfileModal = memo(function EditProfileModal({
       setUsername(initialProfile.user?.username || initialUser?.username || '');
       setPhone(initialProfile.user?.phone || initialUser?.phone || '');
       setFullName(initialProfile.user?.full_name || initialUser?.full_name || '');
-      const av = initialProfile.user?.avatar_url || initialUser?.avatar_url || '';
+      const av = initialProfile?.user?.avatar_url || initialProfile?.user?.avatar_key || initialUser?.avatar_url || (initialUser as any)?.avatar_key || "";
       setAvatarUrl(av);
       setPreviewAvatarUrl(av);
       setBio(initialProfile.user?.bio || initialUser?.bio || '');
@@ -120,7 +120,7 @@ export const EditProfileModal = memo(function EditProfileModal({
       setUsername(initialUser.username || '');
       setPhone(initialUser.phone || '');
       setFullName(initialUser.full_name || '');
-      const av = initialUser.avatar_url || '';
+      const av = initialUser?.avatar_url || (initialUser as any)?.avatar_key || "";
       setAvatarUrl(av);
       setPreviewAvatarUrl(av);
       setBio(initialUser.bio || '');
@@ -176,7 +176,7 @@ export const EditProfileModal = memo(function EditProfileModal({
         username: username.trim() || undefined,
         phone: phone.trim() || undefined,
         full_name: fullName.trim() || undefined,
-        avatar_url: avatarUrl.trim() || undefined,
+        avatar_url: avatarUrl.trim() || undefined, avatar_key: avatarUrl.trim() || undefined,
         bio: bio.trim() || undefined,
         study_level: studyLevel,
         academic_year: academicYear,
@@ -716,4 +716,5 @@ export const EditProfileModal = memo(function EditProfileModal({
 });
 
 export default EditProfileModal;
+
 
