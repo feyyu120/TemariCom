@@ -86,7 +86,7 @@ export const AuthHelpModal: React.FC<AuthHelpModalProps> = ({
 
   const faqs = type === 'register' ? registerFAQs : loginFAQs;
   const title = type === 'register' ? 'Registration FAQ' : 'Sign In FAQ';
-  const iconColor = '#FFFFFF';
+  const iconColor = colors.iconPrimary;
 
   return (
     <Modal
@@ -138,12 +138,12 @@ export const AuthHelpModal: React.FC<AuthHelpModalProps> = ({
             {faqs.map((faq, index) => (
               <View
                 key={`faq-${index}`}
-                className="p-4 rounded-2xl bg-surface-light dark:bg-[#12161F] border border-border-light dark:border-[#222938]"
+                className="p-4 rounded-2xl bg-surface-light dark:bg-surface border border-border-light dark:border-border"
               >
                 {/* Question Header */}
                 <View className="flex-row items-center mb-2.5">
-                  <View className="w-7 h-7 rounded-lg bg-white/10 dark:bg-white/10 items-center justify-center mr-2.5">
-                    <Ionicons name={faq.icon} size={16} color="#FFFFFF" />
+                  <View className="w-7 h-7 rounded-lg bg-black/5 dark:bg-white/5 items-center justify-center mr-2.5">
+                    <Ionicons name={faq.icon} size={16} color={colors.iconPrimary} />
                   </View>
                   <Text className="flex-1 text-sm font-bold text-textPrimary-light dark:text-textPrimary">
                     {faq.question}
@@ -151,7 +151,7 @@ export const AuthHelpModal: React.FC<AuthHelpModalProps> = ({
                 </View>
 
                 {/* Answer (Formatted with newlines) */}
-                <Text className="text-xs leading-relaxed text-textSecondary-light dark:text-[#A6ADB8] pl-9">
+                <Text className="text-xs leading-relaxed text-textSecondary-light dark:text-textSecondary pl-9">
                   {faq.answer}
                 </Text>
               </View>
@@ -163,7 +163,7 @@ export const AuthHelpModal: React.FC<AuthHelpModalProps> = ({
             <Ionicons
               name="chatbubbles-outline"
               size={24}
-              color="#FFFFFF"
+              color={colors.iconPrimary}
               style={{ marginBottom: 6 }}
             />
             <Text className="text-sm font-bold text-textPrimary-light dark:text-textPrimary mb-1">
@@ -171,7 +171,7 @@ export const AuthHelpModal: React.FC<AuthHelpModalProps> = ({
             </Text>
             <Text className="text-xs text-textSecondary-light dark:text-textSecondary text-center leading-relaxed">
               Contact our student support team anytime at{'\n'}
-              <Text className="font-semibold text-textPrimary-light dark:text-white underline">
+              <Text className="font-semibold text-textPrimary-light dark:text-textPrimary underline">
                 contact@temaricom.com
               </Text>
             </Text>

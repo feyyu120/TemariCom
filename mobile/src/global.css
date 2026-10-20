@@ -5,35 +5,35 @@
 @layer base {
   /* Light Mode Palette */
   :root {
-    --color-background: #F7F8FA;
-    --color-surface: #FFFFFF;
-    --color-surface-elevated: #F1F3F6;
-    --color-border: #D9DDE3;
-    --color-border-subtle: #E8EBEF;
-    --color-text-primary: #17191D;
-    --color-text-secondary: #5F636B;
-    --color-text-tertiary: #8A8F98;
+    --color-background: #F1F3F6;
+    --color-surface: #F6F7FA;
+    --color-surface-elevated: #E8EBEF;
+    --color-border: #D1D6DE;
+    --color-border-subtle: #DFE3EA;
+    --color-text-primary: #1A1D24;
+    --color-text-secondary: #5A616D;
+    --color-text-tertiary: #7F8794;
     --color-active: #1D2B53;
-    --color-active-text: #F2F3F5;
+    --color-active-text: #E6E9EE;
     --color-danger: #E53935;
     --color-unread: #E53935;
-    --color-verification: #17191D;
+    --color-verification: #1A1D24;
   }
 
   /* Dark Mode Palette (Default) */
   .dark {
-    --color-background: #0B0D10;
-    --color-surface: #111419;
-    --color-surface-elevated: #171A20;
-    --color-border: #242830;
-    --color-border-subtle: #1A1D24;
-    --color-text-primary: #F2F3F5;
-    --color-text-secondary: #A7ABB3;
-    --color-text-tertiary: #737780;
-    --color-active: #373d51;
-    --color-active-text: #F2F3F5;
+    --color-background: #171A20;
+    --color-surface: #1F232B;
+    --color-surface-elevated: #282D37;
+    --color-border: #2E3440;
+    --color-border-subtle: #242934;
+    --color-text-primary: #E6E9EE;
+    --color-text-secondary: #9DA3AF;
+    --color-text-tertiary: #6F7582;
+    --color-active: #1D2B53;
+    --color-active-text: #E6E9EE;
     --color-danger: #E53935;
     --color-unread: #E53935;
-    --color-verification: #F2F3F5;
+    --color-verification: #E6E9EE;
   }
 }

@@ -268,7 +268,7 @@ export default function CreateScreen() {
             <View
               style={{
                 borderTopColor: colors.border,
-                backgroundColor: isDark ? '#111419' : '#FFFFFF',
+                backgroundColor: colors.surface,
               }}
               className="flex-row items-center justify-between py-3 px-2 mt-4 rounded-xl border"
             >

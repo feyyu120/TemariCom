@@ -7,6 +7,7 @@ import (
 	"log"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	authService "TemariCom/internal/auth/service"
@@ -26,6 +27,7 @@ type ChatHandler struct {
 	authService     authService.AuthService
 	hub             *WSHub
 	typingThrottler *TypingThrottler
+	userLimiters    sync.Map
 }
 
 func NewChatHandler(chatService service.ChatService, authService authService.AuthService, hub *WSHub) *ChatHandler {
@@ -35,6 +37,16 @@ func NewChatHandler(chatService service.ChatService, authService authService.Aut
 		hub:             hub,
 		typingThrottler: NewTypingThrottler(DefaultTypingThrottleInterval),
 	}
+}
+
+func (h *ChatHandler) getUserRateLimiter(userID uuid.UUID) *ConnectionRateLimiter {
+	val, ok := h.userLimiters.Load(userID)
+	if ok {
+		return val.(*ConnectionRateLimiter)
+	}
+	limiter := NewConnectionRateLimiter(DefaultRateLimitTokensPerSec, DefaultRateLimitBurst)
+	actual, _ := h.userLimiters.LoadOrStore(userID, limiter)
+	return actual.(*ConnectionRateLimiter)
 }
 
 // extractAuthUser extracts the authenticated user ID from Bearer token or ?token= query parameter
@@ -630,8 +642,8 @@ func (h *ChatHandler) WSConnectionHandler() fiber.Handler {
 		// Register connection in hub
 		h.hub.Register(userID, kws)
 
-		// Connection-scoped token bucket rate limiter
-		limiter := NewConnectionRateLimiter(DefaultRateLimitTokensPerSec, DefaultRateLimitBurst)
+		// User-scoped token bucket rate limiter (enforced across all connections of this user)
+		limiter := h.getUserRateLimiter(userID)
 
 		// 1. Handle incoming text/event messages
 		kws.On(event.EventMessage, func(ep *event.EventPayload) {
