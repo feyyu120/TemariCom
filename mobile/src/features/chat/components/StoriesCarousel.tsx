@@ -112,7 +112,7 @@ export const StoriesCarousel: React.FC<StoriesCarouselProps> = ({
                     />
                   ) : (
                     <View className="w-full h-full rounded-full bg-gray-800 dark:bg-[#1E2024] items-center justify-center">
-                      <Text className="text-white font-bold text-sm tracking-wider">
+                      <Text className="text-activeText font-bold text-sm tracking-wider">
                         {item.badge_text || item.name.substring(0, 2).toUpperCase()}
                       </Text>
                     </View>
