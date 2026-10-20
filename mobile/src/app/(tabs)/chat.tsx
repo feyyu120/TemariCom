@@ -258,7 +258,7 @@ export default function ChatScreen() {
           onChangeText={setQuery}
           onClear={clearSearch}
           isLoading={isSearching}
-          placeholder="Search conversations or @username"
+          placeholder="Search chats"
         />
 
         {/* Main Content Area */}
