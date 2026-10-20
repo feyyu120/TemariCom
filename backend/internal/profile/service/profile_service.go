@@ -44,6 +44,7 @@ func (s *profileService) resolveAvatarURL(res *model.FullStudentProfileResponse)
 	if res.User.AvatarKey != nil && *res.User.AvatarKey != "" {
 		resolved := s.storage.AvatarURL(*res.User.AvatarKey)
 		res.User.AvatarKey = &resolved
+		res.User.AvatarURL = &resolved
 	}
 }
 
@@ -70,6 +71,11 @@ func (s *profileService) GetUserProfile(ctx context.Context, viewerID *uuid.UUID
 }
 
 func (s *profileService) UpdateProfile(ctx context.Context, userID uuid.UUID, req dto.UpdateProfileRequest) (*model.FullStudentProfileResponse, error) {
+	// Support both avatar_key and avatar_url
+	if req.AvatarKey == nil && req.AvatarURL != nil {
+		req.AvatarKey = req.AvatarURL
+	}
+
 	// Normalize avatar_key to storage key before persisting in PostgreSQL
 	if req.AvatarKey != nil && *req.AvatarKey != "" && s.storage != nil {
 		key := s.storage.ExtractKey(*req.AvatarKey)
@@ -155,6 +161,12 @@ func (s *profileService) UploadAvatar(
 	}
 
 	publicURL := s.storage.AvatarURL(key)
+
+	// Persist the avatar key in PostgreSQL immediately
+	cleanKey := key
+	_, _ = s.repo.UpsertPartialProfile(ctx, userID, &dto.UpdateProfileRequest{
+		AvatarKey: &cleanKey,
+	})
 
 	return &dto.PresignAvatarResponse{
 		Key:       key,
