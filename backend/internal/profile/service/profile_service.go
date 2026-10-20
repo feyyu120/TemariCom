@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 
 	"TemariCom/internal/profile/dto"
 	"TemariCom/internal/profile/model"
@@ -23,6 +25,7 @@ type ProfileService interface {
 	ListCampusStudents(ctx context.Context, institutionID uuid.UUID, departmentID *uuid.UUID, studyLevel *string, page, limit int) ([]model.FullStudentProfileResponse, error)
 	DeleteAccount(ctx context.Context, userID uuid.UUID) error
 	GenerateAvatarUploadURL(ctx context.Context, userID uuid.UUID, extension, contentType string) (*dto.PresignAvatarResponse, error)
+	UploadAvatar(ctx context.Context, userID uuid.UUID, extension, contentType string, reader io.Reader, size int64) (*dto.PresignAvatarResponse, error)
 }
 
 type profileService struct {
@@ -130,6 +133,30 @@ func (s *profileService) GenerateAvatarUploadURL(
 
 	return &dto.PresignAvatarResponse{
 		UploadURL: uploadURL,
+		Key:       key,
+		PublicURL: publicURL,
+	}, nil
+}
+
+func (s *profileService) UploadAvatar(
+	ctx context.Context,
+	userID uuid.UUID,
+	extension, contentType string,
+	reader io.Reader,
+	size int64,
+) (*dto.PresignAvatarResponse, error) {
+	if s.storage == nil {
+		return nil, errors.New("cloud storage is not configured")
+	}
+
+	key := s.storage.GenerateAvatarKey(userID.String(), extension)
+	if err := s.storage.UploadObject(ctx, key, contentType, reader, size); err != nil {
+		return nil, fmt.Errorf("failed to upload avatar to storage: %w", err)
+	}
+
+	publicURL := s.storage.AvatarURL(key)
+
+	return &dto.PresignAvatarResponse{
 		Key:       key,
 		PublicURL: publicURL,
 	}, nil
