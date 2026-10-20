@@ -44,7 +44,7 @@ export const lightColors: ThemeColors = {
   textSecondary: '#5F636B',
   textTertiary: '#8A8F98',
   iconPrimary: '#17191D',
-  iconSecondary: '#8E8E93',
+  iconSecondary: '#475569',
   active: '#1D2B53',
   activeText: '#F2F3F5',
   danger: '#E53935',

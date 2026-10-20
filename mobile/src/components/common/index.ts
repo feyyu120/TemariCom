@@ -6,3 +6,5 @@ export * from './Skeleton';
 export * from './AppSkeletons';
 export * from './PremiumModal';
 export * from './InAppNotificationToast';
+export * from './VerificationBadge';
+export * from './UserAvatar';

@@ -15,18 +15,22 @@ export interface QuickAccessStory {
 
 export type OpportunityType = 'official' | 'scholarship' | 'internship' | 'sponsored';
 
-export interface Opportunity {
+export interface Announcement {
   id: string;
-  type: OpportunityType;
+  type?: OpportunityType | string;
+  category?: string;
   badgeLabel: string;
   badgeIcon?: string;
   badgeColor?: string;
   organization: string;
   orgInitials?: string;
   orgLogoBg?: string;
+  orgLogoUrl?: string;
+  isOfficial?: boolean;
   title: string;
   subtitle?: string;
-  description: string;
+  description?: string;
+  date?: string;
   deadline?: string;
   footerText?: string;
   actionText: string;
@@ -34,15 +38,21 @@ export interface Opportunity {
   actionUrl?: string;
 }
 
+// Backward compatibility alias for components referencing Opportunity
+export type Opportunity = Announcement;
+
 export interface PostAuthor {
   id: string;
   name: string;
+  username?: string;
   avatarUrl?: string;
   initials: string;
   avatarBg?: string;
   isVerified: boolean;
-  campus: string;
-  department: string;
+  isFollowing?: boolean;
+  campus?: string;
+  department?: string;
+  institution?: string;
 }
 
 export interface CodeSnippet {
@@ -66,6 +76,7 @@ export interface FeedPost {
   likesCount: number;
   commentsCount: number;
   repostsCount: number;
+  viewsCount?: string | number;
   sharesCount: number;
   isLiked: boolean;
   isBookmarked: boolean;
@@ -73,7 +84,9 @@ export interface FeedPost {
 }
 
 export interface HomeFeedData {
-  stories: QuickAccessStory[];
-  opportunities: Opportunity[];
+  announcements: Announcement[];
   posts: FeedPost[];
+  // Kept for backward compatibility
+  opportunities?: Opportunity[];
+  stories?: QuickAccessStory[];
 }

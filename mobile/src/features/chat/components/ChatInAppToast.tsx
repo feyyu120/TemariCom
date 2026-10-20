@@ -163,9 +163,7 @@ export const ChatInAppToast: React.FC<ChatInAppToastProps> = ({
                   { backgroundColor: theme.colors.active },
                 ]}
               >
-                <Text style={[styles.avatarInitial, { color: theme.colors.activeText }]}>
-                  {toast.title.charAt(0).toUpperCase()}
-                </Text>
+                <Ionicons name="person" size={16} color={theme.colors.activeText} />
               </View>
             )}
             <View

@@ -18,7 +18,9 @@ import { router } from 'expo-router';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { PremiumModal } from '@/components/common/PremiumModal';
-import { profileService, resolveAvatarUrl } from '@/features/profiles';
+import { VerificationBadge } from '@/components/common/VerificationBadge';
+import { profileService } from '@/features/profiles/services/profileService';
+import { resolveAvatarUrl } from '@/features/profiles/utils/avatarUrl';
 import { useTheme } from '@/theme';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
@@ -186,7 +188,7 @@ export const SideBar = memo(function SideBar({
         }
       });
     }
-  }, [visible]);
+  }, [visible, translateX, backdropOpacity]);
 
   const handleClose = useCallback(() => {
     onClose?.();
@@ -239,7 +241,7 @@ export const SideBar = memo(function SideBar({
         }, 120);
       }
     },
-    [handleClose, router]
+    [handleClose]
   );
 
   const handleOpenAuth = useCallback(() => {
@@ -275,15 +277,18 @@ export const SideBar = memo(function SideBar({
 
   return (
     <>
-      {/* Absolute Root Overlay - Pre-rendered at app launch for zero layout shift */}
+      {/* Absolute Root Overlay - Pre-rendered at app launch with clean display hiding when idle */}
       <View
         pointerEvents={pointerEvents}
-        style={styles.overlayContainer}
+        style={[
+          styles.overlayContainer,
+          { display: pointerEvents === 'none' && !visible ? 'none' : 'flex' },
+        ]}
       >
         {/* Telegram-style Subtle Dimmed Backdrop */}
         <Animated.View
           style={[
-            StyleSheet.absoluteFillObject,
+            StyleSheet.absoluteFill,
             {
               backgroundColor: 'rgba(0, 0, 0, 0.42)',
               opacity: backdropOpacity,
@@ -291,7 +296,7 @@ export const SideBar = memo(function SideBar({
           ]}
         >
           <Pressable
-            style={StyleSheet.absoluteFillObject}
+            style={StyleSheet.absoluteFill}
             onPress={handleClose}
             accessibilityRole="button"
             accessibilityLabel="Close sidebar"
@@ -307,11 +312,10 @@ export const SideBar = memo(function SideBar({
               width: DRAWER_WIDTH,
               transform: [{ translateX }],
               backgroundColor: isDark ? colors.background : colors.surface,
-              borderRightColor: colors.border,
               paddingTop: Math.max(insets.top, 20) + 6,
             },
           ]}
-          className="border-r justify-between"
+          className="justify-between"
         >
           <View className="flex-1">
             {/* ================= TELEGRAM-STYLE SEAMLESS TOP PROFILE ================= */}
@@ -330,7 +334,9 @@ export const SideBar = memo(function SideBar({
                             ? isDark
                               ? '#1F2937'
                               : '#E5E7EB'
-                            : '#5B96F7',
+                            : isDark
+                            ? '#1F2430'
+                            : '#E2E8F0',
                         borderColor: colors.border,
                       },
                     ]}
@@ -348,9 +354,12 @@ export const SideBar = memo(function SideBar({
                         onError={() => setImageError(true)}
                       />
                     ) : (
-                      <Text className="text-2xl font-bold text-white">
-                        {displayName.charAt(0).toUpperCase()}
-                      </Text>
+                      /* User icon fallback instead of character */
+                      <Ionicons
+                        name="person"
+                        size={30}
+                        color={isDark ? '#9CA3AF' : '#64748B'}
+                      />
                     )}
                   </Pressable>
 
@@ -383,11 +392,7 @@ export const SideBar = memo(function SideBar({
                       >
                         {displayName}
                       </Text>
-                      <Ionicons
-                        name="checkmark-circle"
-                        size={15}
-                        color={colors.verification}
-                      />
+                      <VerificationBadge size={15} />
                     </View>
                     {displayIdentifier ? (
                       <Text
@@ -410,12 +415,9 @@ export const SideBar = memo(function SideBar({
 
                 {/* Telegram-style Account Switcher Accordion */}
                 {accountDropdownOpen && (
-                  <View
-                    className="mt-2.5 pt-1"
-                    style={{ borderTopColor: colors.border, borderTopWidth: 1 }}
-                  >
+                  <View className="mt-2.5 pt-1">
                     {/* All Connected Accounts */}
-                    {accounts.map((acc, index) => {
+                    {accounts.map((acc) => {
                       const isCurrentActive = acc.user.id === activeAccountId;
                       const accName =
                         acc.user.full_name?.trim() ||
@@ -423,8 +425,6 @@ export const SideBar = memo(function SideBar({
                         acc.user.email?.split('@')[0] ||
                         'Temari Student';
                       const accAvatarUrl = resolveAvatarUrl(acc.user.avatar_url);
-                      const avatarColors = ['#5B96F7', '#10B981', '#8B5CF6', '#F59E0B'];
-                      const bgCol = avatarColors[index % avatarColors.length];
 
                       return (
                         <Pressable
@@ -444,7 +444,9 @@ export const SideBar = memo(function SideBar({
                                     ? isDark
                                       ? '#1F2937'
                                       : '#E5E7EB'
-                                    : bgCol,
+                                    : isDark
+                                    ? '#1F2430'
+                                    : '#E2E8F0',
                                   borderColor: colors.border,
                                 }}
                                 className="w-8 h-8 rounded-full overflow-hidden items-center justify-center border"
@@ -458,9 +460,12 @@ export const SideBar = memo(function SideBar({
                                     cachePolicy="memory-disk"
                                   />
                                 ) : (
-                                  <Text className="text-xs font-bold text-white">
-                                    {accName.charAt(0).toUpperCase()}
-                                  </Text>
+                                  /* User icon fallback instead of character */
+                                  <Ionicons
+                                    name="person"
+                                    size={16}
+                                    color={isDark ? '#9CA3AF' : '#64748B'}
+                                  />
                                 )}
                               </View>
                               {/* Blue checkmark badge on active account corner like Telegram */}
@@ -534,8 +539,15 @@ export const SideBar = memo(function SideBar({
               /* Telegram-style Guest Header */
               <View key="guest-header" className="px-4 pb-2">
                 <View className="flex-row items-center justify-between mb-3">
-                  <View className="w-16 h-16 rounded-full bg-[#5B96F7] items-center justify-center">
-                    <Ionicons name="person" size={28} color="#FFFFFF" />
+                  <View
+                    style={{ backgroundColor: isDark ? '#1F2430' : '#E2E8F0' }}
+                    className="w-16 h-16 rounded-full items-center justify-center"
+                  >
+                    <Ionicons
+                      name="person"
+                      size={28}
+                      color={isDark ? '#9CA3AF' : '#64748B'}
+                    />
                   </View>
                   <Pressable
                     onPress={toggleTheme}
@@ -579,7 +591,7 @@ export const SideBar = memo(function SideBar({
               </View>
             )}
 
-            {/* Clean Divider between Profile and Menu Items */}
+            {/* Divider below Add Account and above Home */}
             <View
               className="h-[1px] mx-3 my-1"
               style={{ backgroundColor: colors.border }}
@@ -588,7 +600,7 @@ export const SideBar = memo(function SideBar({
             {/* ================= SCROLLABLE NAVIGATION ITEMS ================= */}
             <ScrollView
               showsVerticalScrollIndicator={false}
-              className="flex-1 px-2 pt-1"
+              className="flex-1 px-2 pt-2"
             >
               {/* 1. Home */}
               <MenuItem
@@ -599,16 +611,25 @@ export const SideBar = memo(function SideBar({
                 textColor={textColor}
               />
 
-              {/* 2. Find Tutor */}
+              {/* 2. Campus */}
               <MenuItem
                 icon="school-outline"
+                title="Campus"
+                onPress={() => handleNavigate('/(tabs)/campus')}
+                iconColor={iconColor}
+                textColor={textColor}
+              />
+
+              {/* 3. Find Tutor */}
+              <MenuItem
+                icon="book-outline"
                 title="Find Tutor"
                 onPress={() => handleNavigate()}
                 iconColor={iconColor}
                 textColor={textColor}
               />
 
-              {/* 3. Promote */}
+              {/* 4. Promote */}
               <MenuItem
                 icon="megaphone-outline"
                 title="Promote"
@@ -617,25 +638,10 @@ export const SideBar = memo(function SideBar({
                 textColor={textColor}
               />
 
-              {/* Divider */}
-              <View
-                className="h-[1px] my-2 mx-3"
-                style={{ backgroundColor: colors.border }}
-              />
-
-              {/* 4. Marketplace */}
+              {/* 5. Marketplace */}
               <MenuItem
                 icon="cart-outline"
                 title="Marketplace"
-                onPress={() => handleNavigate()}
-                iconColor={iconColor}
-                textColor={textColor}
-              />
-
-              {/* 5. Campus Delivery */}
-              <MenuItem
-                icon="bicycle-outline"
-                title="Campus Delivery"
                 onPress={() => handleNavigate()}
                 iconColor={iconColor}
                 textColor={textColor}
@@ -650,22 +656,7 @@ export const SideBar = memo(function SideBar({
                 textColor={textColor}
               />
 
-              {/* 7. Play Chess */}
-              <MenuItem
-                icon="trophy-outline"
-                title="Play Chess"
-                onPress={() => handleNavigate()}
-                iconColor={iconColor}
-                textColor={textColor}
-              />
-
-              {/* Divider */}
-              <View
-                className="h-[1px] my-2 mx-3"
-                style={{ backgroundColor: colors.border }}
-              />
-
-              {/* 8. Saved */}
+              {/* 7. Saved */}
               <MenuItem
                 icon="bookmark-outline"
                 title="Saved"
@@ -674,7 +665,7 @@ export const SideBar = memo(function SideBar({
                 textColor={textColor}
               />
 
-              {/* 9. Downloads */}
+              {/* 8. Downloads */}
               <MenuItem
                 icon="download-outline"
                 title="Downloads"
@@ -683,13 +674,7 @@ export const SideBar = memo(function SideBar({
                 textColor={textColor}
               />
 
-              {/* Divider */}
-              <View
-                className="h-[1px] my-2 mx-3"
-                style={{ backgroundColor: colors.border }}
-              />
-
-              {/* 10. Settings */}
+              {/* 9. Settings */}
               <MenuItem
                 icon="settings-outline"
                 title="Settings"
@@ -698,7 +683,7 @@ export const SideBar = memo(function SideBar({
                 textColor={textColor}
               />
 
-              {/* 11. Help */}
+              {/* 10. Help */}
               <MenuItem
                 icon="help-circle-outline"
                 title="Help"
@@ -707,22 +692,16 @@ export const SideBar = memo(function SideBar({
                 textColor={textColor}
               />
 
-              {/* 12. Logout (Only when authenticated) */}
+              {/* 11. Logout (Only when authenticated) */}
               {isAuthenticated && (
-                <>
-                  <View
-                    className="h-[1px] my-2 mx-3"
-                    style={{ backgroundColor: colors.border }}
-                  />
-                  <MenuItem
-                    icon="log-out-outline"
-                    title="Logout"
-                    onPress={handleLogout}
-                    iconColor="#E53935"
-                    textColor="#E53935"
-                    isDanger={true}
-                  />
-                </>
+                <MenuItem
+                  icon="log-out-outline"
+                  title="Logout"
+                  onPress={handleLogout}
+                  iconColor="#E53935"
+                  textColor="#E53935"
+                  isDanger={true}
+                />
               )}
             </ScrollView>
           </View>
@@ -769,9 +748,15 @@ export const SideBar = memo(function SideBar({
   );
 });
 
+export default SideBar;
+
 const styles = StyleSheet.create({
   overlayContainer: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     zIndex: 999,
   },
   drawer: {
@@ -797,8 +782,5 @@ const styles = StyleSheet.create({
   accountAvatarImage: {
     width: '100%',
     height: '100%',
-    borderRadius: 16,
   },
 });
-
-export default SideBar;

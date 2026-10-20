@@ -8,8 +8,10 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ChatListSkeleton, ScreenContainer } from '@/components';
+import { Button, Card, ChatListSkeleton, ScreenContainer } from '@/components/common';
 import { useTheme } from '@/theme';
+import { useAuth } from '@/features/auth/context/AuthContext';
+import { AuthModal } from '@/features/auth/components/AuthModal';
 import {
   ChatFABs,
   ChatHeader,
@@ -29,6 +31,8 @@ import { Ionicons } from '@expo/vector-icons';
 
 export default function ChatScreen() {
   const { isDark, colors } = useTheme();
+  const { isAuthenticated } = useAuth();
+  const [authModalVisible, setAuthModalVisible] = useState(false);
   const { setActiveConversationId, markConversationRead } = useChatUnread();
 
   // Real database conversations & WebSocket subscriptions
@@ -118,6 +122,87 @@ export default function ChatScreen() {
       );
     });
   }, [conversations, query]);
+
+  if (!isAuthenticated) {
+    return (
+      <ScreenContainer activeItem="Chat">
+        <SafeAreaView
+          edges={['top']}
+          style={{ backgroundColor: colors.background }}
+          className="flex-1"
+        >
+          {/* Top Header */}
+          <View
+            style={{
+              borderBottomColor: colors.border,
+              borderBottomWidth: 0.5,
+              backgroundColor: colors.surface,
+            }}
+            className="w-full h-14 justify-center px-4"
+          >
+            <Text
+              style={{ color: colors.textPrimary }}
+              className="text-lg font-bold"
+            >
+              Messenger
+            </Text>
+          </View>
+
+          {/* Unauthenticated Sign-in Prompt */}
+          <View className="flex-1 items-center justify-center p-6">
+            <Card
+              elevated
+              className="w-full max-w-sm p-6 items-center rounded-2xl"
+              style={{
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                borderWidth: 0.5,
+              }}
+            >
+              <View
+                style={{ backgroundColor: colors.background }}
+                className="w-16 h-16 rounded-full items-center justify-center mb-4"
+              >
+                <Ionicons
+                  name="chatbubble-ellipses-outline"
+                  size={32}
+                  color={colors.textPrimary}
+                />
+              </View>
+
+              <Text
+                style={{ color: colors.textPrimary }}
+                className="text-xl font-bold text-center mb-2"
+              >
+                Sign In to Messenger
+              </Text>
+
+              <Text
+                style={{ color: colors.textSecondary }}
+                className="text-sm text-center mb-6 leading-relaxed"
+              >
+                Connect your account to chat with classmates, share study notes, and join campus discussions.
+              </Text>
+
+              <Button
+                title="Sign In / Register"
+                variant="primary"
+                size="lg"
+                className="w-full"
+                onPress={() => setAuthModalVisible(true)}
+              />
+            </Card>
+          </View>
+
+          {/* Global Auth Modal */}
+          <AuthModal
+            visible={authModalVisible}
+            onClose={() => setAuthModalVisible(false)}
+          />
+        </SafeAreaView>
+      </ScreenContainer>
+    );
+  }
 
   return (
     <ScreenContainer activeItem="Chat">
@@ -226,6 +311,7 @@ export default function ChatScreen() {
           /* Real Database Conversation Inbox List */
           <FlatList
             data={Array.isArray(conversations) ? conversations : []}
+            extraData={isDark}
             keyExtractor={(item) => item.id}
             renderItem={({ item }) => (
               <ConversationItem

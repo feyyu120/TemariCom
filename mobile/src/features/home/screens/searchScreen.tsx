@@ -1,6 +1,7 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
+  Image,
   Keyboard,
   Modal,
   Platform,
@@ -13,6 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { VerificationBadge } from '@/components/common/VerificationBadge';
 import { useTheme } from '@/theme';
 import { FeedPost, QuickAccessStory } from '../types';
 
@@ -350,6 +352,7 @@ export const SearchScreen = memo(function SearchScreen({
             ) : (
               <FlatList
                 data={searchResults}
+                extraData={isDark}
                 keyExtractor={(item) => item.id}
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
@@ -374,14 +377,24 @@ export const SearchScreen = memo(function SearchScreen({
                       {/* Left: Author avatar & snippet */}
                       <View className="flex-row flex-1 mr-3">
                         {/* Avatar */}
-                        <View
-                          style={{ backgroundColor: post.author.avatarBg || '#3B82F6' }}
-                          className="w-10 h-10 rounded-full items-center justify-center mr-3 mt-0.5 shadow-sm"
-                        >
-                          <Text className="text-xs font-bold text-white">
-                            {post.author.initials}
-                          </Text>
-                        </View>
+                        {post.author.avatarUrl ? (
+                          <Image
+                            source={{ uri: post.author.avatarUrl }}
+                            className="w-10 h-10 rounded-full mr-3 mt-0.5 shadow-sm"
+                            resizeMode="cover"
+                          />
+                        ) : (
+                          <View
+                            style={{ backgroundColor: isDark ? '#1F2430' : '#E2E8F0' }}
+                            className="w-10 h-10 rounded-full items-center justify-center mr-3 mt-0.5 shadow-sm"
+                          >
+                            <Ionicons
+                              name="person"
+                              size={20}
+                              color={isDark ? '#9CA3AF' : '#64748B'}
+                            />
+                          </View>
+                        )}
 
                         {/* Text details */}
                         <View className="flex-1">
@@ -393,7 +406,7 @@ export const SearchScreen = memo(function SearchScreen({
                               {post.author.name}
                             </Text>
                             {post.author.isVerified && (
-                              <Ionicons name="checkmark-circle" size={13} color="#3B82F6" />
+                              <VerificationBadge size={13} className="ml-0.5" />
                             )}
                             <Text className="text-[11px] text-textTertiary-light dark:text-textTertiary ml-1.5">
                               · {post.timestamp}

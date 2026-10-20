@@ -75,9 +75,11 @@ export const UserSearchResults: React.FC<UserSearchResultsProps> = ({
                   resizeMode="cover"
                 />
               ) : (
-                <Text className="text-sm font-bold text-gray-700 dark:text-gray-200">
-                  {getInitials(user.full_name || user.username)}
-                </Text>
+                <Ionicons
+                  name="person"
+                  size={24}
+                  color={isDark ? '#9CA3AF' : '#6B7280'}
+                />
               )}
             </View>
 
