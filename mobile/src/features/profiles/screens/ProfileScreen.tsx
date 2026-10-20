@@ -232,41 +232,19 @@ export default function ProfileScreen() {
         className="flex-1"
       >
         {/* ================= TOP NAVIGATION BAR ================= */}
-        <View
-          style={{
-            borderBottomColor: colors.border,
-            borderBottomWidth: 0.5,
-            backgroundColor: colors.surface,
-          }}
-          className="w-full h-14 flex-row items-center justify-between px-4"
-        >
-          {/* Back Action */}
-          <Pressable
-            onPress={handleGoBack}
-            className="w-10 h-10 items-center justify-center -ml-2 rounded-full active:opacity-70"
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-          >
-            <Ionicons
-              name="arrow-back"
-              size={24}
-              color={colors.iconPrimary}
-            />
-          </Pressable>
-
-          {/* Title */}
+        <View className="flex-row items-center justify-between px-5 pt-3 pb-2">
           <Text
             style={{ color: colors.textPrimary }}
-            className="text-lg font-bold"
+            className="text-3xl font-extrabold tracking-tight"
           >
             Profile
           </Text>
 
-          {/* Settings Action Button (Only visible if authenticated) */}
           {isAuthenticated && user ? (
             <Pressable
               onPress={() => setSettingsModalVisible(true)}
-              className="w-10 h-10 items-center justify-center -mr-2 rounded-full active:opacity-70"
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              className="w-10 h-10 rounded-full items-center justify-center active:opacity-70"
               accessibilityRole="button"
               accessibilityLabel="Open settings"
             >
@@ -276,9 +254,7 @@ export default function ProfileScreen() {
                 color={colors.iconPrimary}
               />
             </Pressable>
-          ) : (
-            <View style={{ width: 40 }} />
-          )}
+          ) : null}
         </View>
 
         {/* ================= BODY CONTENT ================= */}
