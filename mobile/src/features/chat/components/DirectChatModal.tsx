@@ -7,19 +7,19 @@ import {
   KeyboardAvoidingView,
   Modal,
   Platform,
-  SafeAreaView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { useTheme } from '@/theme';
 import { useAuth } from '@/features/auth';
 import { useInAppToast } from '@/context/InAppToastContext';
-import { ChatMessagesSkeleton } from '@/components';
+import { ChatMessagesSkeleton } from '@/components/common/AppSkeletons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { chatApiService, chatQueryKeys, MessagesPage } from '../services/chatApiService';
 import { chatLocalDb } from '../database/chatLocalDb';
@@ -716,9 +716,11 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
                   {avatarUrl ? (
                     <Image source={{ uri: avatarUrl }} className="w-full h-full" resizeMode="cover" />
                   ) : (
-                    <Text className="text-sm font-bold text-gray-700 dark:text-gray-200">
-                      {getInitials(title)}
-                    </Text>
+                    <Ionicons
+                      name="person"
+                      size={20}
+                      color={isDark ? '#9CA3AF' : '#6B7280'}
+                    />
                   )}
                 </View>
                 {isOnline ? (

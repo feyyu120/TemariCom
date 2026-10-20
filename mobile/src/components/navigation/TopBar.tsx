@@ -1,4 +1,4 @@
-﻿import React, { memo } from 'react';
+import React, { memo } from 'react';
 import { Animated, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -54,10 +54,11 @@ export const TopBar = memo(function TopBar({
     }
   };
 
-  const iconColor = colors.iconPrimary;
+  const iconColor = isDark ? '#F2F3F5' : '#17191D';
 
   const topBarContent = (
     <View
+      style={{ backgroundColor: colors.background }}
       className={`w-full h-14 flex-row items-center justify-between px-4 bg-background-light dark:bg-background ${className}`}
     >
       {/* Left Area: Menu button + Title */}
@@ -92,7 +93,10 @@ export const TopBar = memo(function TopBar({
             onTitlePress ? `${title}, scroll to top and refresh` : title
           }
         >
-          <Text className="text-xl font-bold tracking-tight text-textPrimary-light dark:text-textPrimary">
+          <Text
+            style={{ color: colors.textPrimary }}
+            className="text-xl font-bold tracking-tight text-textPrimary-light dark:text-textPrimary"
+          >
             {title}
           </Text>
         </Pressable>
@@ -120,8 +124,14 @@ export const TopBar = memo(function TopBar({
           <Ionicons name="notifications-outline" size={22} color={iconColor} />
 
           {notificationCount > 0 && (
-            <View className="absolute top-1.5 right-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-unread items-center justify-center border-2 border-background-light dark:border-background">
-              <Text className="text-[9px] font-bold text-active-text text-center">
+            <View
+              style={{
+                backgroundColor: colors.unread,
+                borderColor: colors.background,
+              }}
+              className="absolute top-1.5 right-1.5 min-w-[16px] h-[16px] px-1 rounded-full items-center justify-center border-2"
+            >
+              <Text className="text-[9px] font-bold text-white text-center">
                 {notificationCount > 99 ? '99+' : notificationCount}
               </Text>
             </View>

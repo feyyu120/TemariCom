@@ -47,9 +47,11 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
               color={isDark ? '#9CA3AF' : '#6B7280'}
             />
           ) : (
-            <Text className="text-base font-bold text-gray-700 dark:text-gray-200">
-              {getInitials(title)}
-            </Text>
+            <Ionicons
+              name="person"
+              size={24}
+              color={isDark ? '#9CA3AF' : '#6B7280'}
+            />
           )}
         </View>
 
