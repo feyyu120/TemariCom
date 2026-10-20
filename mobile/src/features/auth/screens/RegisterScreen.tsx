@@ -136,7 +136,7 @@ export function RegisterScreen({
               />
             </View>
 
-            <Text className="text-2xl font-bold tracking-tight text-textPrimary-light dark:text-white text-center">
+            <Text className="text-2xl font-bold tracking-tight text-textPrimary-light dark:text-textPrimary text-center">
               Join TemariCom
             </Text>
 
@@ -147,14 +147,14 @@ export function RegisterScreen({
           </View>
 
           {/* Form Card Container */}
-          <View className="p-5 rounded-3xl bg-surface-light dark:bg-[#12161F] border border-border-light dark:border-[#1E2534] shadow-sm">
+          <View className="p-5 rounded-3xl bg-surface-light dark:bg-surface border border-border-light dark:border-border shadow-sm">
             {/* Field Label */}
             <Text className="text-[11px] font-bold uppercase tracking-wider text-textSecondary-light dark:text-[#8E95A3] mb-2.5">
               EMAIL ADDRESS
             </Text>
 
             {/* Email Input Field */}
-            <View className="flex-row items-center bg-background-light dark:bg-[#0B0E14] border border-border-light dark:border-[#212836] rounded-xl px-3.5 py-3.5 mb-3">
+            <View className="flex-row items-center bg-background-light dark:bg-background border border-border-light dark:border-border rounded-xl px-3.5 py-3.5 mb-3">
               <Ionicons
                 name="mail-outline"
                 size={20}
@@ -174,8 +174,8 @@ export function RegisterScreen({
                 keyboardType="email-address"
                 returnKeyType="done"
                 onSubmitEditing={isFormValid ? handleSubmit : undefined}
-                className="flex-1 text-base text-textPrimary-light dark:text-white"
-                cursorColor="#FFFFFF"
+                className="flex-1 text-base text-textPrimary-light dark:text-textPrimary"
+                cursorColor={isDark ? '#E6E9EE' : '#1A1D24'}
               />
               {email.length > 0 && (
                 <Pressable
@@ -215,12 +215,12 @@ export function RegisterScreen({
               accessibilityLabel="Create Account"
             >
               {loading ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
+                <ActivityIndicator size="small" color="#E6E9EE" />
               ) : (
                 <Text
                   className={`text-sm font-bold ${
                     isFormValid
-                      ? 'text-white'
+                      ? 'text-activeText'
                       : 'text-textSecondary-light dark:text-[#6D7787]'
                   }`}
                 >
@@ -241,23 +241,23 @@ export function RegisterScreen({
               <View
                 className={`w-5 h-5 rounded-full items-center justify-center mr-3 mt-0.5 border ${
                   agreedToTerms
-                    ? 'bg-white border-white'
+                    ? 'bg-active border-active'
                     : 'bg-transparent border-gray-400 dark:border-[#4B5565]'
                 }`}
               >
                 {agreedToTerms && (
-                  <Ionicons name="checkmark" size={13} color="#000000" />
+                  <Ionicons name="checkmark" size={13} color={colors.activeText} />
                 )}
               </View>
 
               {/* Terms Text */}
               <Text className="flex-1 text-xs leading-5 text-textSecondary-light dark:text-[#9EA4B0]">
                 I agree to the{' '}
-                <Text className="underline font-semibold text-textPrimary-light dark:text-white">
+                <Text className="underline font-semibold text-textPrimary-light dark:text-textPrimary">
                   Terms of Service
                 </Text>{' '}
                 and{' '}
-                <Text className="underline font-semibold text-textPrimary-light dark:text-white">
+                <Text className="underline font-semibold text-textPrimary-light dark:text-textPrimary">
                   Privacy Policy
                 </Text>
                 .
@@ -277,7 +277,7 @@ export function RegisterScreen({
             accessibilityRole="button"
             accessibilityLabel="Sign in"
           >
-            <Text className="text-sm font-bold text-textPrimary-light dark:text-white underline">
+            <Text className="text-sm font-bold text-textPrimary-light dark:text-textPrimary underline">
               Sign in
             </Text>
           </Pressable>
