@@ -89,9 +89,9 @@ export const ProfileHeader = memo(function ProfileHeader({
             }}
             className="w-24 h-24 rounded-full overflow-hidden items-center justify-center active:opacity-85 shadow-sm"
           >
-            {user.avatar_url && user.avatar_url.trim().length > 0 ? (
+            {Boolean((user.avatar_url || user.avatar_key || "").trim().length > 0) ? (
               <Image
-                source={{ uri: user.avatar_url }}
+                source={{ uri: (user.avatar_url || user.avatar_key || "").trim() }}
                 className="w-full h-full"
                 resizeMode="cover"
               />
@@ -227,3 +227,5 @@ export const ProfileHeader = memo(function ProfileHeader({
 });
 
 export default ProfileHeader;
+
+
