@@ -8,11 +8,12 @@ import (
 	"TemariCom/config"
 	"TemariCom/internal/auth"
 	"TemariCom/internal/chat"
-	"TemariCom/internal/profile"
 	"TemariCom/internal/infrastructure/database"
 	"TemariCom/internal/infrastructure/email"
 	"TemariCom/internal/infrastructure/storage"
+	"TemariCom/internal/lostfound"
 	"TemariCom/internal/middleware"
+	"TemariCom/internal/profile"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/compress"
@@ -89,6 +90,7 @@ func main() {
 	authSvc := auth.RegisterRoutes(api, db, emailService, r2Storage)
 	profile.RegisterRoutes(api, db, authSvc, r2Storage)
 	chat.RegisterRoutes(app, api, db, authSvc, r2Storage)
+	lostfound.RegisterRoutes(api, db, authSvc, r2Storage)
 
 	port := cfg.Port
 	log.Printf("TemariCom backend starting on port %s...", port)
