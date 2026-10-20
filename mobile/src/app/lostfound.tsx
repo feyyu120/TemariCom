@@ -153,7 +153,7 @@ export default function LostFoundScreen() {
           <Ionicons
             name="ellipsis-vertical"
             size={22}
-            color={isDark ? '#F2F3F5' : '#17191D'}
+            color={colors.iconPrimary}
           />
         </TouchableOpacity>
       </View>
