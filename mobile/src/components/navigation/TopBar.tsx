@@ -131,7 +131,7 @@ export const TopBar = memo(function TopBar({
               }}
               className="absolute top-1.5 right-1.5 min-w-[16px] h-[16px] px-1 rounded-full items-center justify-center border-2"
             >
-              <Text className="text-[9px] font-bold text-activeText text-center">
+              <Text style={{ color: '#FFFFFF' }} className="text-[9px] font-bold text-center">
                 {notificationCount > 99 ? '99+' : notificationCount}
               </Text>
             </View>
