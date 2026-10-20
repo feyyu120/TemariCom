@@ -29,6 +29,13 @@ export const ENDPOINTS = {
     MARK_READ: (id: string) => `/chat/conversations/${id}/read`,
     USERS_SEARCH: '/chat/users/search',
   },
+  LOST_FOUND: {
+    HEALTH: '/lost-found/health',
+    ITEMS: '/lost-found/items',
+    ITEM_BY_ID: (id: string) => `/lost-found/items/${id}`,
+    UPLOAD_URL: '/lost-found/upload-url',
+    UPLOAD: '/lost-found/upload',
+  },
 } as const;
 
 export default ENDPOINTS;
