@@ -14,6 +14,7 @@ export const EMPTY_PROFILE: FullProfileResponse = {
     phone: null,
     full_name: null,
     avatar_url: null,
+    avatar_key: null,
     bio: null,
     is_verified: false,
   },
@@ -26,6 +27,16 @@ export const EMPTY_PROFILE: FullProfileResponse = {
   is_own_profile: true,
 };
 
+function normalizeProfile(profile: any): FullProfileResponse {
+  if (profile && profile.user) {
+    if (!profile.user.avatar_url && profile.user.avatar_key) {
+      profile.user.avatar_url = profile.user.avatar_key;
+    }
+    return profile as FullProfileResponse;
+  }
+  return EMPTY_PROFILE;
+}
+
 class ProfileService {
   /**
    * Fetches the current authenticated user's aggregated full profile from backend
@@ -37,10 +48,7 @@ class ProfileService {
       );
       const raw = response.data as any;
       const profile = raw?.data ?? raw;
-      if (profile && profile.user) {
-        return profile as FullProfileResponse;
-      }
-      return EMPTY_PROFILE;
+      return normalizeProfile(profile);
     } catch (error) {
       console.warn('[ProfileService.getMyProfile] Error fetching profile:', error);
       return EMPTY_PROFILE;
@@ -59,7 +67,7 @@ class ProfileService {
       const raw = response.data as any;
       const profile = raw?.data ?? raw;
       if (profile && profile.user) {
-        return profile as FullProfileResponse;
+        return normalizeProfile(profile);
       }
       throw new Error('No profile data returned from server');
     } catch (error) {
@@ -78,10 +86,7 @@ class ProfileService {
       );
       const raw = response.data as any;
       const profile = raw?.data ?? raw;
-      if (profile && profile.user) {
-        return profile as FullProfileResponse;
-      }
-      return EMPTY_PROFILE;
+      return normalizeProfile(profile);
     } catch (error) {
       console.warn('[ProfileService.getUserProfile] Error fetching profile:', error);
       return EMPTY_PROFILE;
@@ -103,7 +108,7 @@ class ProfileService {
 
   /**
    * Uploads avatar directly from React Native using multipart/form-data.
-   * This is the native, reliable React Native pattern that avoids S3/R2 direct PUT 403 header mismatches.
+   * Uses Blob to maintain standard web-spec and Expo WinterCG compliance.
    * Automatically falls back to presigned PUT if multipart fails.
    */
   async uploadAvatar(
@@ -123,18 +128,15 @@ class ProfileService {
     else if (cleanContentType.includes('webp')) ext = 'webp';
     else if (cleanContentType.includes('heic') || cleanContentType.includes('heif')) ext = 'heic';
 
-    const cleanUri = Platform.OS === 'ios' ? localUri.replace('file://', '') : localUri;
     const filename = `avatar_${Date.now()}.${ext}`;
 
-    // 1. Try direct multipart upload (most reliable for React Native)
+    // 1. Try direct multipart upload via Blob (WinterCG & standard web compliant)
     try {
+      const fileRes = await fetch(localUri);
+      const blob = await fileRes.blob();
       const token = await tokenStorage.getSessionToken();
       const formData = new FormData();
-      formData.append('avatar', {
-        uri: cleanUri,
-        name: filename,
-        type: cleanContentType,
-      } as any);
+      formData.append('avatar', blob, filename);
 
       const headers: Record<string, string> = {};
       if (token) {
@@ -151,10 +153,9 @@ class ProfileService {
       if (res.ok) {
         const json = await res.json();
         if (json.success && json.data) {
-          return {
-            key: json.data.key,
-            public_url: json.data.public_url || json.data.url,
-          };
+          const key = json.data.key;
+          const publicUrl = json.data.public_url || json.data.url;
+          return { key, public_url: publicUrl };
         }
       }
     } catch (multipartErr) {
@@ -227,7 +228,15 @@ class ProfileService {
     mimeType?: string
   ): Promise<{ profile: FullProfileResponse; key: string; public_url: string }> {
     const uploaded = await this.uploadAvatar(localUri, mimeType);
-    const updated = await this.updateProfile({ avatar_url: uploaded.key });
+    const updated = await this.updateProfile({
+      avatar_url: uploaded.key,
+      avatar_key: uploaded.key,
+    });
+
+    if (updated?.user) {
+      updated.user.avatar_url = uploaded.public_url;
+      updated.user.avatar_key = uploaded.public_url;
+    }
 
     return {
       profile: updated,
