@@ -115,7 +115,7 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
 
         {conversation.unread_count > 0 ? (
           <View className="bg-red-500 rounded-full min-w-[20px] h-[20px] px-1.5 items-center justify-center">
-            <Text className="text-white text-xs font-bold">
+            <Text className="text-activeText text-xs font-bold">
               {conversation.unread_count > 99 ? '99+' : conversation.unread_count}
             </Text>
           </View>
