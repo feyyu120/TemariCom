@@ -32,3 +32,4 @@ CREATE INDEX IF NOT EXISTS idx_messages_conv_created_id
 CREATE INDEX IF NOT EXISTS idx_messages_id_conversation
     ON messages(id, conversation_id)
     WHERE deleted_at IS NULL;
+
