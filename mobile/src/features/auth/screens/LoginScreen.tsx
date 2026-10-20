@@ -71,38 +71,39 @@ export function LoginScreen({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View>
-          {/* Top Bar: Close (Left) + FAQ Help (Right) */}
-          <View className="flex-row items-center justify-between mb-4">
-            {onClose ? (
-              <Pressable
-                onPress={onClose}
-                className="p-2 -ml-2 rounded-full active:opacity-70"
-                accessibilityRole="button"
-                accessibilityLabel="Close"
-              >
-                <Ionicons name="close" size={24} color={colors.iconPrimary} />
-              </Pressable>
-            ) : (
-              <View className="w-8" />
-            )}
-
+        {/* Top Bar: Close (Left) + FAQ Help (Right) */}
+        <View className="flex-row items-center justify-between mb-4">
+          {onClose ? (
             <Pressable
-              onPress={() => setHelpModalVisible(true)}
-              className="p-2 -mr-2 rounded-full active:opacity-70"
+              onPress={onClose}
+              className="p-2 -ml-2 rounded-full active:opacity-70"
               accessibilityRole="button"
-              accessibilityLabel="Help and FAQ"
+              accessibilityLabel="Close"
             >
-              <Ionicons
-                name="help-circle-outline"
-                size={24}
-                color={colors.iconPrimary}
-              />
+              <Ionicons name="close" size={24} color={colors.iconPrimary} />
             </Pressable>
-          </View>
+          ) : (
+            <View className="w-8" />
+          )}
 
+          <Pressable
+            onPress={() => setHelpModalVisible(true)}
+            className="p-2 -mr-2 rounded-full active:opacity-70"
+            accessibilityRole="button"
+            accessibilityLabel="Help and FAQ"
+          >
+            <Ionicons
+              name="help-circle-outline"
+              size={24}
+              color={colors.iconPrimary}
+            />
+          </Pressable>
+        </View>
+
+        {/* Upper Centered Content */}
+        <View className="pt-4">
           {/* Hero Header */}
-          <View className="items-center mb-6 mt-2">
+          <View className="items-center mb-6">
             <Text
               style={{ color: colors.textPrimary }}
               className="text-2xl font-bold tracking-tight text-center"
@@ -218,8 +219,8 @@ export function LoginScreen({
             </Pressable>
           </View>
 
-          {/* Footer: Switch to Register - Close to the Form Card */}
-          <View className="flex-row items-center justify-center mt-6 pb-6">
+          {/* Footer: Switch to Register */}
+          <View className="flex-row items-center justify-center mt-6">
             <Text
               style={{ color: colors.textSecondary }}
               className="text-sm"
