@@ -37,6 +37,14 @@ export const ENDPOINTS = {
     UPLOAD_URL: '/lost-found/upload-url',
     UPLOAD: '/lost-found/upload',
   },
+  INSTITUTIONS: {
+    HEALTH: '/institutions/health',
+    LIST: '/institutions',
+    BY_ID_OR_SLUG: (idOrSlug: string | number) => `/institutions/${idOrSlug}`,
+    DEPARTMENTS: (institutionId: string | number) => `/institutions/${institutionId}/departments`,
+    UPLOAD_URL: '/institutions/upload-url',
+    UPLOAD: '/institutions/upload',
+  },
 } as const;
 
 export default ENDPOINTS;
