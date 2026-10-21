@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { LostFoundItem } from '@/features/lostfound/types';
+import { resolveMediaUrl } from '@/services/storage/imageUploadService';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { UserAvatar } from '@/components/common/UserAvatar';
 import { useTheme } from '@/theme';
@@ -25,6 +26,7 @@ interface ItemDetailModalProps {
   onToggleSave?: (item: LostFoundItem) => void;
   onStatusChange?: (itemId: string, newStatus: 'active' | 'resolved' | 'closed') => Promise<void>;
   onDeleteItem?: (itemId: string) => Promise<void>;
+  onOpenChat?: (reporter: { id: string; username?: string; full_name?: string; avatar_url?: string }) => void;
 }
 
 export const ItemDetailModal = memo(function ItemDetailModal({
@@ -35,9 +37,10 @@ export const ItemDetailModal = memo(function ItemDetailModal({
   onToggleSave,
   onStatusChange,
   onDeleteItem,
+  onOpenChat,
 }: ItemDetailModalProps) {
   const { colors, isDark } = useTheme();
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const [isUpdating, setIsUpdating] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -46,13 +49,13 @@ export const ItemDetailModal = memo(function ItemDetailModal({
   const isOwner = Boolean(user?.id && item.user_id === user.id);
   const isLost = item.type === 'lost';
   const isResolved = item.status === 'resolved';
+  const displayImage = resolveMediaUrl(item.image_url || item.image_key);
   const phoneNumber = item.phone_number || item.reporter?.phone;
-  const email = item.reporter?.email;
 
   const reporterName =
     item.reporter?.full_name?.trim() ||
     item.reporter?.username?.trim() ||
-    (email ? email.split('@')[0] : 'Campus Student');
+    'Campus Student';
 
   const handleShare = async () => {
     try {
@@ -72,10 +75,19 @@ export const ItemDetailModal = memo(function ItemDetailModal({
     });
   };
 
-  const handleEmail = () => {
-    if (!email) return;
-    Linking.openURL(`mailto:${email}?subject=Regarding ${item.title} on TemariCom`).catch(() => {
-      Alert.alert('Unable to email', 'Could not open mail client on this device.');
+  const handleOpenDM = () => {
+    const targetUserId = item.user_id || item.reporter?.id;
+    if (!targetUserId) {
+      Alert.alert('Notice', 'Cannot contact reporter directly.');
+      return;
+    }
+
+    onClose();
+    onOpenChat?.({
+      id: targetUserId,
+      username: item.reporter?.username,
+      full_name: reporterName,
+      avatar_url: item.reporter?.avatar_url,
     });
   };
 
@@ -154,7 +166,7 @@ export const ItemDetailModal = memo(function ItemDetailModal({
                     ? colors.danger
                     : isDark ? '#829BE3' : colors.active,
                 }}
-                className="text-xs font-bold uppercase tracking-wider"
+                className="text-sm font-bold uppercase tracking-wider"
               >
                 {isResolved ? 'Resolved' : item.type}
               </Text>
@@ -189,7 +201,7 @@ export const ItemDetailModal = memo(function ItemDetailModal({
           showsVerticalScrollIndicator={false}
         >
           {/* Main Photo Banner or Category Banner */}
-          {item.image_url ? (
+          {displayImage ? (
             <View
               style={{
                 borderColor: colors.border,
@@ -198,7 +210,7 @@ export const ItemDetailModal = memo(function ItemDetailModal({
               className="w-full h-64 rounded-2xl overflow-hidden mb-4 border"
             >
               <Image
-                source={{ uri: item.image_url }}
+                source={{ uri: displayImage }}
                 style={{ width: '100%', height: '100%' }}
                 contentFit="cover"
                 transition={200}
@@ -217,7 +229,7 @@ export const ItemDetailModal = memo(function ItemDetailModal({
                 size={48}
                 color={colors.textSecondary}
               />
-              <Text style={{ color: colors.textSecondary }} className="text-xs mt-2 font-medium">
+              <Text style={{ color: colors.textSecondary }} className="text-sm mt-2 font-medium">
                 No photo provided for this item
               </Text>
             </View>
@@ -226,7 +238,7 @@ export const ItemDetailModal = memo(function ItemDetailModal({
           {/* Title */}
           <Text
             style={{ color: colors.textPrimary }}
-            className="text-xl font-bold mb-2 leading-tight"
+            className="text-2xl font-bold mb-2.5 leading-snug"
           >
             {item.title}
           </Text>
@@ -241,8 +253,8 @@ export const ItemDetailModal = memo(function ItemDetailModal({
           >
             {item.location ? (
               <View className="flex-row items-center mr-4">
-                <Ionicons name="location-outline" size={16} color={colors.iconSecondary} />
-                <Text style={{ color: colors.textSecondary }} className="text-xs ml-1.5 font-medium">
+                <Ionicons name="location-outline" size={18} color={colors.iconSecondary} />
+                <Text style={{ color: colors.textSecondary }} className="text-sm ml-1.5 font-medium">
                   {item.location}
                 </Text>
               </View>
@@ -250,8 +262,8 @@ export const ItemDetailModal = memo(function ItemDetailModal({
 
             {item.event_date ? (
               <View className="flex-row items-center mr-4">
-                <Ionicons name="calendar-outline" size={16} color={colors.iconSecondary} />
-                <Text style={{ color: colors.textSecondary }} className="text-xs ml-1.5 font-medium">
+                <Ionicons name="calendar-outline" size={18} color={colors.iconSecondary} />
+                <Text style={{ color: colors.textSecondary }} className="text-sm ml-1.5 font-medium">
                   {item.event_date}
                 </Text>
               </View>
@@ -259,8 +271,8 @@ export const ItemDetailModal = memo(function ItemDetailModal({
 
             {item.category ? (
               <View className="flex-row items-center">
-                <Ionicons name="pricetag-outline" size={16} color={colors.iconSecondary} />
-                <Text style={{ color: colors.textSecondary }} className="text-xs ml-1.5 font-medium capitalize">
+                <Ionicons name="pricetag-outline" size={18} color={colors.iconSecondary} />
+                <Text style={{ color: colors.textSecondary }} className="text-sm ml-1.5 font-medium capitalize">
                   {item.category.replace('_', ' ')}
                 </Text>
               </View>
@@ -272,13 +284,13 @@ export const ItemDetailModal = memo(function ItemDetailModal({
             <View className="mb-5">
               <Text
                 style={{ color: colors.textSecondary }}
-                className="text-xs uppercase font-bold tracking-wider mb-1.5"
+                className="text-sm uppercase font-bold tracking-wider mb-2"
               >
                 Description
               </Text>
               <Text
                 style={{ color: colors.textPrimary }}
-                className="text-sm leading-relaxed"
+                className="text-base leading-relaxed"
               >
                 {item.description}
               </Text>
@@ -289,7 +301,7 @@ export const ItemDetailModal = memo(function ItemDetailModal({
           <View className="mb-6">
             <Text
               style={{ color: colors.textSecondary }}
-              className="text-xs uppercase font-bold tracking-wider mb-2"
+              className="text-sm uppercase font-bold tracking-wider mb-2"
             >
               Reported By
             </Text>
@@ -308,14 +320,14 @@ export const ItemDetailModal = memo(function ItemDetailModal({
                 <View className="ml-3 flex-1">
                   <Text
                     style={{ color: colors.textPrimary }}
-                    className="text-sm font-bold"
+                    className="text-base font-bold"
                     numberOfLines={1}
                   >
                     {reporterName}
                   </Text>
                   <Text
                     style={{ color: colors.textSecondary }}
-                    className="text-xs mt-0.5"
+                    className="text-sm mt-0.5"
                     numberOfLines={1}
                   >
                     {item.reporter?.username ? `@${item.reporter.username}` : 'Campus Student'}
@@ -325,35 +337,42 @@ export const ItemDetailModal = memo(function ItemDetailModal({
             </View>
           </View>
 
-          {/* Contact Action Buttons */}
-          <View className="flex-row gap-3 mb-6">
-            {phoneNumber ? (
-              <Pressable
-                onPress={handleCall}
-                style={{ backgroundColor: colors.active }}
-                className="flex-1 py-3.5 rounded-xl flex-row items-center justify-center gap-2 active:opacity-90"
-              >
-                <Ionicons name="call" size={18} color={colors.activeText} />
-                <Text style={{ color: colors.activeText }} className="font-bold text-sm">Call Reporter</Text>
-              </Pressable>
-            ) : null}
+          {/* Contact Action Buttons (Hidden on user's own post) */}
+          {!isOwner ? (
+            <View className="flex-row gap-3 mb-6">
+              {phoneNumber ? (
+                <Pressable
+                  onPress={handleCall}
+                  style={{ backgroundColor: colors.active }}
+                  className="flex-1 py-3.5 rounded-xl flex-row items-center justify-center gap-2 active:opacity-90"
+                >
+                  <Ionicons name="call" size={18} color={colors.activeText} />
+                  <Text style={{ color: colors.activeText }} className="font-bold text-base">Call</Text>
+                </Pressable>
+              ) : null}
 
-            {email ? (
               <Pressable
-                onPress={handleEmail}
+                onPress={handleOpenDM}
                 style={{
-                  backgroundColor: colors.surface,
+                  backgroundColor: phoneNumber ? colors.surface : colors.active,
                   borderColor: colors.border,
                 }}
-                className="flex-1 py-3.5 rounded-xl border flex-row items-center justify-center gap-2 active:opacity-90"
+                className={`flex-1 py-3.5 rounded-xl ${phoneNumber ? 'border' : ''} flex-row items-center justify-center gap-2 active:opacity-90`}
               >
-                <Ionicons name="mail" size={18} color={colors.textPrimary} />
-                <Text style={{ color: colors.textPrimary }} className="font-bold text-sm">
-                  Email
+                <Ionicons
+                  name="chatbubbles-outline"
+                  size={19}
+                  color={phoneNumber ? colors.textPrimary : colors.activeText}
+                />
+                <Text
+                  style={{ color: phoneNumber ? colors.textPrimary : colors.activeText }}
+                  className="font-bold text-base"
+                >
+                  DM
                 </Text>
               </Pressable>
-            ) : null}
-          </View>
+            </View>
+          ) : null}
 
           {/* Owner Actions */}
           {isOwner ? (
@@ -366,7 +385,7 @@ export const ItemDetailModal = memo(function ItemDetailModal({
             >
               <Text
                 style={{ color: colors.textPrimary }}
-                className="text-xs uppercase font-bold tracking-wider mb-3"
+                className="text-sm uppercase font-bold tracking-wider mb-3"
               >
                 Owner Controls
               </Text>
@@ -383,7 +402,7 @@ export const ItemDetailModal = memo(function ItemDetailModal({
                 >
                   <Text
                     style={{ color: isResolved ? colors.activeText : colors.textPrimary }}
-                    className="text-xs font-bold"
+                    className="text-sm font-bold"
                   >
                     {isResolved ? '✓ Marked Resolved' : 'Mark as Resolved'}
                   </Text>
@@ -395,7 +414,7 @@ export const ItemDetailModal = memo(function ItemDetailModal({
                   style={{ backgroundColor: 'rgba(229,57,53,0.12)' }}
                   className="px-4 py-3 rounded-xl items-center justify-center active:opacity-90"
                 >
-                  <Text style={{ color: colors.danger }} className="text-xs font-bold">
+                  <Text style={{ color: colors.danger }} className="text-sm font-bold">
                     Delete Post
                   </Text>
                 </Pressable>
