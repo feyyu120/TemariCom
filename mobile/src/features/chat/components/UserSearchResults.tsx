@@ -4,6 +4,7 @@ import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme';
 import { SkeletonCircle, SkeletonText } from '@/components/common/Skeleton';
+import { resolveAvatarUrl } from '@/features/profiles/utils/avatarUrl';
 import { UserSearchResult } from '../types';
 import { getInitials } from '../utils/chatUtils';
 
@@ -82,62 +83,68 @@ export const UserSearchResults: React.FC<UserSearchResultsProps> = ({
         Students & Contacts ({results.length})
       </Text>
 
-      {results.map((user) => (
-        <TouchableOpacity
-          key={user.id}
-          onPress={() => onSelectUser(user)}
-          disabled={isCreatingChat}
-          activeOpacity={0.7}
-          className="flex-row items-center justify-between py-3 border-b border-border-light/40 dark:border-border/40"
-        >
-          <View className="flex-row items-center flex-1 mr-3">
-            {/* User Avatar */}
-            <View className="w-12 h-12 rounded-full overflow-hidden bg-gray-200 dark:bg-gray-800 items-center justify-center mr-3">
-              {user.avatar_url ? (
-                <Image
-                  source={{ uri: user.avatar_url }}
-                  className="w-full h-full"
-                  contentFit="cover"
-                />
-              ) : (
-                <Text
-                  style={{ color: colors.textPrimary }}
-                  className="font-bold text-base"
-                >
-                  {getInitials(user.full_name || user.username)}
-                </Text>
-              )}
-            </View>
+      {results.map((user) => {
+        const resolvedAvatar = resolveAvatarUrl(user.avatar_url || (user as any).avatar_key);
 
-            {/* User Details */}
-            <View className="flex-1">
-              <View className="flex-row items-center">
-                <Text
-                  numberOfLines={1}
-                  style={{ color: colors.textPrimary }}
-                  className="font-semibold text-sm"
-                >
-                  {user.full_name || user.username}
-                </Text>
+        return (
+          <TouchableOpacity
+            key={user.id}
+            onPress={() => onSelectUser(user)}
+            disabled={isCreatingChat}
+            activeOpacity={0.7}
+            className="flex-row items-center justify-between py-3 border-b border-border-light/40 dark:border-border/40"
+          >
+            <View className="flex-row items-center flex-1 mr-3">
+              {/* User Avatar */}
+              <View className="w-12 h-12 rounded-full overflow-hidden bg-gray-200 dark:bg-gray-800 items-center justify-center mr-3">
+                {resolvedAvatar ? (
+                  <Image
+                    source={{ uri: resolvedAvatar }}
+                    style={{ width: '100%', height: '100%', borderRadius: 24 }}
+                    contentFit="cover"
+                    transition={150}
+                    cachePolicy="memory-disk"
+                  />
+                ) : (
+                  <Text
+                    style={{ color: colors.textPrimary }}
+                    className="font-bold text-base"
+                  >
+                    {getInitials(user.full_name || user.username)}
+                  </Text>
+                )}
               </View>
 
-              <Text
-                style={{ color: colors.textSecondary }}
-                className="text-xs mt-0.5"
-              >
-                @{user.username}
-              </Text>
-            </View>
-          </View>
+              {/* User Details */}
+              <View className="flex-1">
+                <View className="flex-row items-center">
+                  <Text
+                    numberOfLines={1}
+                    style={{ color: colors.textPrimary }}
+                    className="font-semibold text-sm"
+                  >
+                    {user.full_name || user.username}
+                  </Text>
+                </View>
 
-          {/* Chat Icon or Mini Action */}
-          <Ionicons
-            name="chatbubble-ellipses-outline"
-            size={20}
-            color={colors.iconSecondary}
-          />
-        </TouchableOpacity>
-      ))}
+                <Text
+                  style={{ color: colors.textSecondary }}
+                  className="text-xs mt-0.5"
+                >
+                  @{user.username}
+                </Text>
+              </View>
+            </View>
+
+            {/* Chat Icon or Mini Action */}
+            <Ionicons
+              name="chatbubble-ellipses-outline"
+              size={20}
+              color={colors.iconSecondary}
+            />
+          </TouchableOpacity>
+        );
+      })}
     </View>
   );
 };
