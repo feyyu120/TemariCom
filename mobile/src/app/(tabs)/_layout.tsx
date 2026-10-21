@@ -104,6 +104,14 @@ export default function TabsLayout() {
         }}
       />
 
+      {/* Hidden Lost & Found Tab (Accessible via SideBar & Create) */}
+      <Tabs.Screen
+        name="lostfound"
+        options={{
+          href: null,
+        }}
+      />
+
       {/* 4. CHAT TAB (With Red Unread Badge) */}
       <Tabs.Screen
         name="chat"
