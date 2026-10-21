@@ -14,21 +14,23 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { Conversation, DirectChatModal, chatApiService } from '@/features/chat';
-import { LostFoundListSkeleton } from '@/components/common';
+import { LostFoundListSkeleton, ScreenContainer } from '@/components/common';
 import {
-  ItemDetailModal,
   ItemFilterQuery,
-  LostFoundCard,
   LostFoundItem,
   LostFoundType,
-  PostItemModal,
-  SavedItemsModal,
-  YourPostsModal,
+} from '../types';
+import { LostFoundCard } from '../components/LostFoundCard';
+import { ItemDetailModal } from '../components/ItemDetailModal';
+import { PostItemModal } from '../components/PostItemModal';
+import { SavedItemsModal } from '../components/SavedItemsModal';
+import { YourPostsModal } from '../components/YourPostsModal';
+import {
   useDeleteLostFoundItem,
   useLostFoundItems,
   useSavedLostFound,
   useUpdateLostFoundItem,
-} from '@/features/lostfound';
+} from '../hooks/useLostFoundQuery';
 import { useTheme } from '@/theme';
 
 export default function LostFoundScreen() {
@@ -181,11 +183,12 @@ export default function LostFoundScreen() {
   }, [items, user]);
 
   return (
-    <SafeAreaView
-      style={{ backgroundColor: colors.background }}
-      className="flex-1"
-      edges={['top']}
-    >
+    <ScreenContainer activeItem="Lost Item">
+      <SafeAreaView
+        style={{ backgroundColor: colors.background }}
+        className="flex-1"
+        edges={['top']}
+      >
       {/* 1. Top Header */}
       <View className="flex-row items-center justify-between px-5 pt-3 pb-2">
         <Text
@@ -602,6 +605,7 @@ export default function LostFoundScreen() {
         }}
       />
     </SafeAreaView>
+  </ScreenContainer>
   );
 }
 
