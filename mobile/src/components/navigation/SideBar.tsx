@@ -651,7 +651,7 @@ export const SideBar = memo(function SideBar({
               <MenuItem
                 icon="search-outline"
                 title="Lost Item"
-                onPress={() => handleNavigate('/lostfound')}
+                onPress={() => handleNavigate('/(tabs)/lostfound')}
                 iconColor={iconColor}
                 textColor={textColor}
               />

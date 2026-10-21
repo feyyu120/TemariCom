@@ -5,6 +5,11 @@ import { ENV } from '@/config/env';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import {
+  detectImageMetadata,
+  uploadToPresignedUrl,
+  resolveMediaUrl,
+} from '@/services/storage/imageUploadService';
+import {
   LostFoundItem,
   ItemListResponse,
   CreateItemPayload,
@@ -15,6 +20,23 @@ import {
 
 const SAVED_BOOKMARKS_KEY = 'temaricom_saved_lostfound_ids';
 let memoryBookmarks: string[] = [];
+
+/**
+ * Ensures relative storage keys are resolved to full CDN URLs on the client.
+ */
+function normalizeLostFoundItem(item: any): LostFoundItem {
+  if (!item || typeof item !== 'object') return item;
+  return {
+    ...item,
+    image_url: resolveMediaUrl(item.image_url || item.image_key) || undefined,
+    reporter: item.reporter
+      ? {
+          ...item.reporter,
+          avatar_url: resolveMediaUrl(item.reporter.avatar_url) || undefined,
+        }
+      : undefined,
+  };
+}
 
 export const lostFoundService = {
   /**
@@ -46,13 +68,13 @@ export const lostFoundService = {
       const resData = res.data;
       if (resData) {
         if (Array.isArray(resData.data)) {
-          items = resData.data;
+          items = resData.data.map(normalizeLostFoundItem);
           if (resData.pagination) pagination = resData.pagination;
         } else if (Array.isArray(resData.items)) {
-          items = resData.items;
+          items = resData.items.map(normalizeLostFoundItem);
           if (resData.pagination) pagination = resData.pagination;
         } else if (Array.isArray(resData)) {
-          items = resData;
+          items = resData.map(normalizeLostFoundItem);
           pagination.total = items.length;
         }
       }
@@ -81,7 +103,7 @@ export const lostFoundService = {
     const res = await apiClient.get<LostFoundItem>(ENDPOINTS.LOST_FOUND.ITEM_BY_ID(id), {
       requiresAuth: false,
     });
-    return res.data;
+    return normalizeLostFoundItem(res.data);
   },
 
   /**
@@ -93,7 +115,8 @@ export const lostFoundService = {
       payload,
       { requiresAuth: true }
     );
-    return res.data?.data || res.data;
+    const raw = res.data?.data || res.data;
+    return normalizeLostFoundItem(raw);
   },
 
   /**
@@ -105,7 +128,8 @@ export const lostFoundService = {
       payload,
       { requiresAuth: true }
     );
-    return res.data?.data || res.data;
+    const raw = res.data?.data || res.data;
+    return normalizeLostFoundItem(raw);
   },
 
   /**
@@ -118,49 +142,35 @@ export const lostFoundService = {
   },
 
   /**
-   * Uploads an image file to the backend multipart upload endpoint.
+   * Uploads an image file for a Lost & Found item directly to Cloudflare R2 using a presigned PUT URL.
+   * Completely bypasses FormData / Blob polyfill issues and "Unsupported FormDataPart implementation" errors.
    */
-  async uploadPhoto(fileUri: string): Promise<{ key: string; public_url: string }> {
-    const token = await tokenStorage.getSessionToken();
-    const cleanUri = Platform.OS === 'ios' ? fileUri.replace('file://', '') : fileUri;
-    const filename = fileUri.split('/').pop() || 'photo.jpg';
-    const match = /\.(\w+)$/.exec(filename);
-    const ext = match ? match[1].toLowerCase() : 'jpg';
-    const mimeType = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+  async uploadPhoto(fileUri: string, mimeType?: string): Promise<{ key: string; public_url: string }> {
+    const meta = detectImageMetadata(fileUri, mimeType);
 
-    const formData = new FormData();
-    formData.append('image', {
-      uri: cleanUri,
-      name: filename,
-      type: mimeType,
-    } as any);
+    // 1. Request presigned upload URL from backend
+    const presignRes = await apiClient.post<any>(
+      ENDPOINTS.LOST_FOUND.UPLOAD_URL,
+      {
+        extension: meta.extension,
+        content_type: meta.contentType,
+      },
+      { requiresAuth: true }
+    );
 
-    const headers: Record<string, string> = {};
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
+    const presign = presignRes.data?.data || presignRes.data;
+    if (!presign?.upload_url || !presign?.key) {
+      throw new Error(presignRes.data?.error || 'Failed to authorize photo upload');
     }
 
-    const cleanBaseUrl = ENV.API_BASE_URL.replace(/\/+$/, '');
-    const res = await fetch(`${cleanBaseUrl}${ENDPOINTS.LOST_FOUND.UPLOAD}`, {
-      method: 'POST',
-      headers,
-      body: formData,
-    });
+    // 2. Stream binary directly to Cloudflare R2
+    await uploadToPresignedUrl(presign.upload_url, fileUri, meta.contentType, meta.filename);
 
-    if (!res.ok) {
-      const errText = await res.text();
-      throw new Error(`Failed to upload photo (${res.status}): ${errText}`);
-    }
-
-    const json = await res.json();
-    if (json.success && json.data) {
-      return {
-        key: json.data.key,
-        public_url: json.data.public_url || json.data.url,
-      };
-    }
-
-    throw new Error('Unexpected response from upload endpoint');
+    const publicUrl = presign.public_url || resolveMediaUrl(presign.key) || '';
+    return {
+      key: presign.key,
+      public_url: publicUrl,
+    };
   },
 
   /**

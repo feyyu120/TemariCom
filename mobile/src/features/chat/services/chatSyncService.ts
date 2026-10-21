@@ -87,6 +87,26 @@ export const chatSyncService = {
    *   fetch when it is null/undefined (brand-new chat with no history yet).
    * @param forceRefresh  Force fetching latest state from server even if local timestamp matches.
    */
+  /**
+   * Pre-load recent messages into TanStack Query & SQLite on app launch.
+   * Loads from SQLite first (0ms latency, 0 network requests).
+   * Only calls server if SQLite is missing messages or behind last_message_at.
+   */
+  async preloadRecentMessages(conversations: Conversation[], limit = 50): Promise<void> {
+    if (!currentUserId || !Array.isArray(conversations) || conversations.length === 0) return;
+
+    // Filter conversations that have valid IDs (skip pending ones)
+    const activeConvs = conversations
+      .filter((c) => Boolean(c.id && !c.id.startsWith('pending-')))
+      .slice(0, 10);
+
+    await Promise.allSettled(
+      activeConvs.map((conv) =>
+        this.syncConversationMessages(conv.id, limit, conv.last_message_at, false)
+      )
+    );
+  },
+
   async syncConversationMessages(
     conversationId: string,
     limit = 50,
@@ -94,6 +114,19 @@ export const chatSyncService = {
     forceRefresh = false
   ): Promise<MessagesPage> {
     const queryKey = chatQueryKeys.messages(conversationId, limit);
+
+    // 0. TanStack Query in-memory check (instant return without SQLite or network)
+    const existingCache = queryClient.getQueryData<MessagesPage>(queryKey);
+    if (!forceRefresh && existingCache && Array.isArray(existingCache.messages) && existingCache.messages.length > 0) {
+      if (!conversationLastMessageAt) {
+        return existingCache;
+      }
+      const newestCacheTime = new Date(existingCache.messages[0].created_at).getTime();
+      const serverLastTime = new Date(conversationLastMessageAt).getTime();
+      if (newestCacheTime >= serverLastTime - 1000) {
+        return existingCache;
+      }
+    }
 
     // 1. Read local SQLite messages immediately for 0ms initial render
     let localMessages: ChatMessage[] = [];
@@ -137,8 +170,8 @@ export const chatSyncService = {
       const newestLocalTime = new Date(localMessages[0].created_at).getTime();
       const serverLastTime = new Date(conversationLastMessageAt).getTime();
 
-      // SQLite is already up-to-date with the latest server state
-      if (newestLocalTime >= serverLastTime) {
+      // SQLite is already up-to-date with the latest server state (with 1s clock tolerance)
+      if (newestLocalTime >= serverLastTime - 1000) {
         if (__DEV__) {
           console.log('[chatSyncService] SQLite cache is up-to-date for', conversationId, '— skipping server fetch');
         }
@@ -283,6 +316,18 @@ export const chatSyncService = {
     queryClient.setQueryData<MessagesPage>(messagesQueryKey, (old) => {
       if (!old) return { messages: [message], has_more: false };
       if (old.messages.some((m) => m.id === message.id)) return old;
+
+      const tempIndex = old.messages.findIndex(
+        (m) =>
+          m.id.startsWith('temp-') &&
+          (m.content === message.content || m.sender_id === message.sender_id)
+      );
+      if (tempIndex !== -1) {
+        const updated = [...old.messages];
+        updated[tempIndex] = message;
+        return { ...old, messages: updated };
+      }
+
       return {
         ...old,
         messages: [message, ...old.messages],

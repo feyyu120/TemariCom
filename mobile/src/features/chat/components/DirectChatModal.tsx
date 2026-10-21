@@ -1,9 +1,10 @@
+import { Image } from 'expo-image';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   FlatList,
-  Image,
+  // expo-image used
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -27,6 +28,7 @@ import { chatSyncService } from '../services/chatSyncService';
 import { chatWebSocketService } from '../services/chatWebSocketService';
 import { ChatMessage, Conversation } from '../types';
 import { formatMessageTime, getInitials } from '../utils/chatUtils';
+import { resolveAvatarUrl } from '@/features/profiles/utils/avatarUrl';
 import { MessageActionModal } from './MessageActionModal';
 
 interface DirectChatModalProps {
@@ -70,6 +72,7 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
   const flatListRef = useRef<FlatList>(null);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const conversationId = conversation?.id;
+  const isPendingConversation = Boolean(conversationId && conversationId.startsWith('pending-'));
 
   const isMyMessage = useCallback(
     (msg: ChatMessage | null | undefined): boolean => {
@@ -81,19 +84,20 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
     [currentUser?.id]
   );
 
-  const messagesQueryKey = conversationId
+  const messagesQueryKey = (conversationId && !isPendingConversation)
     ? chatQueryKeys.messages(conversationId, 50)
     : (['chat', 'messages', 'disabled'] as const);
 
   const messagesQuery = useQuery({
     queryKey: messagesQueryKey,
     queryFn: () =>
-      chatSyncService.syncConversationMessages(conversationId!, 50, conversation?.last_message_at, true),
-    enabled: isVisible && Boolean(conversationId),
-    staleTime: 0,           // Always consider data stale so edits/deletes from offline period are fetched
+      chatSyncService.syncConversationMessages(conversationId!, 50, conversation?.last_message_at, false),
+    enabled: isVisible && Boolean(conversationId) && !isPendingConversation,
+    staleTime: 5 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
     refetchOnWindowFocus: false,
-    refetchOnMount: 'always', // Re-fetch from server every time the modal opens
+    refetchOnMount: false,
+    refetchOnReconnect: false,
   });
 
   const messages: ChatMessage[] = useMemo(() => {
@@ -114,7 +118,8 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
     conversation?.title ||
     conversation?.peer?.username ||
     'Chat';
-  const avatarUrl = conversation?.peer?.avatar_url || conversation?.avatar_url;
+  const rawAvatar = conversation?.peer?.avatar_url || (conversation?.peer as any)?.avatar_key || conversation?.avatar_url || conversation?.avatar_key;
+  const avatarUrl = resolveAvatarUrl(rawAvatar);
   const isOnline = conversation?.peer?.is_online;
 
   // Cleanup typing timeout on component unmount
@@ -137,7 +142,7 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
   const readSentRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (isVisible && conversationId) {
+    if (isVisible && conversationId && !isPendingConversation) {
       const unread = conversation?.unread_count ?? 0;
       if (unread > 0 && readSentRef.current !== conversationId) {
         readSentRef.current = conversationId;
@@ -160,7 +165,7 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
 
   // Real-time WebSocket subscriptions
   useEffect(() => {
-    if (!isVisible || !conversationId) return;
+    if (!isVisible || !conversationId || isPendingConversation) return;
 
     // 1. New message
     const unsubNewMsg = chatWebSocketService.on('chat:new_message', (msg: ChatMessage) => {
@@ -284,7 +289,7 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
 
   const handleTextChange = (text: string) => {
     setInputText(text);
-    if (!conversation?.id) return;
+    if (!conversation?.id || conversation.id.startsWith('pending-')) return;
 
     chatWebSocketService.sendTyping(conversation.id, text.trim().length > 0);
 
@@ -542,6 +547,25 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
 
     if (!messageContent || !conversation?.id) return;
 
+    let targetConvId = conversation.id;
+    if (targetConvId.startsWith('pending-')) {
+      const peerId = conversation.peer?.id;
+      if (!peerId) return;
+
+      setIsSending(true);
+      try {
+        const createdConv = await chatApiService.createDirectConversation(peerId);
+        if (createdConv?.id) {
+          targetConvId = createdConv.id;
+          conversation.id = createdConv.id;
+        }
+      } catch (err: any) {
+        setIsSending(false);
+        Alert.alert('Chat Error', err?.message || 'Could not initiate conversation with student.');
+        return;
+      }
+    }
+
     setIsSending(true);
     setInputText('');
 
@@ -553,12 +577,12 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
     setForwardedMessage(null);
     onClearInitialForward?.();
 
-    chatWebSocketService.sendTyping(conversation.id, false);
+    chatWebSocketService.sendTyping(targetConvId, false);
 
     const tempId = `temp-${Date.now()}`;
     const optimisticMsg: ChatMessage = {
       id: tempId,
-      conversation_id: conversation.id,
+      conversation_id: targetConvId,
       sender_id: currentUser?.id || 'me',
       content: messageContent,
       message_type: 'text',
@@ -580,7 +604,7 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
     // 1. Persist to SQLite & update TanStack Query as pending
     try {
       await chatSyncService.handleOutgoingOptimisticMessage(optimisticMsg);
-      onMessageSent?.(conversation.id, messageContent, optimisticMsg.created_at);
+      onMessageSent?.(targetConvId, messageContent, optimisticMsg.created_at);
     } catch (optErr) {
       if (__DEV__) console.warn('[DirectChatModal] Failed to save optimistic message:', optErr);
     }
@@ -588,7 +612,7 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
     try {
       // 2. Send to server via REST API
       const serverMsg = await chatApiService.sendMessage(
-        conversation.id,
+        targetConvId,
         messageContent,
         'text',
         {
@@ -714,7 +738,13 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
               <View className="relative mr-3">
                 <View className="w-10 h-10 rounded-full overflow-hidden bg-gray-200 dark:bg-gray-800 items-center justify-center">
                   {avatarUrl ? (
-                    <Image source={{ uri: avatarUrl }} className="w-full h-full" resizeMode="cover" />
+                    <Image
+                      source={{ uri: avatarUrl }}
+                      style={{ width: '100%', height: '100%', borderRadius: 20 }}
+                      contentFit="cover"
+                      transition={150}
+                      cachePolicy="memory-disk"
+                    />
                   ) : (
                     <Ionicons
                       name="person"
@@ -1192,18 +1222,6 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
                 <Ionicons
                   name="attach-outline"
                   size={23}
-                  color={colors.textSecondary}
-                />
-              </TouchableOpacity>
-
-              {/* Camera Icon */}
-              <TouchableOpacity
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                style={styles.pillIconBtn}
-              >
-                <Ionicons
-                  name="camera-outline"
-                  size={22}
                   color={colors.textSecondary}
                 />
               </TouchableOpacity>

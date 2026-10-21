@@ -1,7 +1,7 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
+import { Image } from 'expo-image';
 import {
   ActivityIndicator,
-  Image,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
@@ -21,6 +21,7 @@ import { User } from '@/features/auth/types';
 import { StudyLevel, UpdateProfileInput, FullProfileResponse } from '../types';
 import { profileService } from '../services/profileService';
 import { promptAvatarSelection } from '../utils/avatarPicker';
+import { resolveAvatarUrl } from '../utils/avatarUrl';
 
 interface EditProfileModalProps {
   visible: boolean;
@@ -98,9 +99,9 @@ export const EditProfileModal = memo(function EditProfileModal({
       setUsername(initialProfile.user?.username || initialUser?.username || '');
       setPhone(initialProfile.user?.phone || initialUser?.phone || '');
       setFullName(initialProfile.user?.full_name || initialUser?.full_name || '');
-      const av = initialProfile.user?.avatar_url || initialUser?.avatar_url || '';
+      const av = initialProfile?.user?.avatar_url || initialProfile?.user?.avatar_key || initialUser?.avatar_url || (initialUser as any)?.avatar_key || "";
       setAvatarUrl(av);
-      setPreviewAvatarUrl(av);
+      setPreviewAvatarUrl(resolveAvatarUrl(av) || av);
       setBio(initialProfile.user?.bio || initialUser?.bio || '');
 
       if (initialProfile.student_profile) {
@@ -120,9 +121,9 @@ export const EditProfileModal = memo(function EditProfileModal({
       setUsername(initialUser.username || '');
       setPhone(initialUser.phone || '');
       setFullName(initialUser.full_name || '');
-      const av = initialUser.avatar_url || '';
+      const av = initialUser?.avatar_url || (initialUser as any)?.avatar_key || "";
       setAvatarUrl(av);
-      setPreviewAvatarUrl(av);
+      setPreviewAvatarUrl(resolveAvatarUrl(av) || av);
       setBio(initialUser.bio || '');
       setInstitutionName('');
       setDepartmentName('');
@@ -153,18 +154,7 @@ export const EditProfileModal = memo(function EditProfileModal({
       setIsUploadingAvatar(true);
       setPreviewAvatarUrl(picked.uri); // Instant optimistic preview
 
-      const presign = await profileService.getAvatarPresignedUrl(
-        picked.extension,
-        picked.mimeType
-      );
-      await profileService.uploadAvatarToR2(
-        presign.upload_url,
-        picked.uri,
-        picked.mimeType
-      );
-
-      setAvatarUrl(presign.key);
-      setPreviewAvatarUrl(presign.public_url);
+      const uploadResult = await profileService.uploadAvatar(picked.uri, picked.mimeType, picked.extension); setAvatarUrl(uploadResult.key); setPreviewAvatarUrl(uploadResult.public_url);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     } catch (err: any) {
       console.error('[EditProfileModal] Avatar upload failed:', err);
@@ -187,7 +177,7 @@ export const EditProfileModal = memo(function EditProfileModal({
         username: username.trim() || undefined,
         phone: phone.trim() || undefined,
         full_name: fullName.trim() || undefined,
-        avatar_url: avatarUrl.trim() || undefined,
+        avatar_url: avatarUrl.trim() || undefined, avatar_key: avatarUrl.trim() || undefined,
         bio: bio.trim() || undefined,
         study_level: studyLevel,
         academic_year: academicYear,
@@ -331,9 +321,11 @@ export const EditProfileModal = memo(function EditProfileModal({
                   >
                     {previewAvatarUrl ? (
                       <Image
-                        source={{ uri: previewAvatarUrl }}
-                        className="w-full h-full"
-                        resizeMode="cover"
+                        source={{ uri: resolveAvatarUrl(previewAvatarUrl) || previewAvatarUrl }}
+                        style={{ width: '100%', height: '100%', borderRadius: 48 }}
+                        contentFit="cover"
+                        transition={150}
+                        cachePolicy="memory-disk"
                       />
                     ) : (
                       <Ionicons
@@ -727,3 +719,5 @@ export const EditProfileModal = memo(function EditProfileModal({
 });
 
 export default EditProfileModal;
+
+
