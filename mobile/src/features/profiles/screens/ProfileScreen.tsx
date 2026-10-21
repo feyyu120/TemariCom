@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Pressable,
@@ -57,6 +57,29 @@ export default function ProfileScreen() {
   const [settingsModalVisible, setSettingsModalVisible] = useState(false);
   const [authModalVisible, setAuthModalVisible] = useState(false);
   const [premiumModalVisible, setPremiumModalVisible] = useState(false);
+
+  // Computed user profile combining auth user and fetched profile
+  const displayUser = useMemo(() => {
+    const rawAvatar =
+      profileData?.user?.avatar_url ||
+      profileData?.user?.avatar_key ||
+      user?.avatar_url ||
+      (user as any)?.avatar_key ||
+      null;
+
+    return {
+      ...EMPTY_PROFILE.user,
+      ...user,
+      ...profileData?.user,
+      id: profileData?.user?.id || user?.id || '',
+      username: profileData?.user?.username || user?.username || null,
+      full_name: profileData?.user?.full_name || user?.full_name || null,
+      email: profileData?.user?.email || user?.email || null,
+      phone: profileData?.user?.phone || user?.phone || null,
+      avatar_url: rawAvatar,
+      avatar_key: rawAvatar,
+    };
+  }, [user, profileData?.user]);
 
   // User posts state (empty by default; populated from actual user activity)
   const [userPosts, setUserPosts] = useState<FeedPost[]>([]);
@@ -323,7 +346,7 @@ export default function ProfileScreen() {
           >
             {/* 1. Profile Header (Followers, Avatar with Camera, Following, Name, Bio) */}
             <ProfileHeader
-              user={profileData?.user ?? EMPTY_PROFILE.user}
+              user={displayUser}
               socialCounts={profileData?.social_counts ?? EMPTY_PROFILE.social_counts}
               onAvatarPress={handleAvatarPick}
               onCameraPress={handleAvatarPick}
