@@ -28,6 +28,7 @@ import { chatSyncService } from '../services/chatSyncService';
 import { chatWebSocketService } from '../services/chatWebSocketService';
 import { ChatMessage, Conversation } from '../types';
 import { formatMessageTime, getInitials } from '../utils/chatUtils';
+import { resolveAvatarUrl } from '@/features/profiles/utils/avatarUrl';
 import { MessageActionModal } from './MessageActionModal';
 
 interface DirectChatModalProps {
@@ -90,12 +91,13 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
   const messagesQuery = useQuery({
     queryKey: messagesQueryKey,
     queryFn: () =>
-      chatSyncService.syncConversationMessages(conversationId!, 50, conversation?.last_message_at, true),
+      chatSyncService.syncConversationMessages(conversationId!, 50, conversation?.last_message_at, false),
     enabled: isVisible && Boolean(conversationId) && !isPendingConversation,
-    staleTime: 0,           // Always consider data stale so edits/deletes from offline period are fetched
+    staleTime: 5 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
     refetchOnWindowFocus: false,
-    refetchOnMount: 'always', // Re-fetch from server every time the modal opens
+    refetchOnMount: false,
+    refetchOnReconnect: false,
   });
 
   const messages: ChatMessage[] = useMemo(() => {
@@ -116,7 +118,8 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
     conversation?.title ||
     conversation?.peer?.username ||
     'Chat';
-  const avatarUrl = conversation?.peer?.avatar_url || conversation?.avatar_url;
+  const rawAvatar = conversation?.peer?.avatar_url || (conversation?.peer as any)?.avatar_key || conversation?.avatar_url || conversation?.avatar_key;
+  const avatarUrl = resolveAvatarUrl(rawAvatar);
   const isOnline = conversation?.peer?.is_online;
 
   // Cleanup typing timeout on component unmount
@@ -735,7 +738,13 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
               <View className="relative mr-3">
                 <View className="w-10 h-10 rounded-full overflow-hidden bg-gray-200 dark:bg-gray-800 items-center justify-center">
                   {avatarUrl ? (
-                    <Image source={{ uri: avatarUrl }} className="w-full h-full" contentFit="cover" />
+                    <Image
+                      source={{ uri: avatarUrl }}
+                      style={{ width: '100%', height: '100%', borderRadius: 20 }}
+                      contentFit="cover"
+                      transition={150}
+                      cachePolicy="memory-disk"
+                    />
                   ) : (
                     <Ionicons
                       name="person"
@@ -1213,18 +1222,6 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
                 <Ionicons
                   name="attach-outline"
                   size={23}
-                  color={colors.textSecondary}
-                />
-              </TouchableOpacity>
-
-              {/* Camera Icon */}
-              <TouchableOpacity
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                style={styles.pillIconBtn}
-              >
-                <Ionicons
-                  name="camera-outline"
-                  size={22}
                   color={colors.textSecondary}
                 />
               </TouchableOpacity>
