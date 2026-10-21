@@ -33,6 +33,7 @@ export interface UserProfileSummary {
   phone?: string | null;
   full_name?: string | null;
   avatar_url?: string | null;
+  avatar_key?: string | null;
   bio?: string | null;
   is_verified: boolean;
 }
@@ -61,6 +62,7 @@ export interface UpdateProfileInput {
   phone?: string;
   full_name?: string;
   avatar_url?: string;
+  avatar_key?: string;
   bio?: string;
   study_level?: StudyLevel;
   academic_year?: number;
@@ -73,8 +75,5 @@ export interface UpdateProfileInput {
 
 export interface AcademicMeta {
   institution_name?: string;
-  institution_code?: string;
   department_name?: string;
-  department_code?: string;
-  year_label?: string;
 }

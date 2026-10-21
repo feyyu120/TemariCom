@@ -38,7 +38,8 @@ func RegisterRoutes(router fiber.Router, db *pgxpool.Pool, authSvc authService.A
 	group.Get("/campus/:institution_id", profileHandler.ListCampusStudents)
 	group.Get("/:id", profileHandler.GetUserProfile)
 
-	// Cloudflare R2 Avatar Upload Presigned URL
+	// Cloudflare R2 Avatar Upload (Presigned URL & Direct Multipart Upload)
 	group.Post("/avatar/presign", profileHandler.GenerateAvatarUploadURL)
 	group.Post("/avatar/upload-url", profileHandler.GenerateAvatarUploadURL)
+	group.Post("/avatar/upload", profileHandler.UploadAvatar)
 }

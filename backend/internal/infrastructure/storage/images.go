@@ -67,9 +67,8 @@ func (r *R2Client) GenerateAvatarUploadURL(
 	request, err := r.PresignClient.PresignPutObject(
 		ctx,
 		&s3.PutObjectInput{
-			Bucket:      aws.String(r.BucketName),
-			Key:         aws.String(key),
-			ContentType: aws.String(contentType),
+			Bucket: aws.String(r.BucketName),
+			Key:    aws.String(key),
 		},
 		func(options *s3.PresignOptions) {
 			options.Expires = 10 * time.Minute

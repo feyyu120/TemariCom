@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -45,6 +46,9 @@ export function RegisterScreen({
   const isFormValid = agreedToTerms && isValidEmail(email);
 
   const handleSubmit = async () => {
+    if (loading) return;
+    Keyboard.dismiss();
+
     const trimmedEmail = email.trim().toLowerCase();
 
     if (!trimmedEmail) {
@@ -182,7 +186,7 @@ export function RegisterScreen({
                 autoCorrect={false}
                 keyboardType="email-address"
                 returnKeyType="done"
-                onSubmitEditing={isFormValid ? handleSubmit : undefined}
+                onSubmitEditing={() => Keyboard.dismiss()}
                 style={{ color: colors.textPrimary }}
                 className="flex-1 text-base"
                 cursorColor={colors.textPrimary}

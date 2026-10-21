@@ -12,12 +12,63 @@ export interface StoredAccount<T = any> {
   addedAt: number;
 }
 
-function assertNativePlatform(): void {
+// Commented out to enable browser testing and cross-testing with mobile during development
+function assertStoragePlatform(): void {
+  // if (Platform.OS === 'web' && !__DEV__) {
+  //   throw new Error(
+  //     '[tokenStorage] Web session persistence is available only in development builds.'
+  //   );
+  // }
+}
+
+// Web localStorage enables signing up and logging in on browser during development to test chat
+function getStoredItem(key: string): Promise<string | null> {
   if (Platform.OS === 'web') {
-    throw new Error(
-      '[tokenStorage] Insecure web storage disabled. TemariCom strictly supports native iOS and Android secure storage.'
-    );
+    if (typeof localStorage === 'undefined') {
+      return Promise.resolve(null);
+    }
+    try {
+      return Promise.resolve(localStorage.getItem(key));
+    } catch {
+      return Promise.resolve(null);
+    }
   }
+
+  return SecureStore.getItemAsync(key);
+}
+
+function setStoredItem(key: string, value: string): Promise<void> {
+  if (Platform.OS === 'web') {
+    if (typeof localStorage === 'undefined') {
+      return Promise.resolve();
+    }
+    try {
+      localStorage.setItem(key, value);
+    } catch (e) {
+      console.warn('[tokenStorage] localStorage set failed:', e);
+    }
+    return Promise.resolve();
+  }
+
+  return SecureStore.setItemAsync(key, value, {
+    keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK,
+  });
+}
+
+function deleteStoredItem(key: string): Promise<void> {
+  if (Platform.OS === 'web') {
+    if (typeof localStorage === 'undefined') {
+      return Promise.resolve();
+    }
+    try {
+      localStorage.removeItem(key);
+    } catch (e) {
+      console.warn('[tokenStorage] localStorage delete failed:', e);
+    }
+    return Promise.resolve();
+  }
+
+  return SecureStore.deleteItemAsync(key);
 }
 
 export const tokenStorage = {
@@ -25,14 +76,14 @@ export const tokenStorage = {
    * Retrieve all saved accounts.
    */
   async getAccounts<T = any>(): Promise<StoredAccount<T>[]> {
-    assertNativePlatform();
+    assertStoragePlatform();
     try {
-      const raw = await SecureStore.getItemAsync(ACCOUNTS_KEY);
+      const raw = await getStoredItem(ACCOUNTS_KEY);
       if (!raw) return [];
       const parsed = JSON.parse(raw);
       return Array.isArray(parsed) ? parsed : [];
     } catch (error) {
-      console.warn('[tokenStorage] Failed to get accounts from SecureStore:', error);
+      console.warn('[tokenStorage] Failed to get accounts:', error);
       return [];
     }
   },
@@ -41,9 +92,9 @@ export const tokenStorage = {
    * Retrieve active account ID.
    */
   async getActiveAccountId(): Promise<string | null> {
-    assertNativePlatform();
+    assertStoragePlatform();
     try {
-      return await SecureStore.getItemAsync(ACTIVE_ACCOUNT_ID_KEY);
+      return await getStoredItem(ACTIVE_ACCOUNT_ID_KEY);
     } catch (error) {
       console.warn('[tokenStorage] Failed to get active account ID:', error);
       return null;
@@ -58,7 +109,7 @@ export const tokenStorage = {
     account: StoredAccount<T>,
     makeActive = true
   ): Promise<void> {
-    assertNativePlatform();
+    assertStoragePlatform();
     try {
       const currentAccounts = await this.getAccounts<T>();
       const existingIdx = currentAccounts.findIndex(
@@ -73,21 +124,16 @@ export const tokenStorage = {
         updatedAccounts = [...currentAccounts, account];
       }
 
-      await SecureStore.setItemAsync(
-        ACCOUNTS_KEY,
-        JSON.stringify(updatedAccounts)
-      );
+      await setStoredItem(ACCOUNTS_KEY, JSON.stringify(updatedAccounts));
 
       if (makeActive) {
-        await SecureStore.setItemAsync(
-          ACTIVE_ACCOUNT_ID_KEY,
-          account.user.id
-        );
+        await setStoredItem(ACTIVE_ACCOUNT_ID_KEY, account.user.id);
         await this.setSessionToken(account.sessionToken);
         await this.setUserData(account.user);
       }
     } catch (error) {
-      console.warn('[tokenStorage] Failed to save account in SecureStore:', error);
+      console.warn('[tokenStorage] Failed to save account:', error);
+      throw error;
     }
   },
 
@@ -97,13 +143,13 @@ export const tokenStorage = {
   async switchActiveAccount<T extends { id: string }>(
     userId: string
   ): Promise<StoredAccount<T> | null> {
-    assertNativePlatform();
+    assertStoragePlatform();
     try {
       const accounts = await this.getAccounts<T>();
       const target = accounts.find((acc) => acc.user.id === userId);
       if (!target) return null;
 
-      await SecureStore.setItemAsync(ACTIVE_ACCOUNT_ID_KEY, userId);
+      await setStoredItem(ACTIVE_ACCOUNT_ID_KEY, userId);
       await this.setSessionToken(target.sessionToken);
       await this.setUserData(target.user);
       return target;
@@ -120,11 +166,11 @@ export const tokenStorage = {
   async removeAccount<T extends { id: string }>(
     userId: string
   ): Promise<{ remaining: StoredAccount<T>[]; newActive: StoredAccount<T> | null }> {
-    assertNativePlatform();
+    assertStoragePlatform();
     try {
       const accounts = await this.getAccounts<T>();
       const filtered = accounts.filter((acc) => acc.user.id !== userId);
-      await SecureStore.setItemAsync(ACCOUNTS_KEY, JSON.stringify(filtered));
+      await setStoredItem(ACCOUNTS_KEY, JSON.stringify(filtered));
 
       const activeId = await this.getActiveAccountId();
       if (activeId === userId) {
@@ -149,84 +195,84 @@ export const tokenStorage = {
   },
 
   /**
-   * Save session token using hardware-backed native secure storage (Keychain / Keystore).
+   * Save the session token using SecureStore on native or localStorage on web.
    */
   async setSessionToken(token: string): Promise<void> {
-    assertNativePlatform();
+    assertStoragePlatform();
     try {
-      await SecureStore.setItemAsync(SESSION_TOKEN_KEY, token, {
-        keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK,
-      });
+      await setStoredItem(SESSION_TOKEN_KEY, token);
     } catch (error) {
-      console.warn('[tokenStorage] Failed to save session token in SecureStore:', error);
+      console.warn('[tokenStorage] Failed to save session token:', error);
+      throw error;
     }
   },
 
   /**
-   * Retrieve session token from hardware-backed native secure storage.
+   * Retrieve the session token from platform storage.
    */
   async getSessionToken(): Promise<string | null> {
-    assertNativePlatform();
+    assertStoragePlatform();
     try {
-      return await SecureStore.getItemAsync(SESSION_TOKEN_KEY);
+      return await getStoredItem(SESSION_TOKEN_KEY);
     } catch (error) {
-      console.warn('[tokenStorage] Failed to get session token from SecureStore:', error);
+      console.warn('[tokenStorage] Failed to get session token:', error);
       return null;
     }
   },
 
   /**
-   * Remove session token from hardware-backed native secure storage.
+   * Remove the session token from platform storage.
    */
   async removeSessionToken(): Promise<void> {
-    assertNativePlatform();
+    assertStoragePlatform();
     try {
-      await SecureStore.deleteItemAsync(SESSION_TOKEN_KEY);
+      await deleteStoredItem(SESSION_TOKEN_KEY);
     } catch (error) {
-      console.warn('[tokenStorage] Failed to remove session token from SecureStore:', error);
+      console.warn('[tokenStorage] Failed to remove session token:', error);
     }
   },
 
   /**
-   * Save serialized user data in hardware-backed native secure storage.
+   * Save serialized user data in platform storage.
    */
   async setUserData(userData: object): Promise<void> {
-    assertNativePlatform();
+    assertStoragePlatform();
     try {
       const json = JSON.stringify(userData);
-      await SecureStore.setItemAsync(USER_DATA_KEY, json);
+      await setStoredItem(USER_DATA_KEY, json);
     } catch (error) {
-      console.warn('[tokenStorage] Failed to save user data in SecureStore:', error);
+      console.warn('[tokenStorage] Failed to save user data:', error);
+      throw error;
     }
   },
 
   /**
-   * Retrieve serialized user data from hardware-backed native secure storage.
+   * Retrieve serialized user data from platform storage.
    */
   async getUserData<T = any>(): Promise<T | null> {
-    assertNativePlatform();
+    assertStoragePlatform();
     try {
-      const raw = await SecureStore.getItemAsync(USER_DATA_KEY);
+      const raw = await getStoredItem(USER_DATA_KEY);
       if (!raw) return null;
       return JSON.parse(raw) as T;
     } catch (error) {
-      console.warn('[tokenStorage] Failed to get user data from SecureStore:', error);
+      console.warn('[tokenStorage] Failed to get user data:', error);
       return null;
     }
   },
 
   /**
-   * Clear all auth data from hardware-backed native secure storage.
+   * Clear all auth data from platform storage.
    */
   async clearAll(): Promise<void> {
     await this.removeSessionToken();
-    assertNativePlatform();
+    assertStoragePlatform();
     try {
-      await SecureStore.deleteItemAsync(USER_DATA_KEY);
-      await SecureStore.deleteItemAsync(ACCOUNTS_KEY);
-      await SecureStore.deleteItemAsync(ACTIVE_ACCOUNT_ID_KEY);
+      await deleteStoredItem(USER_DATA_KEY);
+      await deleteStoredItem(ACCOUNTS_KEY);
+      await deleteStoredItem(ACTIVE_ACCOUNT_ID_KEY);
     } catch (error) {
-      console.warn('[tokenStorage] Failed to clear user data from SecureStore:', error);
+      console.warn('[tokenStorage] Failed to clear user data:', error);
     }
   },
 };

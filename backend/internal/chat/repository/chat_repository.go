@@ -101,7 +101,7 @@ func (r *pgChatRepository) GetOrCreateDirectConversation(ctx context.Context, us
 	insertConvQuery := `
 		INSERT INTO conversations (type, created_by, direct_key, last_message_at, created_at, updated_at)
 		VALUES ('direct', $1, $2, NOW(), NOW(), NOW())
-		ON CONFLICT (direct_key) DO UPDATE SET updated_at = conversations.updated_at
+		ON CONFLICT (direct_key) WHERE direct_key IS NOT NULL DO UPDATE SET updated_at = conversations.updated_at
 		RETURNING id, type, title, avatar_key, created_by, last_message_id, last_message_preview, last_message_at, created_at, updated_at;
 	`
 	err = tx.QueryRow(ctx, insertConvQuery, user1ID, directKey).Scan(

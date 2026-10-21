@@ -3,6 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { LostFoundItem, LostFoundType } from '@/features/lostfound/types';
+import { resolveMediaUrl } from '@/services/storage/imageUploadService';
 import { useTheme } from '@/theme';
 
 interface LostFoundCardProps {
@@ -65,6 +66,7 @@ export const LostFoundCard = memo(function LostFoundCard({
   const { colors, isDark } = useTheme();
   const isLost = item.type === 'lost';
   const isResolved = item.status === 'resolved';
+  const displayImage = resolveMediaUrl(item.image_url || item.image_key);
 
   const subtitle = isLost
     ? `Last seen: ${item.location || 'Campus'}`
@@ -97,9 +99,9 @@ export const LostFoundCard = memo(function LostFoundCard({
         }}
         className="w-20 h-20 rounded-xl overflow-hidden shrink-0 border items-center justify-center mr-3.5"
       >
-        {item.image_url ? (
+        {displayImage ? (
           <Image
-            source={{ uri: item.image_url }}
+            source={{ uri: displayImage }}
             style={{ width: '100%', height: '100%' }}
             contentFit="cover"
             transition={150}
@@ -123,7 +125,7 @@ export const LostFoundCard = memo(function LostFoundCard({
                 style={{
                   color: isLost ? colors.danger : isDark ? '#829BE3' : colors.active,
                 }}
-                className="text-[9px] font-bold uppercase tracking-wider"
+                className="text-[10px] font-bold uppercase tracking-wider"
               >
                 {item.type}
               </Text>
@@ -137,7 +139,7 @@ export const LostFoundCard = memo(function LostFoundCard({
         {/* Title & Bookmark Button */}
         <View className="flex-row items-start justify-between">
           <View className="flex-1 mr-2">
-            <View className="flex-row items-center gap-1.5 mb-0.5">
+            <View className="flex-row items-center gap-1.5 mb-1">
               <View
                 style={{
                   backgroundColor: isResolved
@@ -156,7 +158,7 @@ export const LostFoundCard = memo(function LostFoundCard({
                       ? colors.danger
                       : isDark ? '#829BE3' : colors.active,
                   }}
-                  className="text-[10px] font-bold uppercase tracking-wider"
+                  className="text-xs font-bold uppercase tracking-wider"
                 >
                   {isResolved ? 'Resolved' : item.type}
                 </Text>
@@ -165,7 +167,7 @@ export const LostFoundCard = memo(function LostFoundCard({
               {item.category ? (
                 <Text
                   style={{ color: colors.textSecondary }}
-                  className="text-[11px] font-medium capitalize"
+                  className="text-xs font-medium capitalize"
                 >
                   • {item.category.replace('_', ' ')}
                 </Text>
@@ -174,7 +176,7 @@ export const LostFoundCard = memo(function LostFoundCard({
 
             <Text
               style={{ color: colors.textPrimary }}
-              className="text-[15px] font-bold leading-tight"
+              className="text-base font-bold leading-snug"
               numberOfLines={1}
             >
               {item.title}
@@ -200,7 +202,7 @@ export const LostFoundCard = memo(function LostFoundCard({
         {/* Subtitle / Location */}
         <Text
           style={{ color: colors.textSecondary }}
-          className="text-xs mt-1"
+          className="text-sm mt-1 font-medium"
           numberOfLines={1}
         >
           {subtitle}
@@ -211,12 +213,12 @@ export const LostFoundCard = memo(function LostFoundCard({
           <View className="flex-row items-center flex-1 mr-2">
             <Ionicons
               name="location-outline"
-              size={13}
+              size={14}
               color={colors.iconSecondary}
             />
             <Text
               style={{ color: colors.textSecondary }}
-              className="text-[11px] ml-1 flex-1 font-medium"
+              className="text-xs ml-1 flex-1 font-medium"
               numberOfLines={1}
             >
               {item.location || 'Campus'}
@@ -226,7 +228,7 @@ export const LostFoundCard = memo(function LostFoundCard({
           <View className="flex-row items-center">
             <Text
               style={{ color: colors.textSecondary }}
-              className="text-[11px]"
+              className="text-xs font-medium"
             >
               {timeAgo} • {reporterName}
             </Text>

@@ -53,7 +53,7 @@ export const SavedItemsModal = memo(function SavedItemsModal({
           <View className="flex-row items-center gap-2">
             <Text
               style={{ color: colors.textPrimary }}
-              className="text-base font-bold"
+              className="text-lg font-bold"
             >
               Saved Items ({savedList.length})
             </Text>
@@ -69,13 +69,13 @@ export const SavedItemsModal = memo(function SavedItemsModal({
             <Ionicons name="bookmark-outline" size={48} color={colors.textSecondary} />
             <Text
               style={{ color: colors.textPrimary }}
-              className="text-base font-bold mt-3"
+              className="text-lg font-bold mt-3"
             >
               No Saved Items
             </Text>
             <Text
               style={{ color: colors.textSecondary }}
-              className="text-xs text-center mt-1 max-w-xs"
+              className="text-sm text-center mt-1.5 max-w-xs"
             >
               Tap the bookmark icon on any lost or found item to save it here for quick access.
             </Text>

@@ -18,6 +18,7 @@ export const ENDPOINTS = {
     USER: (id: string) => `/profile/${id}`,
     CAMPUS: (institutionId: string) => `/profile/campus/${institutionId}`,
     AVATAR_PRESIGN: '/profile/avatar/presign',
+    AVATAR_UPLOAD: '/profile/avatar/upload',
   },
   CHAT: {
     HEALTH: '/chat/health',

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -37,6 +38,9 @@ export function LoginScreen({
   const isFormValid = identifier.trim().length > 0;
 
   const handleSubmit = async () => {
+    if (loading) return;
+    Keyboard.dismiss();
+
     const trimmed = identifier.trim().toLowerCase();
     if (!trimmed) {
       setErrorMessage('Please enter your email, username, or phone');
@@ -161,7 +165,7 @@ export function LoginScreen({
                 autoCorrect={false}
                 keyboardType="email-address"
                 returnKeyType="done"
-                onSubmitEditing={isFormValid ? handleSubmit : undefined}
+                onSubmitEditing={() => Keyboard.dismiss()}
                 style={{ color: colors.textPrimary }}
                 className="flex-1 text-base"
                 cursorColor={colors.textPrimary}
