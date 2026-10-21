@@ -21,6 +21,7 @@ import { User } from '@/features/auth/types';
 import { StudyLevel, UpdateProfileInput, FullProfileResponse } from '../types';
 import { profileService } from '../services/profileService';
 import { promptAvatarSelection } from '../utils/avatarPicker';
+import { resolveAvatarUrl } from '../utils/avatarUrl';
 
 interface EditProfileModalProps {
   visible: boolean;
@@ -100,7 +101,7 @@ export const EditProfileModal = memo(function EditProfileModal({
       setFullName(initialProfile.user?.full_name || initialUser?.full_name || '');
       const av = initialProfile?.user?.avatar_url || initialProfile?.user?.avatar_key || initialUser?.avatar_url || (initialUser as any)?.avatar_key || "";
       setAvatarUrl(av);
-      setPreviewAvatarUrl(av);
+      setPreviewAvatarUrl(resolveAvatarUrl(av) || av);
       setBio(initialProfile.user?.bio || initialUser?.bio || '');
 
       if (initialProfile.student_profile) {
@@ -122,7 +123,7 @@ export const EditProfileModal = memo(function EditProfileModal({
       setFullName(initialUser.full_name || '');
       const av = initialUser?.avatar_url || (initialUser as any)?.avatar_key || "";
       setAvatarUrl(av);
-      setPreviewAvatarUrl(av);
+      setPreviewAvatarUrl(resolveAvatarUrl(av) || av);
       setBio(initialUser.bio || '');
       setInstitutionName('');
       setDepartmentName('');
@@ -320,7 +321,7 @@ export const EditProfileModal = memo(function EditProfileModal({
                   >
                     {previewAvatarUrl ? (
                       <Image
-                        source={{ uri: previewAvatarUrl }}
+                        source={{ uri: resolveAvatarUrl(previewAvatarUrl) || previewAvatarUrl }}
                         className="w-full h-full"
                         resizeMode="cover"
                       />
