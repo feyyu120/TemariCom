@@ -1,9 +1,11 @@
 import React, { memo, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { VerificationBadge } from '@/components/common/VerificationBadge';
 import { useTheme } from '@/theme';
 import { UserProfileSummary, SocialCounts } from '../types';
+import { resolveAvatarUrl } from '../utils/avatarUrl';
 
 interface ProfileHeaderProps {
   user: UserProfileSummary;
@@ -89,11 +91,11 @@ export const ProfileHeader = memo(function ProfileHeader({
             }}
             className="w-24 h-24 rounded-full overflow-hidden items-center justify-center active:opacity-85 shadow-sm"
           >
-            {Boolean((user.avatar_url || user.avatar_key || "").trim().length > 0) ? (
+            {Boolean(resolveAvatarUrl(user.avatar_url || user.avatar_key)) ? (
               <Image
-                source={{ uri: (user.avatar_url || user.avatar_key || "").trim() }}
+                source={{ uri: resolveAvatarUrl(user.avatar_url || user.avatar_key)! }}
                 className="w-full h-full"
-                resizeMode="cover"
+                contentFit="cover"
               />
             ) : (
               /* Clean user icon if no avatar image */
