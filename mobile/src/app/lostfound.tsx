@@ -13,16 +13,21 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { AuthModal } from '@/features/auth/components/AuthModal';
+import { Conversation, DirectChatModal, chatApiService } from '@/features/chat';
 import { LostFoundListSkeleton } from '@/components/common';
 import {
   ItemDetailModal,
+  ItemFilterQuery,
   LostFoundCard,
   LostFoundItem,
   LostFoundType,
   PostItemModal,
   SavedItemsModal,
   YourPostsModal,
-  lostFoundService,
+  useDeleteLostFoundItem,
+  useLostFoundItems,
+  useSavedLostFound,
+  useUpdateLostFoundItem,
 } from '@/features/lostfound';
 import { useTheme } from '@/theme';
 
@@ -32,12 +37,28 @@ export default function LostFoundScreen() {
   const { isAuthenticated, user } = useAuth();
 
   // State
-  const [items, setItems] = useState<LostFoundItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeType, setActiveType] = useState<'all' | LostFoundType>('all');
-  const [savedItemIds, setSavedItemIds] = useState<string[]>([]);
+
+  const filter = useMemo<ItemFilterQuery>(
+    () => ({
+      type: activeType === 'all' ? undefined : activeType,
+      search: searchQuery.trim() || undefined,
+      limit: 50,
+    }),
+    [activeType, searchQuery]
+  );
+
+  const {
+    items,
+    isLoading,
+    isRefetching,
+    refetch,
+  } = useLostFoundItems(filter);
+
+  const { savedItemIds, toggleSave } = useSavedLostFound();
+  const updateMutation = useUpdateLostFoundItem();
+  const deleteMutation = useDeleteLostFoundItem();
 
   // Menu Dropdown State
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -49,78 +70,109 @@ export default function LostFoundScreen() {
   const [isYourPostsOpen, setIsYourPostsOpen] = useState(false);
   const [isSavedModalOpen, setIsSavedModalOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [chatConversation, setChatConversation] = useState<Conversation | null>(null);
+  const [isChatModalVisible, setIsChatModalVisible] = useState(false);
 
-  // Load saved item IDs
-  useEffect(() => {
-    lostFoundService.getSavedItemIds().then(setSavedItemIds);
-  }, []);
+  const handleRefresh = useCallback(() => {
+    refetch();
+  }, [refetch]);
 
-  // Fetch items from backend
-  const fetchItems = useCallback(async (isRefresh = false) => {
-    if (isRefresh) {
-      setIsRefreshing(true);
-    } else {
-      setIsLoading(true);
-    }
-
-    try {
-      const res = await lostFoundService.getItems({
-        type: activeType === 'all' ? undefined : activeType,
-        search: searchQuery.trim() || undefined,
-        limit: 50,
-      });
-      setItems(res.items);
-    } catch (e) {
-      if (__DEV__) console.warn('[LostFoundScreen] fetchItems error:', e);
-    } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
-    }
-  }, [activeType, searchQuery]);
-
-  useEffect(() => {
-    fetchItems();
-  }, [fetchItems]);
-
-  const handleRefresh = () => {
-    fetchItems(true);
-  };
-
-  // Toggle bookmark / save
-  const handleToggleSave = async (item: LostFoundItem) => {
-    const updated = await lostFoundService.toggleSaveItem(item.id);
-    setSavedItemIds(updated);
-  };
+  const handleToggleSave = useCallback(
+    async (item: LostFoundItem) => {
+      await toggleSave(item.id);
+    },
+    [toggleSave]
+  );
 
   // Open item detail
-  const handleSelectItem = (item: LostFoundItem) => {
+  const handleSelectItem = useCallback((item: LostFoundItem) => {
     setSelectedItem(item);
     setIsDetailModalOpen(true);
-  };
+  }, []);
 
   // Handle status update
-  const handleStatusChange = async (itemId: string, newStatus: 'active' | 'resolved' | 'closed') => {
-    const updated = await lostFoundService.updateItem(itemId, { status: newStatus });
-    setItems((prev) => prev.map((it) => (it.id === itemId ? updated : it)));
-    if (selectedItem?.id === itemId) {
-      setSelectedItem(updated);
-    }
-  };
+  const handleStatusChange = useCallback(
+    async (itemId: string, newStatus: 'active' | 'resolved' | 'closed') => {
+      const updated = await updateMutation.mutateAsync({
+        id: itemId,
+        payload: { status: newStatus },
+      });
+      if (selectedItem?.id === itemId) {
+        setSelectedItem(updated);
+      }
+    },
+    [updateMutation, selectedItem?.id]
+  );
 
   // Handle delete item
-  const handleDeleteItem = async (itemId: string) => {
-    await lostFoundService.deleteItem(itemId);
-    setItems((prev) => prev.filter((it) => it.id !== itemId));
-    if (selectedItem?.id === itemId) {
-      setIsDetailModalOpen(false);
-      setSelectedItem(null);
-    }
-  };
+  const handleDeleteItem = useCallback(
+    async (itemId: string) => {
+      await deleteMutation.mutateAsync(itemId);
+      if (selectedItem?.id === itemId) {
+        setIsDetailModalOpen(false);
+        setSelectedItem(null);
+      }
+    },
+    [deleteMutation, selectedItem?.id]
+  );
 
   // Newly created item callback
-  const handleItemCreated = (newItem: LostFoundItem) => {
-    setItems((prev) => [newItem, ...prev]);
-  };
+  const handleItemCreated = useCallback((_newItem: LostFoundItem) => {
+    // TanStack Query cache is automatically updated/invalidated
+  }, []);
+
+  const handleOpenChatWithReporter = useCallback(
+    (reporter: { id: string; username?: string; full_name?: string; avatar_url?: string }) => {
+      if (!isAuthenticated) {
+        setIsAuthModalOpen(true);
+        return;
+      }
+
+      setIsDetailModalOpen(false);
+
+      // Instant optimistic conversation (0ms delay)
+      const optimisticConv: Conversation = {
+        id: `pending-${reporter.id}`,
+        type: 'direct',
+        title: reporter.full_name || reporter.username || 'Reporter',
+        avatar_url: reporter.avatar_url || '',
+        last_message_preview: '',
+        unread_count: 0,
+        is_muted: false,
+        is_pinned: false,
+        peer: {
+          id: reporter.id,
+          username: reporter.username || 'student',
+          full_name: reporter.full_name || 'Campus Student',
+          avatar_url: reporter.avatar_url || '',
+        },
+      };
+
+      setChatConversation(optimisticConv);
+      setIsChatModalVisible(true);
+
+      // Concurrently in background resolve real conversation ID from server
+      chatApiService
+        .createDirectConversation(reporter.id)
+        .then((realConv) => {
+          if (realConv) {
+            setChatConversation((current) => {
+              if (
+                current &&
+                (current.id === `pending-${reporter.id}` || current.peer?.id === reporter.id)
+              ) {
+                return { ...realConv, unread_count: 0 };
+              }
+              return current;
+            });
+          }
+        })
+        .catch((err) => {
+          if (__DEV__) console.warn('[LostFoundScreen] createDirectConversation failed:', err);
+        });
+    },
+    [isAuthenticated]
+  );
 
   // Authenticated user's posts
   const userPosts = useMemo(() => {
@@ -211,7 +263,7 @@ export default function LostFoundScreen() {
               <Ionicons name="add-circle-outline" size={19} color={colors.iconPrimary} />
               <Text
                 style={{ color: colors.textPrimary }}
-                className="text-sm font-medium ml-3"
+                className="text-base font-medium ml-3"
               >
                 Post Item
               </Text>
@@ -242,7 +294,7 @@ export default function LostFoundScreen() {
                 <Ionicons name="cube-outline" size={19} color={colors.iconPrimary} />
                 <Text
                   style={{ color: colors.textPrimary }}
-                  className="text-sm font-medium ml-3"
+                  className="text-base font-medium ml-3"
                 >
                   My Posts
                 </Text>
@@ -283,7 +335,7 @@ export default function LostFoundScreen() {
                 <Ionicons name="bookmark-outline" size={19} color={colors.iconPrimary} />
                 <Text
                   style={{ color: colors.textPrimary }}
-                  className="text-sm font-medium ml-3"
+                  className="text-base font-medium ml-3"
                 >
                   Saved
                 </Text>
@@ -313,7 +365,7 @@ export default function LostFoundScreen() {
             <Pressable
               onPress={() => {
                 setIsMenuOpen(false);
-                fetchItems(true);
+                handleRefresh();
               }}
               style={({ pressed }) => [
                 {
@@ -329,7 +381,7 @@ export default function LostFoundScreen() {
               <Ionicons name="reload-outline" size={18} color={colors.iconSecondary} />
               <Text
                 style={{ color: colors.textSecondary }}
-                className="text-sm font-medium ml-3"
+                className="text-base font-medium ml-3"
               >
                 Refresh
               </Text>
@@ -351,12 +403,12 @@ export default function LostFoundScreen() {
           <TextInput
             value={searchQuery}
             onChangeText={setSearchQuery}
-            onSubmitEditing={() => fetchItems()}
+            onSubmitEditing={() => handleRefresh()}
             placeholder="Search items"
             placeholderTextColor={colors.iconSecondary}
             returnKeyType="search"
             style={{ color: colors.textPrimary }}
-            className="flex-1 ml-2.5 text-sm font-medium py-0"
+            className="flex-1 ml-2.5 text-base font-medium py-0"
           />
           {searchQuery.length > 0 ? (
             <Pressable hitSlop={8} onPress={() => setSearchQuery('')}>
@@ -383,13 +435,13 @@ export default function LostFoundScreen() {
             style={{
               backgroundColor: activeType === 'all' ? colors.active : 'transparent',
             }}
-            className="flex-1 py-2 rounded-lg items-center justify-center"
+            className="flex-1 py-2.5 rounded-lg items-center justify-center"
           >
             <Text
               style={{
                 color: activeType === 'all' ? colors.activeText : colors.textSecondary,
               }}
-              className="text-xs font-bold"
+              className="text-sm font-bold"
             >
               All Items
             </Text>
@@ -400,13 +452,13 @@ export default function LostFoundScreen() {
             style={{
               backgroundColor: activeType === 'lost' ? colors.active : 'transparent',
             }}
-            className="flex-1 py-2 rounded-lg items-center justify-center"
+            className="flex-1 py-2.5 rounded-lg items-center justify-center"
           >
             <Text
               style={{
                 color: activeType === 'lost' ? colors.activeText : colors.textSecondary,
               }}
-              className="text-xs font-bold"
+              className="text-sm font-bold"
             >
               Lost Only
             </Text>
@@ -417,13 +469,13 @@ export default function LostFoundScreen() {
             style={{
               backgroundColor: activeType === 'found' ? colors.active : 'transparent',
             }}
-            className="flex-1 py-2 rounded-lg items-center justify-center"
+            className="flex-1 py-2.5 rounded-lg items-center justify-center"
           >
             <Text
               style={{
                 color: activeType === 'found' ? colors.activeText : colors.textSecondary,
               }}
-              className="text-xs font-bold"
+              className="text-sm font-bold"
             >
               Found Only
             </Text>
@@ -432,7 +484,7 @@ export default function LostFoundScreen() {
       </View>
 
       {/* 5. Main Feed List or Skeleton Loading */}
-      {isLoading && !isRefreshing ? (
+      {isLoading && !isRefetching ? (
         <LostFoundListSkeleton />
       ) : (
         <FlatList
@@ -441,7 +493,7 @@ export default function LostFoundScreen() {
           contentContainerStyle={{ padding: 16, paddingBottom: 30 }}
           refreshControl={
             <RefreshControl
-              refreshing={isRefreshing}
+              refreshing={isRefetching}
               onRefresh={handleRefresh}
               tintColor={colors.active}
             />
@@ -456,13 +508,13 @@ export default function LostFoundScreen() {
               </View>
               <Text
                 style={{ color: colors.textPrimary }}
-                className="text-base font-bold text-center"
+                className="text-lg font-bold text-center"
               >
                 No Items Found
               </Text>
               <Text
                 style={{ color: colors.textSecondary }}
-                className="text-xs text-center mt-1.5 max-w-xs leading-relaxed"
+                className="text-sm text-center mt-1.5 max-w-xs leading-relaxed"
               >
                 No lost or found items matched your search. Tap below to report a new item.
               </Text>
@@ -479,7 +531,7 @@ export default function LostFoundScreen() {
                 className="mt-5 px-5 py-2.5 rounded-xl flex-row items-center gap-1.5 active:opacity-90"
               >
                 <Ionicons name="add" size={18} color={colors.activeText} />
-                <Text style={{ color: colors.activeText }} className="font-bold text-xs">
+                <Text style={{ color: colors.activeText }} className="font-bold text-sm">
                   Post an Item
                 </Text>
               </Pressable>
@@ -508,6 +560,7 @@ export default function LostFoundScreen() {
         onToggleSave={handleToggleSave}
         onStatusChange={handleStatusChange}
         onDeleteItem={handleDeleteItem}
+        onOpenChat={handleOpenChatWithReporter}
       />
 
       <PostItemModal
@@ -538,6 +591,15 @@ export default function LostFoundScreen() {
         visible={isAuthModalOpen}
         onClose={() => setIsAuthModalOpen(false)}
         initialStep="login"
+      />
+
+      <DirectChatModal
+        isVisible={isChatModalVisible}
+        conversation={chatConversation}
+        onClose={() => {
+          setIsChatModalVisible(false);
+          setChatConversation(null);
+        }}
       />
     </SafeAreaView>
   );
