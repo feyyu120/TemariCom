@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { VerificationBadge } from '@/components/common/VerificationBadge';
@@ -134,7 +135,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
             <Image
               source={{ uri: post.author.avatarUrl }}
               className="w-10 h-10 rounded-full mr-3 shadow-sm"
-              resizeMode="cover"
+              contentFit="cover"
             />
           ) : (
             <View
