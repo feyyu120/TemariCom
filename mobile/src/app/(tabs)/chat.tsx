@@ -83,17 +83,57 @@ export default function ChatScreen() {
   }, [openId, conversations, handleOpenConversation]);
 
   const handleSelectSearchedUser = useCallback(
-    async (user: UserSearchResult) => {
-      const conv = await createOrOpenChat(user.id);
-      if (conv) {
+    (user: UserSearchResult) => {
+      // 1. Check if direct conversation already exists in memory
+      const existing = conversations.find(
+        (c) => c.type === 'direct' && c.peer?.id === user.id
+      );
+
+      if (existing) {
         clearSearch();
-        setActiveConversationId(conv.id);
-        setActiveConversation({ ...conv, unread_count: 0 });
+        setActiveConversationId(existing.id);
+        setActiveConversation({ ...existing, unread_count: 0 });
         setIsChatModalVisible(true);
-        if ((conv.unread_count || 0) > 0) {
-          markConversationRead(conv.id);
+        if ((existing.unread_count || 0) > 0) {
+          markConversationRead(existing.id);
         }
+        return;
       }
+
+      // 2. Open INSTANTLY with optimistic conversation (0ms delay)
+      const optimisticConv: Conversation = {
+        id: `pending-${user.id}`,
+        type: 'direct',
+        title: user.full_name || user.username || 'Student',
+        avatar_url: user.avatar_url || '',
+        last_message_preview: '',
+        unread_count: 0,
+        is_muted: false,
+        is_pinned: false,
+        peer: {
+          id: user.id,
+          username: user.username,
+          full_name: user.full_name,
+          avatar_url: user.avatar_url || '',
+        },
+      };
+
+      clearSearch();
+      setActiveConversation(optimisticConv);
+      setIsChatModalVisible(true);
+
+      // 3. Concurrently in background resolve real conversation ID
+      createOrOpenChat(user.id).then((realConv) => {
+        if (realConv) {
+          setActiveConversationId(realConv.id);
+          setActiveConversation((current) => {
+            if (current && (current.id === `pending-${user.id}` || current.peer?.id === user.id)) {
+              return { ...realConv, unread_count: 0 };
+            }
+            return current;
+          });
+        }
+      });
     },
     [createOrOpenChat, clearSearch, setActiveConversationId, markConversationRead]
   );
