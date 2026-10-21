@@ -28,6 +28,7 @@ import {
   ProfileTabs,
   profileService,
   promptAvatarSelection,
+  resolveAvatarUrl,
   UpdateProfileInput,
   ProfileSkeleton,
 } from '@/features/profiles';
@@ -169,7 +170,15 @@ export default function ProfileScreen() {
         });
       }
 
-      const res = await profileService.uploadAndSaveAvatar(picked.uri, picked.mimeType); const userWithAvatar = { ...res.profile.user, avatar_url: res.profile.user.avatar_url || res.profile.user.avatar_key || res.public_url }; setProfileData({ ...res.profile, user: userWithAvatar }); await updateUser(userWithAvatar);
+      const res = await profileService.uploadAndSaveAvatar(picked.uri, picked.mimeType);
+      const finalAvatarUrl = res.public_url || resolveAvatarUrl(res.key) || res.profile.user.avatar_url;
+      const userWithAvatar = {
+        ...res.profile.user,
+        avatar_url: finalAvatarUrl,
+        avatar_key: finalAvatarUrl,
+      };
+      setProfileData({ ...res.profile, user: userWithAvatar });
+      await updateUser(userWithAvatar);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (err: any) {
       console.error('[ProfileScreen] Avatar upload failed:', err);
