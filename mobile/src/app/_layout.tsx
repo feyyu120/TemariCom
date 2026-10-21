@@ -69,7 +69,6 @@ function RootStack({ onLayout }: { onLayout: () => void }) {
         }}
       >
         <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="lostfound" />
       </Stack>
       <SideBar visible={isOpen} onClose={closeDrawer} />
     </View>
