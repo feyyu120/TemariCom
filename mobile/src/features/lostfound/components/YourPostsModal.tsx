@@ -51,7 +51,7 @@ export const YourPostsModal = memo(function YourPostsModal({
           <View className="flex-row items-center gap-2">
             <Text
               style={{ color: colors.textPrimary }}
-              className="text-base font-bold"
+              className="text-lg font-bold"
             >
               Your Posts ({items.length})
             </Text>
@@ -67,13 +67,13 @@ export const YourPostsModal = memo(function YourPostsModal({
             <Ionicons name="file-tray-outline" size={48} color={colors.textSecondary} />
             <Text
               style={{ color: colors.textPrimary }}
-              className="text-base font-bold mt-3"
+              className="text-lg font-bold mt-3"
             >
               No Posts Yet
             </Text>
             <Text
               style={{ color: colors.textSecondary }}
-              className="text-xs text-center mt-1 max-w-xs"
+              className="text-sm text-center mt-1.5 max-w-xs"
             >
               You haven't posted any lost or found items yet. Tap "+ Post Item" on the main screen to create one.
             </Text>
