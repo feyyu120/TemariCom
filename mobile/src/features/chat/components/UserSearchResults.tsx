@@ -1,5 +1,6 @@
 import React from 'react';
-import { Image, Text, TouchableOpacity, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme';
 import { SkeletonCircle, SkeletonText } from '@/components/common/Skeleton';
@@ -96,7 +97,7 @@ export const UserSearchResults: React.FC<UserSearchResultsProps> = ({
                 <Image
                   source={{ uri: user.avatar_url }}
                   className="w-full h-full"
-                  resizeMode="cover"
+                  contentFit="cover"
                 />
               ) : (
                 <Text
