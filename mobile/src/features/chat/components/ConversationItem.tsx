@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme';
+import { resolveAvatarUrl } from '@/features/profiles/utils/avatarUrl';
 import { Conversation } from '../types';
 import { formatChatTimestamp, getInitials } from '../utils/chatUtils';
 
@@ -20,11 +21,17 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
   onPress,
 }) => {
   const { isDark } = useTheme();
+  const [imageError, setImageError] = useState(false);
 
   const title = conversation.peer?.full_name || conversation.title || conversation.peer?.username || 'Chat';
-  const avatarUrl = conversation.peer?.avatar_url || conversation.avatar_url;
+  const rawAvatar = conversation.peer?.avatar_url || (conversation.peer as any)?.avatar_key || conversation.avatar_url || (conversation as any)?.avatar_key;
+  const avatarUrl = resolveAvatarUrl(rawAvatar);
   const isOnline = conversation.peer?.is_online;
   const timestamp = formatChatTimestamp(conversation.last_message_at);
+
+  useEffect(() => {
+    setImageError(false);
+  }, [avatarUrl]);
 
   return (
     <TouchableOpacity
@@ -35,11 +42,14 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
       {/* Avatar with Online Indicator */}
       <View className="relative mr-3.5">
         <View className="w-[54px] h-[54px] rounded-full overflow-hidden bg-gray-200 dark:bg-[#1E2026] items-center justify-center border border-gray-100 dark:border-gray-800">
-          {avatarUrl ? (
+          {avatarUrl && !imageError ? (
             <Image
               source={{ uri: avatarUrl }}
-              className="w-full h-full"
+              style={{ width: '100%', height: '100%', borderRadius: 27 }}
               contentFit="cover"
+              transition={150}
+              cachePolicy="memory-disk"
+              onError={() => setImageError(true)}
             />
           ) : conversation.type === 'group' ? (
             <Ionicons
@@ -125,4 +135,3 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
     </TouchableOpacity>
   );
 };
-
