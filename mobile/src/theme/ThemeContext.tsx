@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useCallback, useEffect, useMemo, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useCallback, useEffect, useMemo, useRef, useState, ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { useColorScheme } from 'nativewind';
 import { darkTheme } from './darkTheme';
@@ -48,6 +48,11 @@ export function ThemeProvider({
 }: ThemeProviderProps) {
   const [mode, setModeState] = useState<ThemeMode>(initialMode);
   const { colorScheme, setColorScheme } = useColorScheme();
+  const setColorSchemeRef = useRef(setColorScheme);
+
+  useEffect(() => {
+    setColorSchemeRef.current = setColorScheme;
+  }, [setColorScheme]);
 
   // Initialize NativeWind to the requested mode on first mount.
   useEffect(() => {
@@ -69,9 +74,9 @@ export function ThemeProvider({
   // (screen backgrounds, labels, and borders) commit with token-based surfaces.
   useEffect(() => {
     try {
-      setColorScheme(mode);
+      setColorSchemeRef.current(mode);
     } catch {}
-  }, [mode, setColorScheme]);
+  }, [mode]);
 
   const setMode = useCallback((newMode: ThemeMode) => {
     try {
