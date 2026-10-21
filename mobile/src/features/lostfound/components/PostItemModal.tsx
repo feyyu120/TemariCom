@@ -17,6 +17,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { LostFoundItem, LostFoundType } from '@/features/lostfound/types';
 import { lostFoundService } from '@/features/lostfound/services/lostFoundService';
+import { useCreateLostFoundItem } from '@/features/lostfound/hooks/useLostFoundQuery';
 import { useTheme } from '@/theme';
 
 interface PostItemModalProps {
@@ -31,6 +32,7 @@ export const PostItemModal = memo(function PostItemModal({
   onItemCreated,
 }: PostItemModalProps) {
   const { colors, isDark } = useTheme();
+  const createMutation = useCreateLostFoundItem();
 
   const [type, setType] = useState<LostFoundType>('lost');
   const [title, setTitle] = useState('');
@@ -90,18 +92,24 @@ export const PostItemModal = memo(function PostItemModal({
     try {
       let uploadedKey: string | undefined;
 
-      // 1. Upload photo if selected
+      // 1. Upload photo directly to Cloudflare R2 if selected
       if (imageUri) {
         try {
           const uploadRes = await lostFoundService.uploadPhoto(imageUri);
           uploadedKey = uploadRes.key;
-        } catch (uploadErr) {
-          if (__DEV__) console.warn('[PostItemModal] Photo upload failed:', uploadErr);
+        } catch (uploadErr: any) {
+          console.error('[PostItemModal] Photo upload failed:', uploadErr);
+          Alert.alert(
+            'Photo Upload Failed',
+            uploadErr?.message || 'Failed to upload photo to storage. Please try again or remove photo.'
+          );
+          setIsSubmitting(false);
+          return;
         }
       }
 
       // 2. Create post
-      const newItem = await lostFoundService.createItem({
+      const newItem = await createMutation.mutateAsync({
         type,
         title: trimmedTitle,
         description: description.trim() || undefined,
@@ -148,7 +156,7 @@ export const PostItemModal = memo(function PostItemModal({
 
             <Text
               style={{ color: colors.textPrimary }}
-              className="text-base font-bold"
+              className="text-lg font-bold"
             >
               Post Lost & Found Item
             </Text>
@@ -160,12 +168,12 @@ export const PostItemModal = memo(function PostItemModal({
                 backgroundColor: colors.active,
                 opacity: isSubmitting ? 0.6 : 1,
               }}
-              className="px-3.5 py-1.5 rounded-full"
+              className="px-4 py-1.5 rounded-full"
             >
               {isSubmitting ? (
                 <ActivityIndicator size="small" color={colors.activeText} />
               ) : (
-                <Text style={{ color: colors.activeText }} className="font-bold text-xs">Publish</Text>
+                <Text style={{ color: colors.activeText }} className="font-bold text-sm">Publish</Text>
               )}
             </Pressable>
           </View>
@@ -179,7 +187,7 @@ export const PostItemModal = memo(function PostItemModal({
             <View className="mb-4">
               <Text
                 style={{ color: colors.textSecondary }}
-                className="text-xs uppercase font-bold tracking-wider mb-2"
+                className="text-sm uppercase font-bold tracking-wider mb-2"
               >
                 Item Type
               </Text>
@@ -201,7 +209,7 @@ export const PostItemModal = memo(function PostItemModal({
                     style={{
                       color: type === 'lost' ? colors.activeText : colors.textSecondary,
                     }}
-                    className="text-xs font-bold"
+                    className="text-sm font-bold"
                   >
                     I Lost Something
                   </Text>
@@ -218,7 +226,7 @@ export const PostItemModal = memo(function PostItemModal({
                     style={{
                       color: type === 'found' ? colors.activeText : colors.textSecondary,
                     }}
-                    className="text-xs font-bold"
+                    className="text-sm font-bold"
                   >
                     I Found Something
                   </Text>
@@ -230,7 +238,7 @@ export const PostItemModal = memo(function PostItemModal({
             <View className="mb-4">
               <Text
                 style={{ color: colors.textSecondary }}
-                className="text-xs uppercase font-bold tracking-wider mb-2"
+                className="text-sm uppercase font-bold tracking-wider mb-2"
               >
                 Photo (Optional)
               </Text>
@@ -262,7 +270,7 @@ export const PostItemModal = memo(function PostItemModal({
                   className="w-full h-32 rounded-2xl border-dashed border items-center justify-center active:opacity-90"
                 >
                   <Ionicons name="camera-outline" size={32} color={colors.textSecondary} />
-                  <Text style={{ color: colors.textSecondary }} className="text-xs mt-2 font-medium">
+                  <Text style={{ color: colors.textSecondary }} className="text-sm mt-2 font-medium">
                     Tap to upload photo from gallery
                   </Text>
                 </Pressable>
@@ -273,21 +281,21 @@ export const PostItemModal = memo(function PostItemModal({
             <View className="mb-4">
               <Text
                 style={{ color: colors.textSecondary }}
-                className="text-xs uppercase font-bold tracking-wider mb-1.5"
+                className="text-sm uppercase font-bold tracking-wider mb-1.5"
               >
                 Item Title *
               </Text>
               <TextInput
                 value={title}
                 onChangeText={setTitle}
-                placeholder="e.g. Silver MacBook Pro 14, Blue Backpack"
+                placeholder="ID"
                 placeholderTextColor={colors.iconSecondary}
                 style={{
                   backgroundColor: colors.surface,
                   borderColor: colors.border,
                   color: colors.textPrimary,
                 }}
-                className="px-4 py-3 rounded-xl border text-sm font-medium"
+                className="px-4 py-3.5 rounded-xl border text-base font-medium"
               />
             </View>
 
@@ -295,21 +303,21 @@ export const PostItemModal = memo(function PostItemModal({
             <View className="mb-4">
               <Text
                 style={{ color: colors.textSecondary }}
-                className="text-xs uppercase font-bold tracking-wider mb-1.5"
+                className="text-sm uppercase font-bold tracking-wider mb-1.5"
               >
-                Location / Campus Spot
+                Location
               </Text>
               <TextInput
                 value={location}
                 onChangeText={setLocation}
-                placeholder="e.g. Library 2nd floor, Main Cafeteria"
+                placeholder="Central Library"
                 placeholderTextColor={colors.iconSecondary}
                 style={{
                   backgroundColor: colors.surface,
                   borderColor: colors.border,
                   color: colors.textPrimary,
                 }}
-                className="px-4 py-3 rounded-xl border text-sm font-medium"
+                className="px-4 py-3.5 rounded-xl border text-base font-medium"
               />
             </View>
 
@@ -317,7 +325,7 @@ export const PostItemModal = memo(function PostItemModal({
             <View className="mb-4">
               <Text
                 style={{ color: colors.textSecondary }}
-                className="text-xs uppercase font-bold tracking-wider mb-1.5"
+                className="text-sm uppercase font-bold tracking-wider mb-1.5"
               >
                 Date (YYYY-MM-DD)
               </Text>
@@ -331,7 +339,7 @@ export const PostItemModal = memo(function PostItemModal({
                   borderColor: colors.border,
                   color: colors.textPrimary,
                 }}
-                className="px-4 py-3 rounded-xl border text-sm font-medium"
+                className="px-4 py-3.5 rounded-xl border text-base font-medium"
               />
             </View>
 
@@ -339,7 +347,7 @@ export const PostItemModal = memo(function PostItemModal({
             <View className="mb-4">
               <Text
                 style={{ color: colors.textSecondary }}
-                className="text-xs uppercase font-bold tracking-wider mb-1.5"
+                className="text-sm uppercase font-bold tracking-wider mb-1.5"
               >
                 Contact Phone Number
               </Text>
@@ -354,7 +362,7 @@ export const PostItemModal = memo(function PostItemModal({
                   borderColor: colors.border,
                   color: colors.textPrimary,
                 }}
-                className="px-4 py-3 rounded-xl border text-sm font-medium"
+                className="px-4 py-3.5 rounded-xl border text-base font-medium"
               />
             </View>
 
@@ -362,14 +370,14 @@ export const PostItemModal = memo(function PostItemModal({
             <View className="mb-6">
               <Text
                 style={{ color: colors.textSecondary }}
-                className="text-xs uppercase font-bold tracking-wider mb-1.5"
+                className="text-sm uppercase font-bold tracking-wider mb-1.5"
               >
                 Description (Optional)
               </Text>
               <TextInput
                 value={description}
                 onChangeText={setDescription}
-                placeholder="Provide distinctive features, color, brand, or any relevant details..."
+                placeholder="Add details..."
                 placeholderTextColor={colors.iconSecondary}
                 multiline
                 numberOfLines={4}
@@ -378,9 +386,9 @@ export const PostItemModal = memo(function PostItemModal({
                   backgroundColor: colors.surface,
                   borderColor: colors.border,
                   color: colors.textPrimary,
-                  minHeight: 90,
+                  minHeight: 95,
                 }}
-                className="px-4 py-3 rounded-xl border text-sm font-medium"
+                className="px-4 py-3.5 rounded-xl border text-base font-medium"
               />
             </View>
 
@@ -397,7 +405,7 @@ export const PostItemModal = memo(function PostItemModal({
               {isSubmitting ? (
                 <ActivityIndicator color={colors.activeText} />
               ) : (
-                <Text style={{ color: colors.activeText }} className="font-bold text-base">
+                <Text style={{ color: colors.activeText }} className="font-bold text-lg">
                   Publish Post
                 </Text>
               )}
