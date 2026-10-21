@@ -13,7 +13,6 @@ import { useTheme } from '@/theme';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import {
-  ChatFABs,
   ChatHeader,
   ChatMessage,
   ChatSearchBar,
@@ -384,17 +383,7 @@ export default function ChatScreen() {
           />
         )}
 
-        {/* Floating Action Buttons */}
-        <ChatFABs
-          onCameraPress={() => {
-            // Camera action
-          }}
-          onComposePress={() => {
-            // Focus on search bar to search student
-          }}
-        />
-
-        {/* Interactive Direct Chat View */}
+{/* Interactive Direct Chat View */}
         <DirectChatModal
           isVisible={isChatModalVisible}
           conversation={activeConversation}
