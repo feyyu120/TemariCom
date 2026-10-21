@@ -4,7 +4,9 @@ import { apiClient } from '@/services/api/apiClient';
 import { ENDPOINTS } from '@/services/api/endpoints';
 import { tokenStorage } from '@/services/api/tokenStorage';
 import { ApiResponse } from '@/services/api/types';
+import { uploadToPresignedUrl } from '@/services/storage/imageUploadService';
 import { FullProfileResponse, PresignAvatarResponse, UpdateProfileInput } from '../types';
+import { resolveAvatarUrl } from '../utils/avatarUrl';
 
 export const EMPTY_PROFILE: FullProfileResponse = {
   user: {
@@ -29,8 +31,11 @@ export const EMPTY_PROFILE: FullProfileResponse = {
 
 function normalizeProfile(profile: any): FullProfileResponse {
   if (profile && profile.user) {
-    if (!profile.user.avatar_url && profile.user.avatar_key) {
-      profile.user.avatar_url = profile.user.avatar_key;
+    const rawAvatar = profile.user.avatar_url || profile.user.avatar_key;
+    if (rawAvatar) {
+      const resolved = resolveAvatarUrl(rawAvatar);
+      profile.user.avatar_url = resolved;
+      profile.user.avatar_key = resolved;
     }
     return profile as FullProfileResponse;
   }
@@ -107,9 +112,9 @@ class ProfileService {
   }
 
   /**
-   * Uploads avatar directly from React Native using multipart/form-data.
-   * Uses Blob to maintain standard web-spec and Expo WinterCG compliance.
-   * Automatically falls back to presigned PUT if multipart fails.
+   * Uploads avatar directly to Cloudflare R2 using presigned PUT URL.
+   * Uses React Native's XMLHttpRequest with native file descriptor { uri, type, name },
+   * completely avoiding Blob / base64 memory overhead and WinterCG FormData incompatibilities.
    */
   async uploadAvatar(
     localUri: string,
@@ -130,44 +135,16 @@ class ProfileService {
 
     const filename = `avatar_${Date.now()}.${ext}`;
 
-    // 1. Try direct multipart upload via Blob (WinterCG & standard web compliant)
-    try {
-      const fileRes = await fetch(localUri);
-      const blob = await fileRes.blob();
-      const token = await tokenStorage.getSessionToken();
-      const formData = new FormData();
-      formData.append('avatar', blob, filename);
-
-      const headers: Record<string, string> = {};
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-
-      const cleanBaseUrl = ENV.API_BASE_URL.replace(/\/+$/, '');
-      const res = await fetch(`${cleanBaseUrl}${ENDPOINTS.PROFILE.AVATAR_UPLOAD}`, {
-        method: 'POST',
-        headers,
-        body: formData,
-      });
-
-      if (res.ok) {
-        const json = await res.json();
-        if (json.success && json.data) {
-          const key = json.data.key;
-          const publicUrl = json.data.public_url || json.data.url;
-          return { key, public_url: publicUrl };
-        }
-      }
-    } catch (multipartErr) {
-      console.warn('[ProfileService.uploadAvatar] Multipart upload failed, trying presigned fallback:', multipartErr);
-    }
-
-    // 2. Fallback to presigned URL
+    // 1. Get presigned PUT URL from backend
     const presign = await this.getAvatarPresignedUrl(ext, cleanContentType);
-    await this.uploadAvatarToR2(presign.upload_url, localUri, cleanContentType);
+
+    // 2. Stream binary directly to Cloudflare R2 via React Native native XHR
+    await this.uploadAvatarToR2(presign.upload_url, localUri, cleanContentType, filename);
+
+    const publicUrl = presign.public_url || resolveAvatarUrl(presign.key) || '';
     return {
       key: presign.key,
-      public_url: presign.public_url,
+      public_url: publicUrl,
     };
   }
 
@@ -194,32 +171,21 @@ class ProfileService {
   }
 
   /**
-   * Uploads binary image data directly to Cloudflare R2 via presigned PUT URL
+   * Streams local image file to Cloudflare R2 presigned PUT URL via native XMLHttpRequest bridge (or Fetch on web).
+   * Completely bypasses Response.blob() and FormDataPart issues in React Native/Expo.
    */
   async uploadAvatarToR2(
     uploadUrl: string,
     localUri: string,
-    contentType: string
+    contentType: string,
+    filename: string
   ): Promise<void> {
-    const fileRes = await fetch(localUri);
-    const blob = await fileRes.blob();
-
-    const uploadRes = await fetch(uploadUrl, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': contentType,
-      },
-      body: blob,
-    });
-
-    if (!uploadRes.ok) {
-      throw new Error(`Failed to upload avatar to storage (${uploadRes.status})`);
-    }
+    return uploadToPresignedUrl(uploadUrl, localUri, contentType, filename);
   }
 
   /**
    * Complete avatar upload workflow:
-   * 1. Detects image format & uploads via direct multipart (or presigned fallback)
+   * 1. Obtains presigned PUT URL & uploads binary directly to Cloudflare R2
    * 2. Saves storage key in PostgreSQL
    * 3. Returns updated FullProfileResponse with resolved CDN public URL
    */
@@ -233,15 +199,16 @@ class ProfileService {
       avatar_key: uploaded.key,
     });
 
+    const finalUrl = uploaded.public_url || resolveAvatarUrl(uploaded.key) || '';
     if (updated?.user) {
-      updated.user.avatar_url = uploaded.public_url;
-      updated.user.avatar_key = uploaded.public_url;
+      updated.user.avatar_url = finalUrl;
+      updated.user.avatar_key = finalUrl;
     }
 
     return {
       profile: updated,
       key: uploaded.key,
-      public_url: uploaded.public_url,
+      public_url: finalUrl,
     };
   }
 }
