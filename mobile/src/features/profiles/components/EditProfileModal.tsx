@@ -1,7 +1,7 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
+import { Image } from 'expo-image';
 import {
   ActivityIndicator,
-  Image,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
@@ -322,8 +322,10 @@ export const EditProfileModal = memo(function EditProfileModal({
                     {previewAvatarUrl ? (
                       <Image
                         source={{ uri: resolveAvatarUrl(previewAvatarUrl) || previewAvatarUrl }}
-                        className="w-full h-full"
-                        resizeMode="cover"
+                        style={{ width: '100%', height: '100%', borderRadius: 48 }}
+                        contentFit="cover"
+                        transition={150}
+                        cachePolicy="memory-disk"
                       />
                     ) : (
                       <Ionicons
