@@ -1,5 +1,6 @@
 import React from 'react';
-import { Image, Text, TouchableOpacity, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme';
 import { Conversation } from '../types';
@@ -38,7 +39,7 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
             <Image
               source={{ uri: avatarUrl }}
               className="w-full h-full"
-              resizeMode="cover"
+              contentFit="cover"
             />
           ) : conversation.type === 'group' ? (
             <Ionicons
