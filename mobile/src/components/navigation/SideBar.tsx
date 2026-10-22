@@ -619,16 +619,7 @@ export const SideBar = memo(function SideBar({
                 textColor={textColor}
               />
 
-              {/* 2. Campus */}
-              <MenuItem
-                icon="school-outline"
-                title="Campus"
-                onPress={() => handleNavigate('/(tabs)/campus')}
-                iconColor={iconColor}
-                textColor={textColor}
-              />
-
-              {/* 3. Find Tutor */}
+              {/* 2. Find Tutor */}
               <MenuItem
                 icon="book-outline"
                 title="Find Tutor"
@@ -637,16 +628,16 @@ export const SideBar = memo(function SideBar({
                 textColor={textColor}
               />
 
-              {/* 4. Promote */}
+              {/* 3. Lost Item */}
               <MenuItem
-                icon="megaphone-outline"
-                title="Promote"
-                onPress={() => handleNavigate()}
+                icon="search-outline"
+                title="Lost Item"
+                onPress={() => handleNavigate('/(tabs)/lostfound')}
                 iconColor={iconColor}
                 textColor={textColor}
               />
 
-              {/* 5. Marketplace */}
+              {/* 4. Marketplace */}
               <MenuItem
                 icon="cart-outline"
                 title="Marketplace"
@@ -655,11 +646,20 @@ export const SideBar = memo(function SideBar({
                 textColor={textColor}
               />
 
-              {/* 6. Lost Item */}
+              {/* 5. Campus */}
               <MenuItem
-                icon="search-outline"
-                title="Lost Item"
-                onPress={() => handleNavigate('/(tabs)/lostfound')}
+                icon="school-outline"
+                title="Campus"
+                onPress={() => handleNavigate('/(tabs)/campus')}
+                iconColor={iconColor}
+                textColor={textColor}
+              />
+
+              {/* 6. Promote */}
+              <MenuItem
+                icon="megaphone-outline"
+                title="Promote"
+                onPress={() => handleNavigate()}
                 iconColor={iconColor}
                 textColor={textColor}
               />
@@ -673,16 +673,7 @@ export const SideBar = memo(function SideBar({
                 textColor={textColor}
               />
 
-              {/* 8. Downloads */}
-              <MenuItem
-                icon="download-outline"
-                title="Downloads"
-                onPress={() => handleNavigate()}
-                iconColor={iconColor}
-                textColor={textColor}
-              />
-
-              {/* 9. Settings */}
+              {/* 8. Settings */}
               <MenuItem
                 icon="settings-outline"
                 title="Settings"
@@ -691,7 +682,7 @@ export const SideBar = memo(function SideBar({
                 textColor={textColor}
               />
 
-              {/* 10. Help */}
+              {/* 9. Help */}
               <MenuItem
                 icon="help-circle-outline"
                 title="Help"
