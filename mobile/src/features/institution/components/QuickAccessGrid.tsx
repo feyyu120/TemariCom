@@ -17,7 +17,7 @@ export const QuickAccessGrid: React.FC<QuickAccessGridProps> = ({ onActionPress 
   const handlePress = (item: QuickAccessAction) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     if (item.id === 'lost_item') {
-      router.push('/(tabs)/lostfound');
+      router.push('/(tabs)/lostfound' as any);
       return;
     }
     onActionPress?.(item);
