@@ -25,6 +25,7 @@ class ChatWebSocketService {
       if (__DEV__) {
         console.log('[ChatWS] No active session token found, skipping WS connection');
       }
+      this.disconnect();
       return;
     }
 
@@ -71,6 +72,12 @@ class ChatWebSocketService {
         this.socket = null;
         this.emit('connection:close', event);
 
+        // Do not attempt reconnection if closed due to unauthenticated / unauthorized
+        if (event.code === 4001 || event.code === 4003 || event.code === 1008) {
+          this.disconnect();
+          return;
+        }
+
         if (!this.isExplicitlyClosed) {
           this.scheduleReconnect();
         }
@@ -107,8 +114,14 @@ class ChatWebSocketService {
   /**
    * Exponential backoff reconnection
    */
-  private scheduleReconnect(): void {
+  private async scheduleReconnect(): Promise<void> {
     if (this.reconnectAttempts >= this.maxReconnectAttempts || this.isExplicitlyClosed) {
+      return;
+    }
+
+    const token = await tokenStorage.getSessionToken();
+    if (!token) {
+      this.disconnect();
       return;
     }
 
