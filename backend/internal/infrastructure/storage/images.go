@@ -28,6 +28,33 @@ var AllowedImageTypes = map[string]string{
 	"image/heif": "heif",
 }
 
+// AllowedLearningMediaTypes maps permitted learning material content types to file extensions.
+var AllowedLearningMediaTypes = map[string]string{
+	"application/pdf":                                                        "pdf",
+	"application/msword":                                                     "doc",
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.document":   "docx",
+	"application/vnd.ms-powerpoint":                                          "ppt",
+	"application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+	"application/vnd.ms-excel":                                               "xls",
+	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":        "xlsx",
+	"text/plain":                                                             "txt",
+	"text/markdown":                                                          "md",
+	"image/jpeg":                                                             "jpg",
+	"image/jpg":                                                              "jpg",
+	"image/png":                                                              "png",
+	"image/webp":                                                             "webp",
+	"image/gif":                                                              "gif",
+	"video/mp4":                                                               "video/mp4",
+	"video/webm":                                                             "webm",
+	"video/quicktime":                                                        "mov",
+	"audio/mpeg":                                                             "mp3",
+	"audio/mp3":                                                              "mp3",
+	"audio/mp4":                                                              "m4a",
+	"audio/wav":                                                              "wav",
+	"application/zip":                                                        "zip",
+	"application/x-zip-compressed":                                           "zip",
+}
+
 // GenerateAvatarKey creates a collision-resistant, user-scoped storage key.
 // Stored directly in PostgreSQL (e.g. avatars/{userID}/{unixNano}.{ext}) instead of raw domain URLs.
 func (r *R2Client) GenerateAvatarKey(
@@ -125,6 +152,52 @@ func (r *R2Client) GenerateLostFoundKey(
 		time.Now().UnixNano(),
 		extension,
 	)
+}
+
+// GenerateLearningKey creates a collision-resistant storage key for learning materials (PDF, video, photo, etc.).
+// Stored in PostgreSQL as learning/{userID}/{unixNano}.{ext}
+func (r *R2Client) GenerateLearningKey(
+	userID string,
+	extension string,
+) string {
+	extension = strings.ToLower(strings.TrimPrefix(extension, "."))
+	if extension == "" {
+		extension = "bin"
+	}
+	return fmt.Sprintf(
+		"learning/%s/%d.%s",
+		userID,
+		time.Now().UnixNano(),
+		extension,
+	)
+}
+
+// GenerateLearningUploadURL creates a presigned PUT URL allowing clients to upload learning materials directly to R2.
+func (r *R2Client) GenerateLearningUploadURL(
+	ctx context.Context,
+	key string,
+	contentType string,
+) (string, error) {
+	contentType = strings.ToLower(strings.TrimSpace(contentType))
+	if _, ok := AllowedLearningMediaTypes[contentType]; !ok {
+		return "", fmt.Errorf("%w: %s", ErrInvalidContentType, contentType)
+	}
+
+	request, err := r.PresignClient.PresignPutObject(
+		ctx,
+		&s3.PutObjectInput{
+			Bucket: aws.String(r.BucketName),
+			Key:    aws.String(key),
+		},
+		func(options *s3.PresignOptions) {
+			options.Expires = 15 * time.Minute
+		},
+	)
+	if err != nil {
+		return "", fmt.Errorf("generate learning upload URL: %w", err)
+	}
+
+	return request.URL, nil
 }
 
 // ExtractKey normalizes a URL or key, stripping the MediaBaseURL prefix if present,
