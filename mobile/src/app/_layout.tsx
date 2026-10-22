@@ -16,6 +16,7 @@ import { ThemeProvider, useTheme } from "@/theme";
 import { ChatUnreadProvider } from "@/features/chat";
 import { QueryProvider } from "@/services/query";
 import { initDatabase } from "@/services/database";
+import { useAppProfileInit } from "@/features/profiles";
 
 // Keep native splash screen visible until fonts and layout are ready
 SplashScreen.preventAutoHideAsync().catch(() => {
@@ -25,6 +26,9 @@ SplashScreen.preventAutoHideAsync().catch(() => {
 function RootStack({ onLayout }: { onLayout: () => void }) {
   const { isDark, colors } = useTheme();
   const { isOpen, openDrawer, closeDrawer } = useDrawer();
+
+  // Fetch /api/v1/profile/me on app open when authenticated and keep in TanStack Query
+  useAppProfileInit();
 
   // Edge swipe responder: captures rightward swipes from the left edge anywhere in the app
   const edgePanResponder = useMemo(
