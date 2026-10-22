@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, Octicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { AuthModal } from '@/features/auth/components/AuthModal';
@@ -67,11 +67,19 @@ const MenuItem = memo(function MenuItem({
       ]}
       className="flex-row items-center px-4 py-3 rounded-lg mx-1 my-0.5"
     >
-      <Ionicons
-        name={icon}
-        size={24}
-        color={isDanger ? '#E53935' : iconColor}
-      />
+      {icon === 'home-outline' ? (
+        <Octicons
+          name="home"
+          size={22}
+          color={isDanger ? '#E53935' : iconColor}
+        />
+      ) : (
+        <Ionicons
+          name={icon}
+          size={24}
+          color={isDanger ? '#E53935' : iconColor}
+        />
+      )}
       <Text
         className={`ml-5 text-[16.5px] ${isDanger ? 'font-semibold text-danger' : 'font-medium'}`}
         style={{ color: isDanger ? '#E53935' : textColor }}
