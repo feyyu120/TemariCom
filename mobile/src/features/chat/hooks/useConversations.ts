@@ -29,8 +29,6 @@ export function useConversations() {
   useEffect(() => {
     if (!isAuthenticated) return;
 
-    chatWebSocketService.connect();
-
     // Listen for typing events
     const unsubscribeTyping = chatWebSocketService.on('chat:typing', (payload: WSTypingPayload) => {
       if (!payload || !payload.conversation_id) return;
