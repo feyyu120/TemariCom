@@ -69,11 +69,11 @@ const MenuItem = memo(function MenuItem({
     >
       <Ionicons
         name={icon}
-        size={22}
+        size={24}
         color={isDanger ? '#E53935' : iconColor}
       />
       <Text
-        className={`ml-5 text-[15px] ${isDanger ? 'font-semibold text-danger' : 'font-medium'}`}
+        className={`ml-5 text-[16.5px] ${isDanger ? 'font-semibold text-danger' : 'font-medium'}`}
         style={{ color: isDanger ? '#E53935' : textColor }}
       >
         {title}
