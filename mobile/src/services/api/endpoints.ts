@@ -45,6 +45,16 @@ export const ENDPOINTS = {
     UPLOAD_URL: '/institutions/upload-url',
     UPLOAD: '/institutions/upload',
   },
+  LEARNING: {
+    HEALTH: '/learning/health',
+    MATERIALS: '/learning/materials',
+    MATERIAL_BY_ID: (id: string) => `/learning/materials/${id}`,
+    LIKE: (id: string) => `/learning/materials/${id}/like`,
+    BOOKMARK: (id: string) => `/learning/materials/${id}/bookmark`,
+    UPLOAD_URL: '/learning/upload-url',
+    UPLOAD: '/learning/upload',
+    SUBJECTS: '/learning/subjects',
+  },
 } as const;
 
 export default ENDPOINTS;
