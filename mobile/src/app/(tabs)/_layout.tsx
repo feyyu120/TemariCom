@@ -1,7 +1,7 @@
 import React from "react";
 import { View } from "react-native";
 import { Tabs } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, Octicons } from "@expo/vector-icons";
 import Entypo from '@expo/vector-icons/Entypo';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/theme";
@@ -40,9 +40,9 @@ export default function TabsLayout() {
         options={{
           title: "Home",
           tabBarIcon: ({ color }) => (
-            <Entypo
+            <Octicons
               name="home"
-              size={28}
+              size={24}
               color={color}
             />
           ),

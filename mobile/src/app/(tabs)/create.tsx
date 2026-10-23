@@ -19,6 +19,7 @@ import { UserAvatar } from '@/components/common/UserAvatar';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { LostFoundItem, PostItemModal } from '@/features/lostfound';
+import { CreateMaterialModal, learningApiService } from '@/features/learning';
 import { useInAppToast } from '@/context';
 import { useTheme } from '@/theme';
 
@@ -49,6 +50,7 @@ export default function CreateScreen() {
 
   const [authModalVisible, setAuthModalVisible] = useState(false);
   const [postItemModalVisible, setPostItemModalVisible] = useState(false);
+  const [createMaterialModalVisible, setCreateMaterialModalVisible] = useState(false);
 
   const handlePickImage = useCallback(async () => {
     try {
@@ -93,10 +95,11 @@ export default function CreateScreen() {
       }
 
       if (mode === 'materials') {
-        showSystemToast({
-          title: 'Coming Soon',
-          message: 'Learning Materials upload is coming soon!',
-        });
+        if (!isAuthenticated) {
+          setAuthModalVisible(true);
+          return;
+        }
+        setCreateMaterialModalVisible(true);
         return;
       }
 
@@ -120,7 +123,20 @@ export default function CreateScreen() {
         title: 'Item Published',
         message: 'Your lost & found item is now live!',
       });
-      router.push('/(tabs)/lostfound');
+      router.push('/(tabs)/lostfound' as any);
+    },
+    [showSystemToast]
+  );
+
+  const handleMaterialCreated = useCallback(
+    async (payload: any) => {
+      await learningApiService.createMaterial(payload);
+      setCreateMaterialModalVisible(false);
+      showSystemToast({
+        title: 'Material Published',
+        message: 'Your study material has been shared successfully!',
+      });
+      router.push('/(tabs)/learn');
     },
     [showSystemToast]
   );
@@ -456,6 +472,12 @@ export default function CreateScreen() {
           visible={postItemModalVisible}
           onClose={() => setPostItemModalVisible(false)}
           onItemCreated={handleItemCreated}
+        />
+
+        <CreateMaterialModal
+          visible={createMaterialModalVisible}
+          onClose={() => setCreateMaterialModalVisible(false)}
+          onSubmit={handleMaterialCreated}
         />
 
         <AuthModal

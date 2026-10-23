@@ -80,7 +80,10 @@ export function ChatUnreadProvider({ children }: { children: React.ReactNode }) 
   }, [conversations, isAuthenticated, user?.id]);
 
   useEffect(() => {
-    if (!isAuthenticated || !user?.id) return;
+    if (!isAuthenticated || !user?.id) {
+      chatWebSocketService.disconnect();
+      return;
+    }
 
     chatWebSocketService.connect();
 

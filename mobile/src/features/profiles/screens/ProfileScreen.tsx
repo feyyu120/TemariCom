@@ -11,6 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { Button, Card, ScreenContainer } from '@/components/common';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { useAuth } from '@/features/auth/context/AuthContext';
@@ -31,6 +32,9 @@ import {
   resolveAvatarUrl,
   UpdateProfileInput,
   ProfileSkeleton,
+  profileQueryKeys,
+  useMyProfile,
+  useUpdateProfile,
 } from '@/features/profiles';
 import { useTheme } from '@/theme';
 
@@ -41,16 +45,22 @@ export default function ProfileScreen() {
   const { isAuthenticated, user, accounts, activeAccountId, signOut, updateUser } = useAuth();
 
   // Profile data & UI state
-  const [profileData, setProfileData] = useState<FullProfileResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const queryClient = useQueryClient();
+  const {
+    data: profileData = null,
+    isLoading: isProfileLoading,
+    refetch: refetchProfile,
+  } = useMyProfile();
+  const updateProfileMutation = useUpdateProfile();
+  const isLoading = isProfileLoading && !profileData;
   const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState<ProfileTab>('posts');
   const [isSetupMode, setIsSetupMode] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
 
   // Request deduplication refs
-  const isFetchingRef = useRef(false);
-  const lastFetchedAccountIdRef = useRef<string | null>(null);
+
+
 
   // Modals state
   const [editModalVisible, setEditModalVisible] = useState(false);
@@ -109,70 +119,14 @@ export default function ProfileScreen() {
     }
   }, [router]);
 
-  // Load Profile from backend strictly once per active account
-  const loadProfile = useCallback(
-    async (force = false) => {
-      if (!isAuthenticated || !activeAccountId) {
-        setProfileData(null);
-        setIsLoading(false);
-        lastFetchedAccountIdRef.current = null;
-        return;
-      }
-
-      // In-flight guard or redundant fetch guard
-      if (isFetchingRef.current) return;
-      if (!force && lastFetchedAccountIdRef.current === activeAccountId && profileData) {
-        return;
-      }
-
-      try {
-        isFetchingRef.current = true;
-        if (!profileData) setIsLoading(true);
-
-        const data = await profileService.getMyProfile();
-
-        if (data?.user) {
-          updateUser(data.user);
-        }
-
-        setProfileData(data);
-        lastFetchedAccountIdRef.current = activeAccountId;
-      } catch (err) {
-        console.warn('[ProfileScreen] Error loading profile:', err);
-        if (!profileData) setProfileData(EMPTY_PROFILE);
-      } finally {
-        setIsLoading(false);
-        isFetchingRef.current = false;
-      }
-    },
-    [isAuthenticated, activeAccountId, profileData, updateUser]
-  );
-
-  // Trigger load ONLY when activeAccountId changes or upon first auth mount
-  useEffect(() => {
-    if (isAuthenticated && activeAccountId) {
-      if (lastFetchedAccountIdRef.current !== activeAccountId) {
-        loadProfile(false);
-      }
-    } else {
-      setProfileData(null);
-      lastFetchedAccountIdRef.current = null;
-      setIsLoading(false);
-    }
-  }, [isAuthenticated, activeAccountId, loadProfile]);
-
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
-    await loadProfile(true);
+    await refetchProfile();
     setRefreshing(false);
-  }, [loadProfile]);
+  }, [refetchProfile]);
 
   const handleSaveProfile = async (data: UpdateProfileInput) => {
-    const updated = await profileService.updateProfile(data);
-    setProfileData(updated);
-    if (updated?.user) {
-      await updateUser(updated.user);
-    }
+    await updateProfileMutation.mutateAsync(data);
   };
 
   const handleAvatarPick = useCallback(async () => {
@@ -184,11 +138,12 @@ export default function ProfileScreen() {
       setIsUploadingAvatar(true);
       // Optimistic preview for immediate feedback
       if (profileData) {
-        setProfileData({
+        queryClient.setQueryData(profileQueryKeys.me(), {
           ...profileData,
           user: {
             ...profileData.user,
             avatar_url: picked.uri,
+            avatar_key: picked.uri,
           },
         });
       }
@@ -200,7 +155,8 @@ export default function ProfileScreen() {
         avatar_url: finalAvatarUrl,
         avatar_key: finalAvatarUrl,
       };
-      setProfileData({ ...res.profile, user: userWithAvatar });
+      const updatedFullProfile = { ...res.profile, user: userWithAvatar };
+      queryClient.setQueryData(profileQueryKeys.me(), updatedFullProfile);
       await updateUser(userWithAvatar);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (err: any) {
@@ -209,17 +165,16 @@ export default function ProfileScreen() {
         'Upload Failed',
         err?.message || 'Could not upload profile photo. Please try again.'
       );
-      await loadProfile(true);
+      await refetchProfile();
     } finally {
       setIsUploadingAvatar(false);
     }
-  }, [isAuthenticated, profileData, updateUser, loadProfile]);
+  }, [isAuthenticated, profileData, updateUser, queryClient, refetchProfile]);
 
   const handleDeleteAccount = async () => {
     await profileService.deleteAccount();
+    queryClient.removeQueries({ queryKey: profileQueryKeys.all });
     await signOut();
-    setProfileData(null);
-    lastFetchedAccountIdRef.current = null;
   };
 
   const handleLikePost = useCallback((postId: string) => {

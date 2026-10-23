@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, Octicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { AuthModal } from '@/features/auth/components/AuthModal';
@@ -67,13 +67,21 @@ const MenuItem = memo(function MenuItem({
       ]}
       className="flex-row items-center px-4 py-3 rounded-lg mx-1 my-0.5"
     >
-      <Ionicons
-        name={icon}
-        size={22}
-        color={isDanger ? '#E53935' : iconColor}
-      />
+      {icon === 'home-outline' ? (
+        <Octicons
+          name="home"
+          size={22}
+          color={isDanger ? '#E53935' : iconColor}
+        />
+      ) : (
+        <Ionicons
+          name={icon}
+          size={24}
+          color={isDanger ? '#E53935' : iconColor}
+        />
+      )}
       <Text
-        className={`ml-5 text-[15px] ${isDanger ? 'font-semibold text-danger' : 'font-medium'}`}
+        className={`ml-5 text-[16.5px] ${isDanger ? 'font-semibold text-danger' : 'font-medium'}`}
         style={{ color: isDanger ? '#E53935' : textColor }}
       >
         {title}
@@ -611,16 +619,7 @@ export const SideBar = memo(function SideBar({
                 textColor={textColor}
               />
 
-              {/* 2. Campus */}
-              <MenuItem
-                icon="school-outline"
-                title="Campus"
-                onPress={() => handleNavigate('/(tabs)/campus')}
-                iconColor={iconColor}
-                textColor={textColor}
-              />
-
-              {/* 3. Find Tutor */}
+              {/* 2. Find Tutor */}
               <MenuItem
                 icon="book-outline"
                 title="Find Tutor"
@@ -629,16 +628,16 @@ export const SideBar = memo(function SideBar({
                 textColor={textColor}
               />
 
-              {/* 4. Promote */}
+              {/* 3. Lost Item */}
               <MenuItem
-                icon="megaphone-outline"
-                title="Promote"
-                onPress={() => handleNavigate()}
+                icon="search-outline"
+                title="Lost Item"
+                onPress={() => handleNavigate('/(tabs)/lostfound')}
                 iconColor={iconColor}
                 textColor={textColor}
               />
 
-              {/* 5. Marketplace */}
+              {/* 4. Marketplace */}
               <MenuItem
                 icon="cart-outline"
                 title="Marketplace"
@@ -647,11 +646,20 @@ export const SideBar = memo(function SideBar({
                 textColor={textColor}
               />
 
-              {/* 6. Lost Item */}
+              {/* 5. Campus */}
               <MenuItem
-                icon="search-outline"
-                title="Lost Item"
-                onPress={() => handleNavigate('/(tabs)/lostfound')}
+                icon="school-outline"
+                title="Campus"
+                onPress={() => handleNavigate('/(tabs)/campus')}
+                iconColor={iconColor}
+                textColor={textColor}
+              />
+
+              {/* 6. Promote */}
+              <MenuItem
+                icon="megaphone-outline"
+                title="Promote"
+                onPress={() => handleNavigate()}
                 iconColor={iconColor}
                 textColor={textColor}
               />
@@ -665,16 +673,7 @@ export const SideBar = memo(function SideBar({
                 textColor={textColor}
               />
 
-              {/* 8. Downloads */}
-              <MenuItem
-                icon="download-outline"
-                title="Downloads"
-                onPress={() => handleNavigate()}
-                iconColor={iconColor}
-                textColor={textColor}
-              />
-
-              {/* 9. Settings */}
+              {/* 8. Settings */}
               <MenuItem
                 icon="settings-outline"
                 title="Settings"
@@ -683,7 +682,7 @@ export const SideBar = memo(function SideBar({
                 textColor={textColor}
               />
 
-              {/* 10. Help */}
+              {/* 9. Help */}
               <MenuItem
                 icon="help-circle-outline"
                 title="Help"

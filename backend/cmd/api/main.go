@@ -11,6 +11,8 @@ import (
 	"TemariCom/internal/infrastructure/database"
 	"TemariCom/internal/infrastructure/email"
 	"TemariCom/internal/infrastructure/storage"
+	"TemariCom/internal/institution"
+	"TemariCom/internal/learning"
 	"TemariCom/internal/lostfound"
 	"TemariCom/internal/middleware"
 	"TemariCom/internal/profile"
@@ -91,6 +93,8 @@ func main() {
 	profile.RegisterRoutes(api, db, authSvc, r2Storage)
 	chat.RegisterRoutes(app, api, db, authSvc, r2Storage)
 	lostfound.RegisterRoutes(api, db, authSvc, r2Storage)
+	institution.RegisterRoutes(api, db, authSvc, r2Storage)
+	learning.RegisterRoutes(api, db, authSvc, r2Storage)
 
 	port := cfg.Port
 	log.Printf("TemariCom backend starting on port %s...", port)
