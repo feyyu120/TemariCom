@@ -16,6 +16,7 @@ import (
 	"TemariCom/internal/lostfound"
 	"TemariCom/internal/middleware"
 	"TemariCom/internal/profile"
+	"TemariCom/internal/tutor"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/compress"
@@ -95,6 +96,7 @@ func main() {
 	lostfound.RegisterRoutes(api, db, authSvc, r2Storage)
 	institution.RegisterRoutes(api, db, authSvc, r2Storage)
 	learning.RegisterRoutes(api, db, authSvc, r2Storage)
+	tutor.RegisterRoutes(api, db, authSvc, r2Storage)
 
 	port := cfg.Port
 	log.Printf("TemariCom backend starting on port %s...", port)
