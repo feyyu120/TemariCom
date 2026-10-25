@@ -55,6 +55,19 @@ export const ENDPOINTS = {
     UPLOAD: '/learning/upload',
     SUBJECTS: '/learning/subjects',
   },
+  TUTOR: {
+    HEALTH: '/tutor/health',
+    TUTORS: '/tutor/tutors',
+    TUTOR_BY_ID: (id: string) => `/tutor/tutors/${id}`,
+    REVIEWS: (tutorId: string) => `/tutor/tutors/${tutorId}/reviews`,
+    REQUESTS: (tutorId: string) => `/tutor/tutors/${tutorId}/requests`,
+    MY_REQUESTS: '/tutor/requests/my',
+    REQUEST_BY_ID: (id: string) => `/tutor/requests/${id}`,
+    REQUEST_STATUS: (id: string) => `/tutor/requests/${id}/status`,
+    PROFILE: '/tutor/profile',
+    PROFILE_ME: '/tutor/profile/me',
+    PROFILE_STATUS: '/tutor/profile/status',
+  },
 } as const;
 
 export default ENDPOINTS;
