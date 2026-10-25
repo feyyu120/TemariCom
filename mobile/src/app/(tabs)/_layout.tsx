@@ -43,7 +43,7 @@ export default function TabsLayout() {
             <Octicons
               name="home"
               size={24}
-              color={color}
+              color={color as string}
             />
           ),
         }}
@@ -58,7 +58,7 @@ export default function TabsLayout() {
             <Ionicons
               name={focused ? "book" : "book-outline"}
               size={28}
-              color={color}
+              color={color as string}
             />
           ),
         }}
@@ -130,7 +130,7 @@ export default function TabsLayout() {
             <Ionicons
               name={focused ? "chatbubble-ellipses" : "chatbubble-ellipses-outline"}
               size={28}
-              color={color}
+              color={color as string}
             />
           ),
         }}
@@ -145,7 +145,7 @@ export default function TabsLayout() {
             <Ionicons
               name={focused ? "person" : "person-outline"}
               size={28}
-              color={color}
+              color={color as string}
             />
           ),
         }}

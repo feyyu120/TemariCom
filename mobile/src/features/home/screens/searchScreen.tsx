@@ -49,7 +49,7 @@ export const SearchScreen = memo(function SearchScreen({
   const { colors, isDark } = useTheme();
   const [query, setQuery] = useState('');
   const [recentSearches, setRecentSearches] = useState<string[]>(DEFAULT_RECENT_SEARCHES);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<any>(null);
 
   // Focus input when opened and reset query
   useEffect(() => {
