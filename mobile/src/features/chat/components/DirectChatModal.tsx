@@ -755,7 +755,7 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
                 </View>
                 {isOnline ? (
                   <View className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-background-light dark:border-background" />
-                ) : null}
+                ) : undefined}
               </View>
 
               {/* Title & Status */}
@@ -824,7 +824,7 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
               ListFooterComponent={
                 isLoadingOlder ? (
                   <ActivityIndicator size="small" color="#8A8F9B" style={{ marginVertical: 8 }} />
-                ) : null
+                ) : undefined
               }
               renderItem={({ item }) => {
                 const isMine = isMyMessage(item);

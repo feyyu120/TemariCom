@@ -305,7 +305,7 @@ export default function ChatScreen() {
           /* Live Database User Search Results */
           <FlatList
             data={[]}
-            renderItem={null}
+            renderItem={() => null}
             ListHeaderComponent={
               <Fragment>
                 {matchingConversations.length > 0 && (
@@ -357,7 +357,7 @@ export default function ChatScreen() {
             refreshControl={
               <RefreshControl
                 refreshing={isRefreshing}
-                onRefresh={refresh}
+                onRefresh={() => { refresh(); }}
                 tintColor={isDark ? '#F2F3F5' : '#17191D'}
                 colors={['#EF4444', '#3B82F6']}
               />

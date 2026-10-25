@@ -53,7 +53,7 @@ export const EditProfileModal = memo(function EditProfileModal({
 }: EditProfileModalProps) {
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<any>(null);
 
   // Form State
   const [username, setUsername] = useState('');
