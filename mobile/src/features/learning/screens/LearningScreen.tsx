@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { ScreenContainer } from '@/components/common';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { useAuth } from '@/features/auth';
@@ -34,6 +35,7 @@ import { CreateMaterialModal } from '../components/CreateMaterialModal';
 import { LearningVideoPlayerModal } from '../components/LearningVideoPlayerModal';
 
 export function LearningScreen() {
+  const router = useRouter();
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const { isAuthenticated, user } = useAuth();
@@ -371,11 +373,7 @@ export function LearningScreen() {
               <Pressable
                 onPress={() => {
                   setIsMenuOpen(false);
-                  setSelectedCategory('All');
-                  setBookmarkedOnly(false);
-                  setMyMaterialsOnly(false);
-                  setSearchInputValue('Tutor');
-                  setActiveSearchQuery('Tutor');
+                  router.push('/tutor' as any);
                 }}
                 style={({ pressed }) => [
                   {
@@ -540,7 +538,7 @@ export function LearningScreen() {
             />
           )}
           ListEmptyComponent={
-            showCardSkeletons ? null : (
+            showCardSkeletons ? undefined : (
               <View className="py-16 px-6 items-center justify-center">
                 <View
                   style={{ backgroundColor: colors.surfaceElevated }}
