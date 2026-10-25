@@ -1,8 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import {
-  NativeSyntheticEvent,
   TextInput,
-  TextInputKeyPressEventData,
   View,
 } from 'react-native';
 import { useTheme } from '@/theme';
@@ -23,7 +21,7 @@ export function OTPInput({
   disabled = false,
 }: OTPInputProps) {
   const { colors } = useTheme();
-  const inputRefs = useRef<(TextInput | null)[]>([]);
+  const inputRefs = useRef<any[]>([]);
 
   // Array of digits
   const digits = Array.from({ length }, (_, i) => value[i] || '');
@@ -60,10 +58,10 @@ export function OTPInput({
   };
 
   const handleKeyPress = (
-    e: NativeSyntheticEvent<TextInputKeyPressEventData>,
+    e: any,
     index: number
   ) => {
-    if (e.nativeEvent.key === 'Backspace') {
+    if (e.nativeEvent?.key === 'Backspace') {
       if (!digits[index] && index > 0) {
         // Move back and clear previous digit
         const newDigits = [...digits];
@@ -114,4 +112,3 @@ export function OTPInput({
     </View>
   );
 }
-
