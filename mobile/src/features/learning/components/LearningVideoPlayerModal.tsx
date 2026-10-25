@@ -86,7 +86,7 @@ export function LearningVideoPlayerModal({
       onRequestClose={handleClose}
       statusBarTranslucent
     >
-      <StatusBar barStyle="light-content" backgroundColor="#000000" />
+      <StatusBar barStyle="light-content" />
       <View className="flex-1 bg-black justify-between" style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
         {/* Top Header Bar */}
         <View className="flex-row items-center justify-between px-4 py-3 z-10">
