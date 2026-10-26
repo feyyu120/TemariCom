@@ -6,8 +6,10 @@ export { default as OpportunitiesCarousel } from './components/OpportunitiesCaro
 export { default as CodeSnippetBlock } from './components/CodeSnippetBlock';
 export { default as PostImageGallery } from './components/PostImageGallery';
 export { default as FeedPostCard } from './components/FeedPostCard';
+export * from './components/FeedHeader';
 export { default as FeedHeader } from './components/FeedHeader';
 export { default as HomeFeedSkeleton } from './components/HomeFeedSkeleton';
 export * from './screens/searchScreen';
 export { default as SearchScreen } from './screens/searchScreen';
 export { default as AnnouncementsModal } from './components/AnnouncementsModal';
+export { default as TikTokCommentsModal } from './components/TikTokCommentsModal';
