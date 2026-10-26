@@ -18,7 +18,7 @@ type MockChatRepository struct {
 	DirectConvFn        func(ctx context.Context, user1ID, user2ID uuid.UUID) (*model.Conversation, error)
 	GetUserConvsFn      func(ctx context.Context, userID uuid.UUID, limit, offset int) ([]dto.ConversationResponse, error)
 	GetConvByIDFn       func(ctx context.Context, convID, userID uuid.UUID) (*model.Conversation, error)
-	GetMessagesFn       func(ctx context.Context, convID, currentUserID uuid.UUID, limit int, before *time.Time) ([]dto.MessageResponse, error)
+	GetMessagesFn       func(ctx context.Context, convID, currentUserID uuid.UUID, limit int, beforeTime *time.Time, beforeID *uuid.UUID) ([]dto.MessageResponse, error)
 	CreateMessageFn     func(ctx context.Context, msg *model.Message) (*dto.MessageResponse, []uuid.UUID, error)
 	MarkMessageDelivFn  func(ctx context.Context, messageID, userID uuid.UUID) error
 	MarkAsReadFn        func(ctx context.Context, convID, userID uuid.UUID) error
@@ -48,9 +48,9 @@ func (m *MockChatRepository) GetConversationByID(ctx context.Context, convID, us
 	return &model.Conversation{ID: convID}, nil
 }
 
-func (m *MockChatRepository) GetMessages(ctx context.Context, convID, currentUserID uuid.UUID, limit int, before *time.Time) ([]dto.MessageResponse, error) {
+func (m *MockChatRepository) GetMessages(ctx context.Context, convID, currentUserID uuid.UUID, limit int, beforeTime *time.Time, beforeID *uuid.UUID) ([]dto.MessageResponse, error) {
 	if m.GetMessagesFn != nil {
-		return m.GetMessagesFn(ctx, convID, currentUserID, limit, before)
+		return m.GetMessagesFn(ctx, convID, currentUserID, limit, beforeTime, beforeID)
 	}
 	return nil, nil
 }
@@ -159,7 +159,7 @@ func TestSendMessageValidation(t *testing.T) {
 func TestCursorPagination(t *testing.T) {
 	now := time.Now()
 	mockRepo := &MockChatRepository{
-		GetMessagesFn: func(ctx context.Context, convID, currentUserID uuid.UUID, limit int, before *time.Time) ([]dto.MessageResponse, error) {
+		GetMessagesFn: func(ctx context.Context, convID, currentUserID uuid.UUID, limit int, beforeTime *time.Time, beforeID *uuid.UUID) ([]dto.MessageResponse, error) {
 			// Return 3 items when limit requested is 2 (simulates limit+1)
 			return []dto.MessageResponse{
 				{ID: uuid.New(), Content: "msg3", CreatedAt: now},
@@ -246,5 +246,15 @@ func TestSearchUsers(t *testing.T) {
 	}
 	if users[0].Username != "nebi_test" {
 		t.Fatalf("expected username nebi_test, got %s", users[0].Username)
+	}
+}
+
+func TestGetMessages_MalformedCursor(t *testing.T) {
+	mockRepo := &MockChatRepository{}
+	svc := service.NewChatService(mockRepo, nil)
+
+	_, err := svc.GetMessages(context.Background(), uuid.New(), uuid.New(), 20, "invalid-cursor-time")
+	if err == nil {
+		t.Fatalf("expected error for malformed before cursor, got nil")
 	}
 }
