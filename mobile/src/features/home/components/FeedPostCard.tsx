@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { VerificationBadge } from '@/components/common/VerificationBadge';
@@ -134,7 +135,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
             <Image
               source={{ uri: post.author.avatarUrl }}
               className="w-10 h-10 rounded-full mr-3 shadow-sm"
-              resizeMode="cover"
+              contentFit="cover"
             />
           ) : (
             <View
@@ -220,6 +221,75 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
       {/* Image Gallery Attachment */}
       {post.images && post.images.length > 0 && (
         <PostImageGallery images={post.images} />
+      )}
+
+      {/* Video or PDF File Badges/Attachments */}
+      {post.media && post.media.some((m) => m.mediaType === 'pdf' || m.mediaType === 'video' || m.mediaType === 'file') && (
+        <View className="my-2.5 gap-2">
+          {post.media
+            .filter((m) => m.mediaType === 'pdf' || m.mediaType === 'video' || m.mediaType === 'file')
+            .map((item) => (
+              <View
+                key={item.id}
+                style={{
+                  backgroundColor: isDark ? '#1C2128' : '#F6F8FA',
+                  borderColor: colors.border,
+                }}
+                className="flex-row items-center p-3 rounded-xl border"
+              >
+                <View
+                  style={{
+                    backgroundColor:
+                      item.mediaType === 'pdf'
+                        ? '#EF444415'
+                        : item.mediaType === 'video'
+                        ? '#3B82F615'
+                        : '#10B98115',
+                  }}
+                  className="w-10 h-10 rounded-lg items-center justify-center mr-3"
+                >
+                  <Ionicons
+                    name={
+                      item.mediaType === 'pdf'
+                        ? 'document-text'
+                        : item.mediaType === 'video'
+                        ? 'videocam'
+                        : 'folder'
+                    }
+                    size={22}
+                    color={
+                      item.mediaType === 'pdf'
+                        ? '#EF4444'
+                        : item.mediaType === 'video'
+                        ? '#3B82F6'
+                        : '#10B981'
+                    }
+                  />
+                </View>
+                <View className="flex-1 mr-2">
+                  <Text
+                    style={{ color: colors.textPrimary }}
+                    className="text-[13px] font-semibold text-textPrimary-light dark:text-textPrimary"
+                    numberOfLines={1}
+                  >
+                    {item.fileName || (item.mediaType === 'pdf' ? 'PDF Document' : 'Media File')}
+                  </Text>
+                  <Text
+                    style={{ color: colors.textSecondary }}
+                    className="text-[11px] mt-0.5"
+                  >
+                    {item.mediaType.toUpperCase()}
+                    {item.fileSize ? ` • ${(item.fileSize / (1024 * 1024)).toFixed(1)} MB` : ''}
+                  </Text>
+                </View>
+                <Ionicons
+                  name="arrow-down-circle-outline"
+                  size={20}
+                  color={colors.textSecondary}
+                />
+              </View>
+            ))}
+        </View>
       )}
 
       {/* Post Actions Footer: Like, Comment, Repost, Views (left) and Share, Bookmark (right) */}
