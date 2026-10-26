@@ -16,11 +16,11 @@ export const AcademicInfoCards = memo(function AcademicInfoCards({
   const { colors, isDark } = useTheme();
 
   // Institution & Department (pending institution module)
-  const hasInstitution = Boolean(profile?.institution_id);
-  const institutionLabel = hasInstitution ? 'ASTU' : '+ Add Campus';
+  const hasInstitution = Boolean(profile?.institution_name || profile?.institution_id);
+  const institutionLabel = profile?.institution_name || (hasInstitution ? 'Campus' : '+ Add Campus');
 
-  const hasDepartment = Boolean(profile?.department_id);
-  const departmentLabel = hasDepartment ? 'CSE' : '+ Add Dept';
+  const hasDepartment = Boolean(profile?.department_name || profile?.department_id);
+  const departmentLabel = profile?.department_name || (hasDepartment ? 'Dept' : '+ Add Dept');
 
   // Study Level text
   const hasStudyLevel = Boolean(profile?.study_level || profile?.academic_year);
