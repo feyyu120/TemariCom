@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
-import { View, Image, StyleSheet } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View } from 'react-native';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme';
+import { resolveAvatarUrl } from '@/features/profiles/utils/avatarUrl';
 
 export interface UserAvatarProps {
   url?: string | null;
@@ -15,6 +17,7 @@ export interface UserAvatarProps {
 /**
  * UserAvatar displays the user's profile image or a clean user icon fallback.
  * Uses Ionicons "person" instead of characters/initials.
+ * Uses expo-image for fast, reliable web and mobile rendering without ImageLoader depth loops.
  */
 export const UserAvatar: React.FC<UserAvatarProps> = ({
   url,
@@ -24,14 +27,19 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
   iconColor,
   className = '',
 }) => {
-  const { colors, isDark } = useTheme();
+  const { isDark } = useTheme();
   const [imageError, setImageError] = useState(false);
+
+  useEffect(() => {
+    setImageError(false);
+  }, [url]);
 
   const calculatedIconSize = iconSize || Math.round(size * 0.52);
   const defaultBg = backgroundColor || (isDark ? '#1F2430' : '#E5E8EF');
   const defaultIconColor = iconColor || (isDark ? '#9CA3AF' : '#6B7280');
 
-  const hasValidImage = Boolean(url && url.trim().length > 0 && !imageError);
+  const resolvedUrl = resolveAvatarUrl(url);
+  const hasValidImage = Boolean(resolvedUrl && !imageError);
 
   return (
     <View
@@ -47,9 +55,10 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
     >
       {hasValidImage ? (
         <Image
-          source={{ uri: url! }}
+          source={{ uri: resolvedUrl! }}
           style={{ width: size, height: size, borderRadius: size / 2 }}
-          resizeMode="cover"
+          contentFit="cover"
+          transition={100}
           onError={() => setImageError(true)}
         />
       ) : (
@@ -64,4 +73,3 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
 };
 
 export default UserAvatar;
-
