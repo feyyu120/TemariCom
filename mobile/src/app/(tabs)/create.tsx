@@ -1,393 +1,627 @@
 import React, { useCallback, useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
   Text,
   TextInput,
+  TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
 import * as Haptics from 'expo-haptics';
+import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { ScreenContainer } from '@/components/common';
-import { UserAvatar } from '@/components/common/UserAvatar';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { useAuth } from '@/features/auth/context/AuthContext';
+import { LostFoundItem, PostItemModal } from '@/features/lostfound';
+import { learningApiService, PostType } from '@/features/learning';
 import { useInAppToast } from '@/context';
 import { useTheme } from '@/theme';
 
-type PostCategory = 'Discussion' | 'Question' | 'Resource' | 'Event';
+type CreateMode = 'posts' | 'notes' | 'lost_item' | 'promote';
 
-const CATEGORIES: PostCategory[] = ['Discussion', 'Question', 'Resource', 'Event'];
+interface ModeOption {
+  id: CreateMode;
+  label: string;
+}
+
+const MODES: ModeOption[] = [
+  { id: 'posts', label: 'Posts' },
+  { id: 'notes', label: 'Notes' },
+  { id: 'lost_item', label: 'Lost Item' },
+  { id: 'promote', label: 'Promote Product' },
+];
+
+interface SelectedFile {
+  uri: string;
+  name: string;
+  mimeType: string;
+  size?: number;
+  isImage?: boolean;
+}
 
 export default function CreateScreen() {
   const { colors, isDark } = useTheme();
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated } = useAuth();
   const { showSystemToast } = useInAppToast();
 
+  const [selectedMode, setSelectedMode] = useState<CreateMode>('posts');
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [postType, setPostType] = useState<PostType>('pdf');
+  const [selectedFile, setSelectedFile] = useState<SelectedFile | null>(null);
+  const [isPublishing, setIsPublishing] = useState(false);
+
+  // Modals
   const [authModalVisible, setAuthModalVisible] = useState(false);
-  const [content, setContent] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<PostCategory>('Discussion');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [showCodeInput, setShowCodeInput] = useState(false);
-  const [codeLanguage, setCodeLanguage] = useState('typescript');
-  const [codeContent, setCodeContent] = useState('');
+  const [postItemModalVisible, setPostItemModalVisible] = useState(false);
+
+  // Pick Document / PDF
+  const handlePickDocument = useCallback(async () => {
+    try {
+      const res = await DocumentPicker.getDocumentAsync({
+        type: [
+          'application/pdf',
+          'application/msword',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'text/plain',
+        ],
+        copyToCacheDirectory: true,
+      });
+
+      if (!res.canceled && res.assets && res.assets.length > 0) {
+        const asset = res.assets[0];
+        const isPdf = asset.name.toLowerCase().endsWith('.pdf');
+        setSelectedFile({
+          uri: asset.uri,
+          name: asset.name,
+          mimeType: asset.mimeType || 'application/pdf',
+          size: asset.size,
+          isImage: false,
+        });
+        setPostType(isPdf ? 'pdf' : 'document');
+        Haptics.selectionAsync().catch(() => {});
+      }
+    } catch {
+      Alert.alert('Error', 'Unable to pick document. Please try again.');
+    }
+  }, []);
+
+  // Pick Photo or Video from device gallery
+  const handlePickMedia = useCallback(async () => {
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        showSystemToast({
+          title: 'Permission Needed',
+          message: 'Please allow access to your photo gallery to select photos or videos.',
+        });
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images', 'videos'],
+        allowsEditing: false,
+        quality: 0.85,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        const asset = result.assets[0];
+        const isVid = asset.type === 'video';
+        setSelectedFile({
+          uri: asset.uri,
+          name: asset.fileName || (isVid ? `video_${Date.now()}.mp4` : `photo_${Date.now()}.jpg`),
+          mimeType: asset.mimeType || (isVid ? 'video/mp4' : 'image/jpeg'),
+          size: asset.fileSize,
+          isImage: !isVid,
+        });
+        setPostType(isVid ? 'video' : 'photo');
+        Haptics.selectionAsync().catch(() => {});
+      }
+    } catch (e) {
+      console.error('[CreateScreen] Failed to pick media:', e);
+      Alert.alert('Error', 'Unable to pick media. Please try again.');
+    }
+  }, [showSystemToast]);
+
+  const handleSelectMode = useCallback(
+    (mode: CreateMode) => {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+
+      if (mode === 'lost_item') {
+        if (!isAuthenticated) {
+          setAuthModalVisible(true);
+          return;
+        }
+        setPostItemModalVisible(true);
+        return;
+      }
+
+      if (mode === 'promote') {
+        showSystemToast({
+          title: 'Coming Soon',
+          message: 'Promote Product in marketplace is coming soon!',
+        });
+        return;
+      }
+
+      setSelectedMode(mode);
+    },
+    [isAuthenticated, showSystemToast]
+  );
+
+  const handleItemCreated = useCallback(
+    (_newItem: LostFoundItem) => {
+      setPostItemModalVisible(false);
+      showSystemToast({
+        title: 'Item Published',
+        message: 'Your lost & found item is now live!',
+      });
+      router.push('/(tabs)/lostfound' as any);
+    },
+    [showSystemToast]
+  );
+
+  const formatFileSize = (bytes?: number) => {
+    if (!bytes) return '';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
 
   const handlePublish = useCallback(async () => {
-    if (!content.trim()) return;
-
     if (!isAuthenticated) {
       setAuthModalVisible(true);
       return;
     }
 
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    setIsSubmitting(true);
+    const trimmedTitle = title.trim();
+    if (!trimmedTitle) {
+      showSystemToast({
+        title: 'Title Required',
+        message: 'Please provide a title for your post.',
+      });
+      return;
+    }
 
     try {
-      // Simulate post submission / API dispatch
-      await new Promise((resolve) => setTimeout(resolve, 600));
-      setContent('');
-      setCodeContent('');
-      setShowCodeInput(false);
+      setIsPublishing(true);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+
+      let mediaKey: string | undefined;
+      let mediaUrl: string | undefined;
+      let mediaName: string | undefined;
+      let mediaType: string | undefined;
+      let mediaSize: number | undefined;
+
+      // Upload file to Cloudflare storage if present in posts mode
+      if (selectedMode === 'posts' && selectedFile) {
+        try {
+          const uploadResult = await learningApiService.uploadFile(
+            selectedFile.uri,
+            selectedFile.name,
+            selectedFile.mimeType,
+            selectedFile.size
+          );
+          mediaKey = uploadResult.mediaKey;
+          mediaUrl = uploadResult.publicUrl;
+          mediaName = selectedFile.name;
+          mediaType = selectedFile.mimeType;
+          mediaSize = selectedFile.size;
+        } catch {
+          showSystemToast({
+            title: 'Upload Warning',
+            message: 'Proceeding with post creation...',
+          });
+        }
+      }
+
+      const payload: any = {
+        title: trimmedTitle,
+        description: description.trim() || undefined,
+        post_type: selectedMode === 'notes' ? 'document' : postType,
+        material_category: selectedMode === 'notes' ? 'lecture_note' : 'other',
+        is_public: true,
+      };
+
+      if (mediaKey) {
+        payload.media_key = mediaKey;
+        payload.media_url = mediaUrl;
+        payload.media_name = mediaName;
+        payload.media_type = mediaType;
+        payload.media_size = mediaSize;
+      }
+
+      await learningApiService.createMaterial(payload);
+
       showSystemToast({
-        title: 'Post Published',
-        message: 'Your post is now live on campus feed!',
+        title: selectedMode === 'notes' ? 'Note Published' : 'Post Published',
+        message: 'Your publication is now live on the feed!',
       });
+
+      setTitle('');
+      setDescription('');
+      setSelectedFile(null);
       router.replace('/(tabs)');
-    } catch {
+    } catch (err: any) {
+      console.error('[CreateScreen] Failed to publish:', err);
       showSystemToast({
-        title: 'Error',
-        message: 'Failed to publish post. Please try again.',
+        title: 'Publish Error',
+        message: err?.message || 'Failed to publish post. Please try again.',
       });
     } finally {
-      setIsSubmitting(false);
+      setIsPublishing(false);
     }
-  }, [content, isAuthenticated, showSystemToast]);
+  }, [isAuthenticated, title, description, selectedMode, selectedFile, postType, showSystemToast]);
 
   return (
     <ScreenContainer activeItem="Create">
       <SafeAreaView
         edges={['top']}
         style={{ backgroundColor: colors.background }}
-        className="flex-1 bg-background-light dark:bg-background"
+        className="flex-1"
       >
-        {/* Header Bar */}
+        {/* Top Header Bar */}
         <View
           style={{ borderBottomColor: colors.border }}
           className="w-full h-14 flex-row items-center justify-between px-4 border-b"
         >
+          {/* Close button */}
           <Pressable
-            onPress={() => router.back()}
+            onPress={() => {
+              if (router.canGoBack()) {
+                router.back();
+              } else {
+                router.replace('/(tabs)');
+              }
+            }}
             hitSlop={8}
-            className="p-1 -ml-1 rounded-full active:opacity-70"
+            className="w-9 h-9 rounded-full items-center justify-center active:opacity-70"
             accessibilityRole="button"
-            accessibilityLabel="Cancel post"
+            accessibilityLabel="Close"
           >
-            <Ionicons
-              name="close"
-              size={24}
-              color={colors.textPrimary}
-            />
+            <Ionicons name="close" size={24} color={colors.textPrimary} />
           </Pressable>
 
+          {/* Screen Title */}
           <Text
             style={{ color: colors.textPrimary }}
-            className="text-base font-bold tracking-tight"
+            className="text-base font-bold"
           >
-            Create Post
+            {selectedMode === 'notes' ? 'New Note' : 'New Post'}
           </Text>
 
-          <Pressable
+          {/* Share / Publish Button */}
+          <TouchableOpacity
+            activeOpacity={0.8}
             onPress={handlePublish}
-            disabled={!content.trim() || isSubmitting}
+            disabled={isPublishing}
             style={{
-              backgroundColor: content.trim() ? (isDark ? '#F2F3F5' : '#17191D') : (isDark ? '#1F2430' : '#E2E8F0'),
-              opacity: content.trim() && !isSubmitting ? 1 : 0.5,
+              backgroundColor: colors.active,
+              opacity: isPublishing ? 0.6 : 1,
             }}
-            className="px-4 py-1.5 rounded-full items-center justify-center active:opacity-80"
+            className="px-4 py-1.5 rounded-full flex-row items-center gap-1.5"
             accessibilityRole="button"
-            accessibilityLabel="Publish post"
+            accessibilityLabel="Share post"
           >
-            <Text
-              style={{
-                color: content.trim() ? (isDark ? '#17191D' : '#F2F3F5') : (isDark ? '#6B7280' : '#94A3B8'),
-              }}
-              className="text-xs font-bold"
-            >
-              {isSubmitting ? 'Posting...' : 'Publish'}
-            </Text>
-          </Pressable>
+            {isPublishing ? (
+              <ActivityIndicator size="small" color={colors.activeText} />
+            ) : (
+              <Text style={{ color: colors.activeText }} className="text-xs font-bold">
+                Share
+              </Text>
+            )}
+          </TouchableOpacity>
         </View>
 
+        {/* Content Area */}
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           className="flex-1"
         >
           <ScrollView
-            className="flex-1 px-4 pt-4"
-            showsVerticalScrollIndicator={false}
+            className="flex-1 px-4 pt-3"
             keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
           >
-            {/* Category Filter Pills */}
-            <View className="flex-row items-center mb-4">
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                className="flex-row"
-              >
-                {CATEGORIES.map((cat) => {
-                  const isSelected = selectedCategory === cat;
-                  return (
-                    <Pressable
-                      key={cat}
-                      onPress={() => {
-                        Haptics.selectionAsync().catch(() => {});
-                        setSelectedCategory(cat);
-                      }}
-                      style={{
-                        backgroundColor: isSelected
-                          ? isDark
-                            ? '#272E3F'
-                            : '#E0E7FF'
-                          : isDark
-                          ? '#181C24'
-                          : '#F1F5F9',
-                        borderColor: isSelected
-                          ? isDark
-                            ? '#3B82F6'
-                            : '#6366F1'
-                          : colors.border,
-                      }}
-                      className="px-3.5 py-1.5 rounded-full mr-2 border active:opacity-75"
-                    >
-                      <Text
+            {/* Mode 1: Posts (Upload Files, Photos, or Videos) */}
+            {selectedMode === 'posts' && (
+              <View className="mb-4">
+                {selectedFile ? (
+                  /* Selected File / Media Preview Card */
+                  <View
+                    style={{
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
+                    }}
+                    className="w-full rounded-2xl overflow-hidden border p-3.5 relative"
+                  >
+                    {selectedFile.isImage ? (
+                      /* Image Preview */
+                      <View className="w-full h-56 rounded-xl overflow-hidden mb-3 bg-black/10">
+                        <Image
+                          source={{ uri: selectedFile.uri }}
+                          style={{ width: '100%', height: '100%' }}
+                          contentFit="cover"
+                        />
+                      </View>
+                    ) : (
+                      /* Document or Video Preview Box */
+                      <View
                         style={{
-                          color: isSelected
-                            ? isDark
-                              ? '#93C5FD'
-                              : '#3B82F6'
-                            : colors.textSecondary,
+                          backgroundColor: isDark ? '#1F2430' : '#E2E8F0',
                         }}
-                        className={`text-xs ${isSelected ? 'font-bold' : 'font-medium'}`}
+                        className="w-full h-32 rounded-xl items-center justify-center mb-3"
                       >
-                        {cat}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            </View>
+                        <Ionicons
+                          name={postType === 'video' ? 'videocam' : 'document-text'}
+                          size={44}
+                          color={colors.activeText}
+                        />
+                        <Text
+                          style={{ color: colors.textSecondary }}
+                          className="text-xs font-bold uppercase tracking-wider mt-2"
+                        >
+                          {postType === 'video' ? 'Video File' : 'Document File'}
+                        </Text>
+                      </View>
+                    )}
 
-            {/* Author Row */}
-            <View className="flex-row items-center mb-4">
-              <UserAvatar
-                url={user?.avatar_url}
-                size={40}
-              />
-              <View className="ml-3 flex-1">
-                <Text
-                  style={{ color: colors.textPrimary }}
-                  className="text-sm font-bold"
-                >
-                  {user?.full_name || (isAuthenticated ? 'Student' : 'Guest Student')}
-                </Text>
-                <Text
-                  style={{ color: colors.textSecondary }}
-                  className="text-xs mt-0.5"
-                >
-                  {isAuthenticated ? 'Posting to Campus Feed' : 'Sign in to sync your posts'}
-                </Text>
-              </View>
-            </View>
+                    {/* File Meta details */}
+                    <View className="flex-row items-center justify-between">
+                      <View className="flex-1 mr-3">
+                        <Text
+                          numberOfLines={1}
+                          style={{ color: colors.textPrimary }}
+                          className="text-sm font-bold"
+                        >
+                          {selectedFile.name}
+                        </Text>
+                        <Text
+                          style={{ color: colors.textSecondary }}
+                          className="text-xs mt-0.5"
+                        >
+                          {formatFileSize(selectedFile.size)}
+                        </Text>
+                      </View>
 
-            {/* Post Content Input */}
-            <TextInput
-              multiline
-              autoFocus
-              value={content}
-              onChangeText={setContent}
-              placeholder="What's on your mind? Share questions, project updates, or notes with peers..."
-              placeholderTextColor={isDark ? '#6B7280' : '#94A3B8'}
-              style={{
-                color: colors.textPrimary,
-                minHeight: 140,
-                textAlignVertical: 'top',
-              }}
-              className="text-base leading-relaxed px-1"
-            />
+                      {/* Action buttons */}
+                      <View className="flex-row items-center gap-2">
+                        <TouchableOpacity
+                          activeOpacity={0.7}
+                          onPress={handlePickMedia}
+                          className="p-2 rounded-full bg-black/10 dark:bg-white/10"
+                        >
+                          <Ionicons name="images-outline" size={18} color={colors.textPrimary} />
+                        </TouchableOpacity>
 
-            {/* Code Snippet Input if active */}
-            {showCodeInput && (
-              <View
-                style={{
-                  backgroundColor: isDark ? '#0D1117' : '#F6F8FA',
-                  borderColor: colors.border,
-                }}
-                className="p-3 my-3 rounded-xl border"
-              >
-                <View className="flex-row items-center justify-between pb-2 mb-2 border-b border-border-light dark:border-border">
-                  <Text
-                    style={{ color: colors.textSecondary }}
-                    className="text-xs font-semibold uppercase tracking-wider"
+                        <TouchableOpacity
+                          activeOpacity={0.7}
+                          onPress={handlePickDocument}
+                          className="p-2 rounded-full bg-black/10 dark:bg-white/10"
+                        >
+                          <Ionicons name="document-text-outline" size={18} color={colors.textPrimary} />
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          activeOpacity={0.7}
+                          onPress={() => setSelectedFile(null)}
+                          className="p-2 rounded-full bg-red-500/10"
+                        >
+                          <Ionicons name="trash-outline" size={18} color="#EF4444" />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  </View>
+                ) : (
+                  /* Tap to Upload Card (Files, Photos, or Videos) */
+                  <View
+                    style={{
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
+                    }}
+                    className="w-full rounded-2xl border-2 border-dashed p-6 items-center justify-center"
                   >
-                    Code Snippet ({codeLanguage})
-                  </Text>
-                  <Pressable
-                    onPress={() => setShowCodeInput(false)}
-                    hitSlop={8}
-                  >
-                    <Ionicons
-                      name="trash-outline"
-                      size={16}
-                      color="#EF4444"
-                    />
-                  </Pressable>
-                </View>
-                <TextInput
-                  multiline
-                  value={codeContent}
-                  onChangeText={setCodeContent}
-                  placeholder="// Paste or write code snippet here..."
-                  placeholderTextColor={isDark ? '#4B5563' : '#9CA3AF'}
-                  style={{
-                    color: isDark ? '#E6EDF3' : '#1F2328',
-                    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-                    minHeight: 90,
-                    textAlignVertical: 'top',
-                  }}
-                  className="text-xs"
-                />
+                    <View
+                      style={{ backgroundColor: isDark ? '#272E3F' : '#E0E7FF' }}
+                      className="w-14 h-14 rounded-full items-center justify-center mb-3"
+                    >
+                      <Ionicons
+                        name="cloud-upload-outline"
+                        size={28}
+                        color={isDark ? '#93C5FD' : '#3B82F6'}
+                      />
+                    </View>
+
+                    <Text
+                      style={{ color: colors.textPrimary }}
+                      className="text-base font-bold text-center"
+                    >
+                      Tap to upload files, photos, or videos
+                    </Text>
+
+                    <Text
+                      style={{ color: colors.textSecondary }}
+                      className="text-xs text-center mt-1 mb-4 leading-relaxed max-w-[260px]"
+                    >
+                      Share lecture slides, PDFs, notes, campus photos, or tutorial videos
+                    </Text>
+
+                    {/* Dual upload buttons */}
+                    <View className="flex-row items-center gap-2.5">
+                      <TouchableOpacity
+                        activeOpacity={0.75}
+                        onPress={handlePickDocument}
+                        style={{
+                          backgroundColor: isDark ? '#1F2430' : '#E2E8F0',
+                          borderColor: colors.border,
+                        }}
+                        className="px-3.5 py-2 rounded-xl border flex-row items-center gap-1.5"
+                      >
+                        <Ionicons name="document-text-outline" size={16} color={colors.textPrimary} />
+                        <Text style={{ color: colors.textPrimary }} className="text-xs font-semibold">
+                          Upload Document
+                        </Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        activeOpacity={0.75}
+                        onPress={handlePickMedia}
+                        style={{
+                          backgroundColor: colors.active,
+                        }}
+                        className="px-3.5 py-2 rounded-xl flex-row items-center gap-1.5"
+                      >
+                        <Ionicons name="images" size={16} color={colors.activeText} />
+                        <Text style={{ color: colors.activeText }} className="text-xs font-bold">
+                          Photos / Videos
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                )}
               </View>
             )}
 
-            {/* Attachment Actions Bar */}
-            <View
-              style={{
-                borderTopColor: colors.border,
-                backgroundColor: isDark ? '#111419' : '#FFFFFF',
-              }}
-              className="flex-row items-center justify-between py-3 px-2 mt-4 rounded-xl border"
-            >
+            {/* Mode 2: Notes (Text-only without picture or files) */}
+            {selectedMode === 'notes' && (
+              <View
+                style={{
+                  backgroundColor: isDark ? 'rgba(59, 130, 246, 0.08)' : 'rgba(59, 130, 246, 0.05)',
+                  borderColor: isDark ? 'rgba(59, 130, 246, 0.2)' : 'rgba(59, 130, 246, 0.15)',
+                }}
+                className="p-3 rounded-xl border mb-4 flex-row items-center"
+              >
+                <Ionicons name="document-text-outline" size={20} color={colors.activeText} style={{ marginRight: 8 }} />
+                <Text style={{ color: colors.textPrimary }} className="text-xs font-medium flex-1">
+                  Text-only note: No files or pictures needed. Only title and description are required.
+                </Text>
+              </View>
+            )}
+
+            {/* Title Input (Required) */}
+            <View className="mb-3.5">
               <Text
                 style={{ color: colors.textSecondary }}
-                className="text-xs font-semibold ml-1"
+                className="text-xs font-bold uppercase tracking-wider mb-1.5"
               >
-                Attach:
+                Title *
               </Text>
-
-              <View className="flex-row items-center gap-3">
-                {/* Code Snippet Toggle */}
-                <Pressable
-                  onPress={() => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                    setShowCodeInput((prev) => !prev);
-                  }}
-                  className={`p-2 rounded-lg active:opacity-70 ${
-                    showCodeInput ? 'bg-sky-500/15' : ''
-                  }`}
-                  accessibilityRole="button"
-                  accessibilityLabel="Attach code snippet"
-                >
-                  <Ionicons
-                    name="code-slash-outline"
-                    size={20}
-                    color={showCodeInput ? '#38BDF8' : colors.iconSecondary}
-                  />
-                </Pressable>
-
-                {/* Images Attachment (Mock feedback) */}
-                <Pressable
-                  onPress={() => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                    showSystemToast({
-                      title: 'Coming Soon',
-                      message: 'Image upload will be available in next update',
-                    });
-                  }}
-                  className="p-2 rounded-lg active:opacity-70"
-                  accessibilityRole="button"
-                  accessibilityLabel="Attach image"
-                >
-                  <Ionicons
-                    name="image-outline"
-                    size={20}
-                    color={colors.iconSecondary}
-                  />
-                </Pressable>
-
-                {/* Campus tag */}
-                <Pressable
-                  onPress={() => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                    showSystemToast({
-                      title: 'Campus Tag',
-                      message: 'Tagging campus communities enabled',
-                    });
-                  }}
-                  className="p-2 rounded-lg active:opacity-70"
-                  accessibilityRole="button"
-                  accessibilityLabel="Tag campus"
-                >
-                  <Ionicons
-                    name="school-outline"
-                    size={20}
-                    color={colors.iconSecondary}
-                  />
-                </Pressable>
-              </View>
-            </View>
-
-            {/* Guest Notice if not authenticated */}
-            {!isAuthenticated && (
-              <View
+              <TextInput
+                value={title}
+                onChangeText={setTitle}
+                placeholder={selectedMode === 'notes' ? 'Note title...' : 'Give your post a title...'}
+                placeholderTextColor={colors.textSecondary}
                 style={{
-                  backgroundColor: isDark ? '#171A21' : '#F8FAFC',
+                  color: colors.textPrimary,
+                  backgroundColor: colors.surface,
                   borderColor: colors.border,
                 }}
-                className="p-4 mt-5 rounded-2xl border items-center text-center"
+                className="p-3.5 rounded-xl border text-sm font-semibold"
+              />
+            </View>
+
+            {/* Description Input */}
+            <View className="mb-8">
+              <Text
+                style={{ color: colors.textSecondary }}
+                className="text-xs font-bold uppercase tracking-wider mb-1.5"
               >
-                <Ionicons
-                  name="lock-closed-outline"
-                  size={24}
-                  color={colors.iconSecondary}
-                  style={{ marginBottom: 6 }}
-                />
-                <Text
-                  style={{ color: colors.textPrimary }}
-                  className="text-sm font-bold text-center mb-1"
-                >
-                  Sign in to interact
-                </Text>
-                <Text
-                  style={{ color: colors.textSecondary }}
-                  className="text-xs text-center leading-relaxed mb-3"
-                >
-                  Log in with your university account to post, vote, and connect with fellow students.
-                </Text>
-                <Pressable
-                  onPress={() => setAuthModalVisible(true)}
-                  style={{ backgroundColor: isDark ? '#F2F3F5' : '#17191D' }}
-                  className="px-5 py-2 rounded-full active:opacity-80"
-                >
-                  <Text
-                    style={{ color: isDark ? '#17191D' : '#F2F3F5' }}
-                    className="text-xs font-bold"
-                  >
-                    Sign In / Register
-                  </Text>
-                </Pressable>
-              </View>
-            )}
+                Description
+              </Text>
+              <TextInput
+                value={description}
+                onChangeText={setDescription}
+                placeholder={
+                  selectedMode === 'notes'
+                    ? 'Write your note, summary, or thoughts here...'
+                    : 'Write a description for your post...'
+                }
+                placeholderTextColor={colors.textSecondary}
+                multiline
+                style={{
+                  color: colors.textPrimary,
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  minHeight: selectedMode === 'notes' ? 180 : 110,
+                  textAlignVertical: 'top',
+                }}
+                className="p-3.5 rounded-xl border text-sm"
+              />
+            </View>
           </ScrollView>
         </KeyboardAvoidingView>
+
+        {/* Bottom Horizontal Mode Selector */}
+        <View
+          style={{
+            backgroundColor: isDark ? '#14171E' : '#FFFFFF',
+            borderTopColor: colors.border,
+          }}
+          className="w-full py-3.5 border-t"
+        >
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{
+              paddingHorizontal: 20,
+              alignItems: 'center',
+              gap: 12,
+            }}
+            className="flex-row"
+          >
+            {MODES.map((item) => {
+              const isSelected = selectedMode === item.id;
+              return (
+                <Pressable
+                  key={item.id}
+                  onPress={() => handleSelectMode(item.id)}
+                  style={{
+                    backgroundColor: isSelected
+                      ? isDark
+                        ? '#1F2430'
+                        : '#E2E8F0'
+                      : 'transparent',
+                  }}
+                  className="items-center py-2 px-3.5 rounded-full"
+                  accessibilityRole="button"
+                  accessibilityLabel={item.label}
+                >
+                  <Text
+                    style={{
+                      color: isSelected ? colors.textPrimary : colors.textSecondary,
+                    }}
+                    className={`text-xs tracking-wider uppercase ${
+                      isSelected ? 'font-black' : 'font-semibold'
+                    }`}
+                  >
+                    {item.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+
+        {/* Modals */}
+        <PostItemModal
+          visible={postItemModalVisible}
+          onClose={() => setPostItemModalVisible(false)}
+          onItemCreated={handleItemCreated}
+        />
 
         <AuthModal
           visible={authModalVisible}
           onClose={() => setAuthModalVisible(false)}
+          initialStep="login"
         />
       </SafeAreaView>
     </ScreenContainer>
