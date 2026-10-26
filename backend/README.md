@@ -179,3 +179,4 @@ Run tests for specific packages:
 go test -v ./internal/learning/service
 go test -v ./internal/chat/service
 ```
+
