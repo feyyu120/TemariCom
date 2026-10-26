@@ -1,7 +1,12 @@
+import { Platform } from 'react-native';
+import { ENV } from '@/config/env';
 import { apiClient } from '@/services/api/apiClient';
 import { ENDPOINTS } from '@/services/api/endpoints';
+import { tokenStorage } from '@/services/api/tokenStorage';
 import { ApiResponse } from '@/services/api/types';
+import { uploadToPresignedUrl } from '@/services/storage/imageUploadService';
 import { FullProfileResponse, PresignAvatarResponse, UpdateProfileInput } from '../types';
+import { resolveAvatarUrl } from '../utils/avatarUrl';
 
 export const EMPTY_PROFILE: FullProfileResponse = {
   user: {
@@ -11,6 +16,7 @@ export const EMPTY_PROFILE: FullProfileResponse = {
     phone: null,
     full_name: null,
     avatar_url: null,
+    avatar_key: null,
     bio: null,
     is_verified: false,
   },
@@ -23,6 +29,19 @@ export const EMPTY_PROFILE: FullProfileResponse = {
   is_own_profile: true,
 };
 
+function normalizeProfile(profile: any): FullProfileResponse {
+  if (profile && profile.user) {
+    const rawAvatar = profile.user.avatar_url || profile.user.avatar_key;
+    if (rawAvatar) {
+      const resolved = resolveAvatarUrl(rawAvatar);
+      profile.user.avatar_url = resolved;
+      profile.user.avatar_key = resolved;
+    }
+    return profile as FullProfileResponse;
+  }
+  return EMPTY_PROFILE;
+}
+
 class ProfileService {
   /**
    * Fetches the current authenticated user's aggregated full profile from backend
@@ -34,10 +53,7 @@ class ProfileService {
       );
       const raw = response.data as any;
       const profile = raw?.data ?? raw;
-      if (profile && profile.user) {
-        return profile as FullProfileResponse;
-      }
-      return EMPTY_PROFILE;
+      return normalizeProfile(profile);
     } catch (error) {
       console.warn('[ProfileService.getMyProfile] Error fetching profile:', error);
       return EMPTY_PROFILE;
@@ -56,7 +72,7 @@ class ProfileService {
       const raw = response.data as any;
       const profile = raw?.data ?? raw;
       if (profile && profile.user) {
-        return profile as FullProfileResponse;
+        return normalizeProfile(profile);
       }
       throw new Error('No profile data returned from server');
     } catch (error) {
@@ -75,12 +91,9 @@ class ProfileService {
       );
       const raw = response.data as any;
       const profile = raw?.data ?? raw;
-      if (profile && profile.user) {
-        return profile as FullProfileResponse;
-      }
-      return EMPTY_PROFILE;
+      return normalizeProfile(profile);
     } catch (error) {
-      console.warn('[ProfileService.getUserProfile] Error:', error);
+      console.warn('[ProfileService.getUserProfile] Error fetching profile:', error);
       return EMPTY_PROFILE;
     }
   }
@@ -96,6 +109,43 @@ class ProfileService {
       console.error('[ProfileService.deleteAccount] Error:', error);
       throw error;
     }
+  }
+
+  /**
+   * Uploads avatar directly to Cloudflare R2 using presigned PUT URL.
+   * Uses React Native's XMLHttpRequest with native file descriptor { uri, type, name },
+   * completely avoiding Blob / base64 memory overhead and WinterCG FormData incompatibilities.
+   */
+  async uploadAvatar(
+    localUri: string,
+    mimeType?: string,
+    extension?: string
+  ): Promise<{ key: string; public_url: string }> {
+    let cleanContentType = mimeType || 'image/jpeg';
+    const lower = localUri.toLowerCase();
+    if (lower.endsWith('.png')) cleanContentType = 'image/png';
+    else if (lower.endsWith('.webp')) cleanContentType = 'image/webp';
+    else if (lower.endsWith('.heic') || lower.endsWith('.heif')) cleanContentType = 'image/heic';
+    else if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) cleanContentType = 'image/jpeg';
+
+    let ext = extension || 'jpg';
+    if (cleanContentType.includes('png')) ext = 'png';
+    else if (cleanContentType.includes('webp')) ext = 'webp';
+    else if (cleanContentType.includes('heic') || cleanContentType.includes('heif')) ext = 'heic';
+
+    const filename = `avatar_${Date.now()}.${ext}`;
+
+    // 1. Get presigned PUT URL from backend
+    const presign = await this.getAvatarPresignedUrl(ext, cleanContentType);
+
+    // 2. Stream binary directly to Cloudflare R2 via React Native native XHR
+    await this.uploadAvatarToR2(presign.upload_url, localUri, cleanContentType, filename);
+
+    const publicUrl = presign.public_url || resolveAvatarUrl(presign.key) || '';
+    return {
+      key: presign.key,
+      public_url: publicUrl,
+    };
   }
 
   /**
@@ -121,66 +171,44 @@ class ProfileService {
   }
 
   /**
-   * Uploads binary image data directly to Cloudflare R2 via presigned PUT URL
+   * Streams local image file to Cloudflare R2 presigned PUT URL via native XMLHttpRequest bridge (or Fetch on web).
+   * Completely bypasses Response.blob() and FormDataPart issues in React Native/Expo.
    */
   async uploadAvatarToR2(
     uploadUrl: string,
     localUri: string,
-    contentType: string
+    contentType: string,
+    filename: string
   ): Promise<void> {
-    const fileRes = await fetch(localUri);
-    const blob = await fileRes.blob();
-
-    const uploadRes = await fetch(uploadUrl, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': contentType,
-      },
-      body: blob,
-    });
-
-    if (!uploadRes.ok) {
-      throw new Error(`Failed to upload avatar to storage (${uploadRes.status})`);
-    }
+    return uploadToPresignedUrl(uploadUrl, localUri, contentType, filename);
   }
 
   /**
    * Complete avatar upload workflow:
-   * 1. Detects image format & requests presigned PUT URL
-   * 2. Uploads binary directly to Cloudflare R2
-   * 3. Saves presigned storage key in PostgreSQL
-   * 4. Returns updated FullProfileResponse with resolved CDN public URL
+   * 1. Obtains presigned PUT URL & uploads binary directly to Cloudflare R2
+   * 2. Saves storage key in PostgreSQL
+   * 3. Returns updated FullProfileResponse with resolved CDN public URL
    */
   async uploadAndSaveAvatar(
     localUri: string,
     mimeType?: string
   ): Promise<{ profile: FullProfileResponse; key: string; public_url: string }> {
-    // 1. Infer MIME type and extension
-    let contentType = mimeType || 'image/jpeg';
-    const lower = localUri.toLowerCase();
-    if (lower.endsWith('.png')) contentType = 'image/png';
-    else if (lower.endsWith('.webp')) contentType = 'image/webp';
-    else if (lower.endsWith('.heic') || lower.endsWith('.heif')) contentType = 'image/heic';
-    else if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) contentType = 'image/jpeg';
+    const uploaded = await this.uploadAvatar(localUri, mimeType);
+    const updated = await this.updateProfile({
+      avatar_url: uploaded.key,
+      avatar_key: uploaded.key,
+    });
 
-    let extension = 'jpg';
-    if (contentType.includes('png')) extension = 'png';
-    else if (contentType.includes('webp')) extension = 'webp';
-    else if (contentType.includes('heic') || contentType.includes('heif')) extension = 'heic';
-
-    // 2. Obtain presigned PUT URL
-    const presign = await this.getAvatarPresignedUrl(extension, contentType);
-
-    // 3. Upload directly to Cloudflare R2
-    await this.uploadAvatarToR2(presign.upload_url, localUri, contentType);
-
-    // 4. Save key in PostgreSQL (backend stores key, returns resolved CDN URL)
-    const updated = await this.updateProfile({ avatar_url: presign.key });
+    const finalUrl = uploaded.public_url || resolveAvatarUrl(uploaded.key) || '';
+    if (updated?.user) {
+      updated.user.avatar_url = finalUrl;
+      updated.user.avatar_key = finalUrl;
+    }
 
     return {
       profile: updated,
-      key: presign.key,
-      public_url: presign.public_url,
+      key: uploaded.key,
+      public_url: finalUrl,
     };
   }
 }
