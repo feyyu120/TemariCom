@@ -114,11 +114,17 @@ export async function request<T = any>(
   }
 
   // 2. Prepare headers
+  const isFormData = typeof FormData !== 'undefined' && fetchOptions.body instanceof FormData;
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
     Accept: 'application/json',
     ...(customHeaders as Record<string, string>),
   };
+
+  if (!isFormData && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  } else if (isFormData) {
+    delete headers['Content-Type'];
+  }
 
   // 3. Inject Bearer token if needed
   if (requiresAuth) {
@@ -220,10 +226,11 @@ export function post<T = any>(
   body?: any,
   options?: RequestOptions
 ): Promise<ApiResponse<T>> {
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
   return request<T>(endpoint, {
     ...options,
     method: 'POST',
-    body: body ? JSON.stringify(body) : undefined,
+    body: isFormData ? body : (body !== undefined ? JSON.stringify(body) : undefined),
   });
 }
 
