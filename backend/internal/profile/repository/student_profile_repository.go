@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
+	"strings"
 	"time"
 
 	"TemariCom/internal/profile/dto"
@@ -16,7 +18,6 @@ import (
 )
 
 var (
-	ErrProfileNotFound   = errors.New("profile not found")
 	ErrUserNotFound      = errors.New("user does not exist")
 	ErrInvalidStudyLevel = errors.New("invalid study level")
 	ErrDuplicateUsername = errors.New("username is already taken")
@@ -29,6 +30,9 @@ type StudentProfileRepository interface {
 	ListByInstitution(ctx context.Context, institutionID uuid.UUID, departmentID *uuid.UUID, studyLevel *string, limit, offset int) ([]model.FullStudentProfileResponse, error)
 	Delete(ctx context.Context, userID uuid.UUID) error
 	DeleteAccount(ctx context.Context, userID uuid.UUID) error
+	ToggleFollow(ctx context.Context, followerID uuid.UUID, followingID uuid.UUID) (bool, int64, error)
+	IsFollowing(ctx context.Context, followerID uuid.UUID, followingID uuid.UUID) (bool, error)
+	GetFollowersCount(ctx context.Context, userID uuid.UUID) (int64, error)
 }
 
 type pgxStudentProfileRepository struct {
@@ -36,6 +40,16 @@ type pgxStudentProfileRepository struct {
 }
 
 func NewStudentProfileRepository(db *pgxpool.Pool) StudentProfileRepository {
+	// Auto-ensure institution_name and department_name columns exist in student_profiles
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_, _ = db.Exec(ctx, `
+			ALTER TABLE student_profiles 
+			ADD COLUMN IF NOT EXISTS institution_name VARCHAR(200),
+			ADD COLUMN IF NOT EXISTS department_name VARCHAR(200);
+		`)
+	}()
 	return &pgxStudentProfileRepository{db: db}
 }
 
@@ -59,21 +73,25 @@ func (r *pgxStudentProfileRepository) GetFullProfile(ctx context.Context, userID
 			sp.department_id,
 			sp.portfolio_url,
 			sp.created_at,
-			sp.updated_at
+			sp.updated_at,
+			sp.institution_name,
+			sp.department_name
 		FROM users u
 		LEFT JOIN student_profiles sp ON sp.user_id = u.id
 		WHERE u.id = $1;
 	`
 
 	var (
-		res            model.FullStudentProfileResponse
-		studyLevel     *model.StudyLevel
-		academicYear   *int
-		institutionID  *uuid.UUID
-		departmentID   *uuid.UUID
-		portfolioURL   *string
-		profileCreated *timeNilCheck
-		profileUpdated *timeNilCheck
+		res             model.FullStudentProfileResponse
+		studyLevel      *model.StudyLevel
+		academicYear    *int
+		institutionID   *uuid.UUID
+		departmentID    *uuid.UUID
+		portfolioURL    *string
+		profileCreated  *timeNilCheck
+		profileUpdated  *timeNilCheck
+		institutionName *string
+		departmentName  *string
 	)
 
 	err := r.db.QueryRow(ctx, query, userID).Scan(
@@ -92,6 +110,8 @@ func (r *pgxStudentProfileRepository) GetFullProfile(ctx context.Context, userID
 		&portfolioURL,
 		&profileCreated,
 		&profileUpdated,
+		&institutionName,
+		&departmentName,
 	)
 
 	if err != nil {
@@ -103,17 +123,20 @@ func (r *pgxStudentProfileRepository) GetFullProfile(ctx context.Context, userID
 
 	if profileCreated != nil {
 		res.StudentProfile = &model.StudentProfile{
-			UserID:        res.User.ID,
-			StudyLevel:    studyLevel,
-			AcademicYear:  academicYear,
-			InstitutionID: institutionID,
-			DepartmentID:  departmentID,
-			PortfolioURL:  portfolioURL,
-			CreatedAt:     profileCreated.Time,
-			UpdatedAt:     profileUpdated.Time,
+			UserID:          res.User.ID,
+			StudyLevel:      studyLevel,
+			AcademicYear:    academicYear,
+			InstitutionID:   institutionID,
+			InstitutionName: institutionName,
+			DepartmentID:    departmentID,
+			DepartmentName:  departmentName,
+			PortfolioURL:    portfolioURL,
+			CreatedAt:       profileCreated.Time,
+			UpdatedAt:       profileUpdated.Time,
 		}
 	}
 
+	res.SocialCounts = r.getSocialCounts(ctx, userID)
 	return &res, nil
 }
 
@@ -125,6 +148,32 @@ func (r *pgxStudentProfileRepository) UpsertPartialProfile(
 	userID uuid.UUID,
 	req *dto.UpdateProfileRequest,
 ) (*model.FullStudentProfileResponse, error) {
+	// 1. If institution or department name is provided, sync to institutions & departments tables
+	if req.InstitutionName != nil && strings.TrimSpace(*req.InstitutionName) != "" {
+		instName := strings.TrimSpace(*req.InstitutionName)
+		slug := strings.ToLower(regexp.MustCompile(`[^a-z0-9]+`).ReplaceAllString(instName, "-"))
+		slug = strings.Trim(slug, "-")
+		if slug == "" {
+			slug = "institution"
+		}
+
+		var instID int64
+		err := r.db.QueryRow(ctx, `
+			INSERT INTO institutions (name, slug, city, country_code, institution_type, is_active)
+			VALUES ($1, $2, 'Addis Ababa', 'ET', 'university', true)
+			ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name
+			RETURNING id
+		`, instName, slug).Scan(&instID)
+		if err == nil && req.DepartmentName != nil && strings.TrimSpace(*req.DepartmentName) != "" {
+			deptName := strings.TrimSpace(*req.DepartmentName)
+			_, _ = r.db.Exec(ctx, `
+				INSERT INTO departments (institution_id, name, is_active)
+				VALUES ($1, $2, true)
+				ON CONFLICT (institution_id, name) DO NOTHING
+			`, instID, deptName)
+		}
+	}
+
 	query := `
 		WITH updated_user AS (
 			UPDATE users
@@ -144,26 +193,33 @@ func (r *pgxStudentProfileRepository) UpsertPartialProfile(
 				academic_year,
 				institution_id,
 				department_id,
-				portfolio_url
+				portfolio_url,
+				institution_name,
+				department_name
 			) VALUES (
 				$1,
 				$7,
 				$8,
 				$9,
 				$10,
-				$11
+				$11,
+				$12,
+				$13
 			)
 			ON CONFLICT (user_id) DO UPDATE SET
-				study_level    = COALESCE(EXCLUDED.study_level, student_profiles.study_level),
-				academic_year  = COALESCE(EXCLUDED.academic_year, student_profiles.academic_year),
-				institution_id = COALESCE(EXCLUDED.institution_id, student_profiles.institution_id),
-				department_id  = COALESCE(EXCLUDED.department_id, student_profiles.department_id),
-				portfolio_url  = COALESCE(EXCLUDED.portfolio_url, student_profiles.portfolio_url)
-			RETURNING user_id, study_level, academic_year, institution_id, department_id, portfolio_url, created_at, updated_at
+				study_level      = COALESCE(EXCLUDED.study_level, student_profiles.study_level),
+				academic_year    = COALESCE(EXCLUDED.academic_year, student_profiles.academic_year),
+				institution_id   = COALESCE(EXCLUDED.institution_id, student_profiles.institution_id),
+				department_id    = COALESCE(EXCLUDED.department_id, student_profiles.department_id),
+				portfolio_url    = COALESCE(EXCLUDED.portfolio_url, student_profiles.portfolio_url),
+				institution_name = COALESCE(EXCLUDED.institution_name, student_profiles.institution_name),
+				department_name  = COALESCE(EXCLUDED.department_name, student_profiles.department_name)
+			RETURNING user_id, study_level, academic_year, institution_id, department_id, portfolio_url, created_at, updated_at, institution_name, department_name
 		)
 		SELECT 
 			u.id, u.username, u.email, u.phone, u.full_name, u.avatar_key, u.bio, u.is_verified,
-			p.study_level, p.academic_year, p.institution_id, p.department_id, p.portfolio_url, p.created_at, p.updated_at
+			p.study_level, p.academic_year, p.institution_id, p.department_id, p.portfolio_url, p.created_at, p.updated_at,
+			p.institution_name, p.department_name
 		FROM updated_user u
 		CROSS JOIN upserted_profile p;
 	`
@@ -187,6 +243,8 @@ func (r *pgxStudentProfileRepository) UpsertPartialProfile(
 		req.InstitutionID,
 		req.DepartmentID,
 		req.PortfolioURL,
+		req.InstitutionName,
+		req.DepartmentName,
 	).Scan(
 		&res.User.ID,
 		&res.User.Username,
@@ -203,6 +261,8 @@ func (r *pgxStudentProfileRepository) UpsertPartialProfile(
 		&sp.PortfolioURL,
 		&sp.CreatedAt,
 		&sp.UpdatedAt,
+		&sp.InstitutionName,
+		&sp.DepartmentName,
 	)
 
 	if err != nil {
@@ -218,25 +278,22 @@ func (r *pgxStudentProfileRepository) UpsertPartialProfile(
 			}
 			switch pgErr.Code {
 			case "23503":
-				return nil, ErrUserNotFound
+				return nil, fmt.Errorf("%w: invalid foreign key constraint (%s)", ErrInvalidStudyLevel, pgErr.Detail)
 			case "23514":
-				return nil, ErrInvalidStudyLevel
+				return nil, fmt.Errorf("%w: check constraint violation (%s)", ErrInvalidStudyLevel, pgErr.ConstraintName)
 			}
 		}
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrUserNotFound
-		}
-		return nil, fmt.Errorf("failed to upsert profile: %w", err)
+		return nil, fmt.Errorf("failed to upsert student profile: %w", err)
 	}
 
 	sp.UserID = res.User.ID
 	res.StudentProfile = &sp
-
+	res.SocialCounts = r.getSocialCounts(ctx, userID)
 	return &res, nil
 }
 
 // ----------------------------------------------------------------------------
-// 3. LIST BY INSTITUTION (Uses Partial Compound Index)
+// 3. CAMPUS FEED DISCOVERY (Institution Partitioned)
 // ----------------------------------------------------------------------------
 func (r *pgxStudentProfileRepository) ListByInstitution(
 	ctx context.Context,
@@ -248,7 +305,8 @@ func (r *pgxStudentProfileRepository) ListByInstitution(
 	query := `
 		SELECT 
 			u.id, u.username, u.email, u.phone, u.full_name, u.avatar_key, u.bio, u.is_verified,
-			sp.study_level, sp.academic_year, sp.institution_id, sp.department_id, sp.portfolio_url, sp.created_at, sp.updated_at
+			sp.study_level, sp.academic_year, sp.institution_id, sp.department_id, sp.portfolio_url, sp.created_at, sp.updated_at,
+			sp.institution_name, sp.department_name
 		FROM student_profiles sp
 		INNER JOIN users u ON u.id = sp.user_id
 		WHERE sp.institution_id = $1
@@ -286,6 +344,8 @@ func (r *pgxStudentProfileRepository) ListByInstitution(
 			&sp.PortfolioURL,
 			&sp.CreatedAt,
 			&sp.UpdatedAt,
+			&sp.InstitutionName,
+			&sp.DepartmentName,
 		); err != nil {
 			return nil, fmt.Errorf("failed to scan row: %w", err)
 		}
@@ -298,7 +358,7 @@ func (r *pgxStudentProfileRepository) ListByInstitution(
 }
 
 // ----------------------------------------------------------------------------
-// 4. DELETE STUDENT PROFILE ONLY
+// 4. CASCADE DELETE STUDENT PROFILE
 // ----------------------------------------------------------------------------
 func (r *pgxStudentProfileRepository) Delete(ctx context.Context, userID uuid.UUID) error {
 	query := `DELETE FROM student_profiles WHERE user_id = $1;`
@@ -307,19 +367,19 @@ func (r *pgxStudentProfileRepository) Delete(ctx context.Context, userID uuid.UU
 		return fmt.Errorf("failed to delete student profile: %w", err)
 	}
 	if cmd.RowsAffected() == 0 {
-		return ErrProfileNotFound
+		return ErrUserNotFound
 	}
 	return nil
 }
 
 // ----------------------------------------------------------------------------
-// 5. DELETE ENTIRE USER ACCOUNT (Cascades across all tables)
+// 5. HARD ACCOUNT DELETION (Full Cascading Delete)
 // ----------------------------------------------------------------------------
 func (r *pgxStudentProfileRepository) DeleteAccount(ctx context.Context, userID uuid.UUID) error {
 	query := `DELETE FROM users WHERE id = $1;`
 	cmd, err := r.db.Exec(ctx, query, userID)
 	if err != nil {
-		return fmt.Errorf("failed to delete user account from DB: %w", err)
+		return fmt.Errorf("failed to delete user account: %w", err)
 	}
 	if cmd.RowsAffected() == 0 {
 		return ErrUserNotFound
@@ -327,6 +387,75 @@ func (r *pgxStudentProfileRepository) DeleteAccount(ctx context.Context, userID 
 	return nil
 }
 
+// ----------------------------------------------------------------------------
+// 6. TOGGLE FOLLOW USER
+// ----------------------------------------------------------------------------
+func (r *pgxStudentProfileRepository) ToggleFollow(ctx context.Context, followerID uuid.UUID, followingID uuid.UUID) (bool, int64, error) {
+	if followerID == followingID {
+		return false, 0, errors.New("cannot follow yourself")
+	}
+
+	var exists bool
+	err := r.db.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1 FROM user_follows 
+			WHERE follower_id = $1 AND following_id = $2
+		)
+	`, followerID, followingID).Scan(&exists)
+	if err != nil {
+		return false, 0, fmt.Errorf("check follow exists: %w", err)
+	}
+
+	var isFollowing bool
+	if exists {
+		_, err = r.db.Exec(ctx, `
+			DELETE FROM user_follows 
+			WHERE follower_id = $1 AND following_id = $2
+		`, followerID, followingID)
+		if err != nil {
+			return false, 0, fmt.Errorf("unfollow error: %w", err)
+		}
+		isFollowing = false
+	} else {
+		_, err = r.db.Exec(ctx, `
+			INSERT INTO user_follows (follower_id, following_id) 
+			VALUES ($1, $2) 
+			ON CONFLICT DO NOTHING
+		`, followerID, followingID)
+		if err != nil {
+			return false, 0, fmt.Errorf("follow error: %w", err)
+		}
+		isFollowing = true
+	}
+
+	var totalFollowers int64
+	_ = r.db.QueryRow(ctx, `
+		SELECT COUNT(*) FROM user_follows WHERE following_id = $1
+	`, followingID).Scan(&totalFollowers)
+
+	return isFollowing, totalFollowers, nil
+}
+
+func (r *pgxStudentProfileRepository) IsFollowing(ctx context.Context, followerID uuid.UUID, followingID uuid.UUID) (bool, error) {
+	var isFollowing bool
+	err := r.db.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1 FROM user_follows 
+			WHERE follower_id = $1 AND following_id = $2
+		)
+	`, followerID, followingID).Scan(&isFollowing)
+	return isFollowing, err
+}
+
+func (r *pgxStudentProfileRepository) GetFollowersCount(ctx context.Context, userID uuid.UUID) (int64, error) {
+	var total int64
+	err := r.db.QueryRow(ctx, `
+		SELECT COUNT(*) FROM user_follows WHERE following_id = $1
+	`, userID).Scan(&total)
+	return total, err
+}
+
+// Helper struct for scanning nullable time fields safely
 type timeNilCheck struct {
 	Time time.Time
 }
@@ -339,5 +468,21 @@ func (t *timeNilCheck) Scan(value interface{}) error {
 		t.Time = tm
 		return nil
 	}
-	return fmt.Errorf("cannot scan %T into time.Time", value)
+	return fmt.Errorf("unable to scan %T into timeNilCheck", value)
+}
+
+func (r *pgxStudentProfileRepository) getSocialCounts(ctx context.Context, userID uuid.UUID) model.SocialCounts {
+	var followersCount, followingCount int64
+	_ = r.db.QueryRow(ctx, `
+		SELECT 
+			COALESCE(COUNT(*) FILTER (WHERE following_id = $1), 0) AS followers_count,
+			COALESCE(COUNT(*) FILTER (WHERE follower_id = $1), 0) AS following_count
+		FROM user_follows
+		WHERE following_id = $1 OR follower_id = $1;
+	`, userID).Scan(&followersCount, &followingCount)
+
+	return model.SocialCounts{
+		FollowersCount: followersCount,
+		FollowingCount: followingCount,
+	}
 }
