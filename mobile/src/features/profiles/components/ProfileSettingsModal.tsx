@@ -1027,7 +1027,7 @@ export const ProfileSettingsModal = memo(function ProfileSettingsModal({
                     style={{ backgroundColor: colors.active }}
                     className="w-full py-2.5 rounded-xl items-center justify-center active:opacity-85 shadow-sm"
                   >
-                    <Text className="text-white font-bold text-xs">
+                    <Text style={{ color: colors.activeText }} className="font-bold text-xs">
                       Got It
                     </Text>
                   </Pressable>
@@ -1093,9 +1093,9 @@ export const ProfileSettingsModal = memo(function ProfileSettingsModal({
                   className="w-full py-3 rounded-xl items-center justify-center active:opacity-85"
                 >
                   {isDeleting ? (
-                    <ActivityIndicator color="#FFFFFF" size="small" />
+                    <ActivityIndicator color={colors.activeText} size="small" />
                   ) : (
-                    <Text className="text-xs font-bold text-white">
+                    <Text style={{ color: colors.activeText }} className="text-xs font-bold">
                       Yes, Delete My Account
                     </Text>
                   )}
