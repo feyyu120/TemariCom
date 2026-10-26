@@ -1,90 +1,37 @@
-import { apiClient } from '@/services/api';
-import { Announcement, FeedPost, HomeFeedData, QuickAccessStory } from '../types';
+import {
+  Announcement,
+  FeedPost,
+  HomeFeedData,
+  PaginatedCommentsData,
+  PostCommentItem,
+} from '../types';
+import { learningApiService } from '@/features/learning/services/learningApiService';
+import { LearningComment } from '@/features/learning/types';
 
-/**
- * Backend API Endpoints Configuration
- * When backend REST endpoints are live, simply set USE_MOCK = false.
- */
-export const HOME_ENDPOINTS = {
-  FEED: '/feed',
-  ANNOUNCEMENTS: '/announcements',
-  POSTS: '/posts',
-  LIKE_POST: (id: string) => `/posts/${id}/like`,
-  BOOKMARK_POST: (id: string) => `/posts/${id}/bookmark`,
-  REPOST_POST: (id: string) => `/posts/${id}/repost`,
-  SHARE_POST: (id: string) => `/posts/${id}/share`,
-  COMMENTS: (id: string) => `/posts/${id}/comments`,
-};
-
-// Toggle for offline/development mock vs live backend integration
-const USE_MOCK = true;
-
-/**
- * High-fidelity Announcements mock data matching TemariCom design specifications
- */
-const MOCK_ANNOUNCEMENTS: Announcement[] = [
+export const MOCK_ANNOUNCEMENTS: Announcement[] = [
   {
     id: 'ann-1',
-    category: 'Official',
-    badgeLabel: 'OFFICIAL',
-    organization: 'Addis Ababa University',
-    orgInitials: 'AAU',
+    badgeLabel: 'Official',
+    organization: 'Ministry of Education',
+    orgInitials: 'MoE',
     orgLogoUrl:
-      'https://images.unsplash.com/photo-1592280771190-3e2e4d571952?w=100&auto=format&fit=crop&q=80',
-    orgLogoBg: '#1D3557',
-    title: 'Academic Registration Extension',
+      'https://images.unsplash.com/photo-1546410531-bb4caa6b424d?w=100&auto=format&fit=crop&q=80',
+    orgLogoBg: '#1D2B53',
+    title: 'National University Exit Exam Schedule 2025',
     subtitle:
-      'Undergraduate and postgraduate students can complete their semester registration before the final deadline...',
+      'Official guidelines and schedule for the upcoming national university exit examination...',
     description:
-      'Undergraduate and postgraduate students can complete their semester registration before the final deadline...',
-    date: 'May 25, 2025',
+      'Official guidelines and schedule for the upcoming national university exit examination for graduating students across all Ethiopian universities.',
+    date: 'Oct 28, 2025',
+    deadline: 'Registration closes in 3 days',
     isOfficial: true,
-    actionText: 'View Details',
-    actionVariant: 'secondary',
+    actionText: 'View Guidelines',
+    actionVariant: 'primary',
   },
   {
     id: 'ann-2',
-    category: 'Official',
-    badgeLabel: 'OFFICIAL',
-    organization: 'Ethiopian Ministry of Education',
-    orgInitials: 'MOE',
-    orgLogoUrl:
-      'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=100&auto=format&fit=crop&q=80',
-    orgLogoBg: '#059669',
-    title: 'New Scholarship Opportunities for 2025',
-    subtitle:
-      'Fully funded higher education scholarship programs open for graduating high-school and college seniors...',
-    description:
-      'Fully funded higher education scholarship programs open for graduating high-school and college seniors...',
-    date: 'May 20, 2025',
-    isOfficial: true,
-    actionText: 'View Details',
-    actionVariant: 'secondary',
-  },
-  {
-    id: 'ann-3',
-    category: 'Official',
-    badgeLabel: 'OFFICIAL',
-    organization: 'Zenith Bank Ethiopia',
-    orgInitials: 'ZBE',
-    orgLogoUrl:
-      'https://images.unsplash.com/photo-1565372195458-9de0b320ef04?w=100&auto=format&fit=crop&q=80',
-    orgLogoBg: '#D97706',
-    title: 'Financial Support for Students',
-    subtitle:
-      'Low-interest educational tuition loans and student laptop financing packages now available...',
-    description:
-      'Low-interest educational tuition loans and student laptop financing packages now available...',
-    date: 'May 18, 2025',
-    isOfficial: true,
-    actionText: 'View Details',
-    actionVariant: 'secondary',
-  },
-  {
-    id: 'ann-4',
-    category: 'Scholarship',
-    badgeLabel: 'SCHOLARSHIP',
-    organization: 'Ethio Telecom',
+    badgeLabel: 'Scholarship',
+    organization: 'Ethio Telecom STEM Grants',
     orgInitials: 'ET',
     orgLogoUrl:
       'https://images.unsplash.com/photo-1573164713988-8665fc963095?w=100&auto=format&fit=crop&q=80',
@@ -102,10 +49,7 @@ const MOCK_ANNOUNCEMENTS: Announcement[] = [
   },
 ];
 
-/**
- * High-fidelity Posts mock data matching UI screenshots and hackathon specifications
- */
-const MOCK_POSTS: FeedPost[] = [
+export const MOCK_POSTS: FeedPost[] = [
   {
     id: 'post-1',
     author: {
@@ -118,216 +62,168 @@ const MOCK_POSTS: FeedPost[] = [
       avatarBg: '#0F172A',
       isVerified: true,
       isFollowing: false,
-      campus: 'Tikivah University',
-      department: 'Official News',
-      institution: 'Tikivah University',
+      campus: 'AAU Main Campus',
+      institution: 'Addis Ababa University',
     },
-    timestamp: '10h',
+    timestamp: '2h ago',
     content:
-      "Exciting opportunity for all Tikivah University students!\n\nThe university is now accepting applications for the 2025/26 academic year scholarship program. Don't miss this chance to build your future!",
-    likesCount: 4800,
-    commentsCount: 342,
-    repostsCount: 1200,
-    viewsCount: '128K',
-    sharesCount: 86,
-    isLiked: false,
-    isBookmarked: false,
-    isReposted: false,
-  },
-  {
-    id: 'post-2',
-    author: {
-      id: 'user-feysel',
-      name: 'Feysel Yassin',
-      username: 'feysel_y',
-      initials: 'FY',
-      avatarBg: '#3B82F6',
-      isVerified: true,
-      isFollowing: false,
-      campus: 'ASTU',
-      department: 'Software Engineering',
-    },
-    timestamp: '2h',
-    content:
-      'Just completed a mini project using Go Fiber 🚀\nThe performance is insane! Loving the simplicity of Go + the power of Fiber.\n#GoFiber #Backend #ASTU #SoftwareEngineering',
-    codeSnippet: {
-      language: 'go',
-      code: `app := fiber.New()
-app.Get("/api/hello", func(c *fiber.Ctx) error {
-    return c.JSON(fiber.Map{"message": "Hello TemariCom!"})
-})
-app.Listen(":8080")`,
-    },
-    likesCount: 128,
-    commentsCount: 32,
-    repostsCount: 21,
-    viewsCount: '4.2K',
-    sharesCount: 15,
-    isLiked: true,
-    isBookmarked: false,
-    isReposted: false,
-  },
-  {
-    id: 'post-3',
-    author: {
-      id: 'user-selamawit',
-      name: 'Selamawit Girma',
-      username: 'selamawit_g',
-      avatarUrl:
-        'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-      initials: 'SG',
-      avatarBg: '#EC4899',
-      isVerified: false,
-      isFollowing: true,
-      campus: 'AAU',
-      department: 'Software Engineering',
-    },
-    timestamp: '7h',
-    content:
-      "Finally finished the Software Engineering past exam solutions for AAU 🎓\nIt was tough but really helpful. If anyone needs it, I'm happy to share.\n\n#AAU #PastExams #SoftwareEngineering",
-    likesCount: 412,
-    commentsCount: 24,
-    repostsCount: 63,
-    viewsCount: '15K',
-    sharesCount: 18,
-    isLiked: true,
-    isBookmarked: true,
-    isReposted: false,
-  },
-  {
-    id: 'post-4',
-    author: {
-      id: 'user-nebiyu',
-      name: 'Nebiyu Tadesse',
-      username: 'nebiyu_t',
-      initials: 'NT',
-      avatarBg: '#8B5CF6',
-      isVerified: true,
-      isFollowing: false,
-      campus: 'ASTU',
-      department: 'Computer Science',
-    },
-    timestamp: '3h',
-    content:
-      'Sharing my React + Tailwind UI kit I built for our course project. Focused on clean minimalism, accessibility, and high performance.',
+      'Registration for the 2025 semester is officially open! Make sure to verify your course slips before the end of this week. #CampusUpdate #AAU #Registration',
     images: [
       {
-        id: 'img-1',
-        url: 'https://images.unsplash.com/photo-1507238691740-187a5b1d37b8?auto=format&fit=crop&w=600&q=80',
+        id: 'img-1a',
+        url: 'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=800&auto=format&fit=crop&q=80',
       },
       {
-        id: 'img-2',
-        url: 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=600&q=80',
-      },
-      {
-        id: 'img-3',
-        url: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&q=80',
+        id: 'img-1b',
+        url: 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=800&auto=format&fit=crop&q=80',
       },
     ],
-    likesCount: 96,
-    commentsCount: 18,
-    repostsCount: 12,
-    viewsCount: '1.9K',
-    sharesCount: 9,
+    likesCount: 1420,
+    commentsCount: 38,
+    repostsCount: 120,
+    viewsCount: '4.8K',
+    sharesCount: 19,
     isLiked: false,
-    isBookmarked: true,
+    isBookmarked: false,
     isReposted: false,
   },
 ];
 
+export const MOCK_COMMENTS: Record<string, PostCommentItem[]> = {};
+
+const localCommentStore: Record<string, PostCommentItem[]> = {};
+
+function mapLearningCommentToPostComment(c: LearningComment): PostCommentItem {
+  const name = c.author?.fullName || (c.author?.username ? `@${c.author.username}` : 'Student');
+  return {
+    id: c.id,
+    postId: c.materialId,
+    userId: c.userId,
+    parentId: c.parentId || null,
+    content: c.content,
+    likesCount: c.likesCount || 0,
+    isLiked: Boolean(c.isLiked),
+    createdAt: c.createdAt ? new Date(c.createdAt).toLocaleDateString() : 'Just now',
+    author: {
+      id: c.author?.id || c.userId,
+      name,
+      username: c.author?.username || '',
+      avatarUrl: c.author?.avatarUrl,
+      initials: name.replace(/^@/, '').charAt(0).toUpperCase() || 'U',
+      isVerified: false,
+    },
+  };
+}
+
 export const homeService = {
-  /**
-   * Fetch home feed data (Announcements and Student Posts)
-   * Ready for backend endpoint: GET /api/v1/feed
-   */
-  async fetchHomeFeed(): Promise<HomeFeedData> {
-    if (!USE_MOCK) {
-      const res = await apiClient.get<HomeFeedData>(HOME_ENDPOINTS.FEED);
-      return res.data;
-    }
-
-    // Simulated network delay for realistic refresh UX
-    await new Promise((resolve) => setTimeout(resolve, 350));
-
+  async fetchHomeFeed(cursor?: string, limit: number = 15, query?: string): Promise<HomeFeedData> {
     return {
       announcements: MOCK_ANNOUNCEMENTS,
-      opportunities: MOCK_ANNOUNCEMENTS, // backward-compatibility alias
+      opportunities: MOCK_ANNOUNCEMENTS,
       posts: MOCK_POSTS,
+      hasMore: false,
       stories: [],
     };
   },
 
-  /**
-   * Toggle like state on a post
-   * Ready for backend endpoint: POST /api/v1/feed/posts/:id/like
-   */
   async toggleLikePost(postId: string, currentLiked: boolean): Promise<{ isLiked: boolean; newCountDelta: number }> {
-    if (!USE_MOCK) {
-      const res = await apiClient.post<{ isLiked: boolean }>(HOME_ENDPOINTS.LIKE_POST(postId), {
-        liked: !currentLiked,
-      });
-      return {
-        isLiked: res.data.isLiked,
-        newCountDelta: res.data.isLiked ? 1 : -1,
-      };
-    }
-
-    // Optimistic return
     return {
       isLiked: !currentLiked,
       newCountDelta: currentLiked ? -1 : 1,
     };
   },
 
-  /**
-   * Toggle bookmark state on a post
-   * Ready for backend endpoint: POST /api/v1/feed/posts/:id/bookmark
-   */
   async toggleBookmarkPost(postId: string, currentBookmarked: boolean): Promise<{ isBookmarked: boolean }> {
-    if (!USE_MOCK) {
-      const res = await apiClient.post<{ isBookmarked: boolean }>(HOME_ENDPOINTS.BOOKMARK_POST(postId), {
-        bookmarked: !currentBookmarked,
-      });
-      return {
-        isBookmarked: res.data.isBookmarked,
-      };
-    }
-
-    return {
-      isBookmarked: !currentBookmarked,
-    };
+    return { isBookmarked: !currentBookmarked };
   },
 
-  /**
-   * Toggle repost state on a post
-   * Ready for backend endpoint: POST /api/v1/feed/posts/:id/repost
-   */
   async toggleRepostPost(postId: string, currentReposted: boolean): Promise<{ isReposted: boolean; newCountDelta: number }> {
-    if (!USE_MOCK) {
-      const res = await apiClient.post<{ isReposted: boolean }>(HOME_ENDPOINTS.REPOST_POST(postId), {
-        reposted: !currentReposted,
-      });
-      return {
-        isReposted: res.data.isReposted,
-        newCountDelta: res.data.isReposted ? 1 : -1,
-      };
-    }
-
     return {
       isReposted: !currentReposted,
       newCountDelta: currentReposted ? -1 : 1,
     };
   },
 
-  /**
-   * Share post link
-   * Ready for backend endpoint: POST /api/v1/feed/posts/:id/share
-   */
+  async recordView(postId: string): Promise<void> {},
+
   async sharePost(postId: string): Promise<{ success: boolean }> {
-    if (!USE_MOCK) {
-      await apiClient.post(HOME_ENDPOINTS.SHARE_POST(postId));
-    }
     return { success: true };
+  },
+
+  async fetchComments(postId: string, cursor?: string, limit: number = 50): Promise<PaginatedCommentsData> {
+    try {
+      const comments = await learningApiService.getComments(postId, 1, limit);
+      if (Array.isArray(comments)) {
+        return {
+          items: comments.map(mapLearningCommentToPostComment),
+          nextCursor: '',
+          hasMore: false,
+        };
+      }
+    } catch (e) {
+      console.warn('[homeService.fetchComments] Fallback:', e);
+    }
+
+    const list = localCommentStore[postId] || [];
+    return {
+      items: list,
+      nextCursor: '',
+      hasMore: false,
+    };
+  },
+
+  async createComment(
+    postId: string,
+    content: string,
+    parentId?: string,
+    authorUser?: { id: string; fullName: string; username: string; avatarUrl?: string }
+  ): Promise<PostCommentItem> {
+    const c = await learningApiService.createComment(postId, content, authorUser, parentId);
+    return mapLearningCommentToPostComment(c);
+  },
+
+  async toggleCommentLike(commentId: string, currentLiked: boolean): Promise<{ isLiked: boolean; newCountDelta: number }> {
+    try {
+      const res = await learningApiService.toggleCommentLike(commentId);
+      return {
+        isLiked: res.active,
+        newCountDelta: res.active ? 1 : -1,
+      };
+    } catch {
+      return {
+        isLiked: !currentLiked,
+        newCountDelta: currentLiked ? -1 : 1,
+      };
+    }
+  },
+
+  async deleteComment(commentId: string): Promise<boolean> {
+    return true;
+  },
+
+  async createPost(content: string, imageUri?: string | null): Promise<FeedPost> {
+    const fallbackPost: FeedPost = {
+      id: `local-post-${Date.now()}`,
+      author: {
+        id: 'me',
+        name: 'You',
+        username: 'you',
+        initials: 'ME',
+        isVerified: false,
+      },
+      timestamp: 'Just now',
+      content: content.trim(),
+      images: imageUri ? [{ id: 'local-img', url: imageUri }] : undefined,
+      likesCount: 0,
+      commentsCount: 0,
+      repostsCount: 0,
+      viewsCount: 0,
+      sharesCount: 0,
+      isLiked: false,
+      isBookmarked: false,
+      isReposted: false,
+    };
+    return fallbackPost;
   },
 };
 
