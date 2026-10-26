@@ -2,52 +2,55 @@ import { ThemeColors } from './types';
 
 /**
  * Dark Mode Palette (Default)
- * - Near-black background to avoid eye strain (#0B0D10).
- * - High-comfort near-white text (#F2F3F5).
- * - Primary interaction color #1D2B53.
- * - Red for unread messages / danger states (#E53935).
- * - White/near-white for verification badges.
+ * - Screen background: #171A20 (soft slate charcoal, perfectly comfortable, identical to elevated modal background).
+ * - High-comfort near-white text: #E6E9EE (eliminates eye strain without pure white glare).
+ * - Card/Surface: #1F232B (distinct, subtle contrast against #171A20).
+ * - Elevated modals/dropdowns: #282D37.
+ * - Primary interaction color: #1D2B53.
+ * - Red for unread messages / danger states: #E53935.
+ * - Soft badge for verification: #E6E9EE.
  */
 export const darkColors: ThemeColors = {
-  background: '#0B0D10',
-  surface: '#111419',
-  surfaceElevated: '#171A20',
-  border: '#242830',
-  borderSubtle: '#1A1D24',
-  textPrimary: '#F2F3F5',
-  textSecondary: '#A7ABB3',
-  textTertiary: '#737780',
-  iconPrimary: '#F2F3F5',
-  iconSecondary: '#9EA3AE',
+  background: '#171A20',
+  surface: '#1F232B',
+  surfaceElevated: '#282D37',
+  border: '#2E3440',
+  borderSubtle: '#242934',
+  textPrimary: '#E6E9EE',
+  textSecondary: '#9DA3AF',
+  textTertiary: '#6F7582',
+  iconPrimary: '#E6E9EE',
+  iconSecondary: '#9DA3AF',
   active: '#1D2B53',
-  activeText: '#F2F3F5',
+  activeText: '#E6E9EE',
   danger: '#E53935',
   unread: '#E53935',
-  verification: '#F2F3F5',
+  verification: '#E6E9EE',
 };
 
 /**
  * Light Mode Palette
- * - Near-white background (#F7F8FA) to avoid glare.
- * - Crisp near-black text (#17191D).
+ * - Soft light background (#F1F3F6) to eliminate glare and eye strain.
+ * - Gentle off-white card surfaces (#F6F7FA, avoiding pure #FFFFFF glare).
+ * - Crisp charcoal text (#1A1D24, readable and high comfort).
  * - Consistent primary interaction color #1D2B53.
  * - Red for unread messages / danger states (#E53935).
  * - Neutral dark badge for verification.
  */
 export const lightColors: ThemeColors = {
-  background: '#F7F8FA',
-  surface: '#FFFFFF',
-  surfaceElevated: '#F1F3F6',
-  border: '#D9DDE3',
-  borderSubtle: '#E8EBEF',
-  textPrimary: '#17191D',
-  textSecondary: '#5F636B',
-  textTertiary: '#8A8F98',
-  iconPrimary: '#17191D',
+  background: '#F1F3F6',
+  surface: '#F6F7FA',
+  surfaceElevated: '#E8EBEF',
+  border: '#D1D6DE',
+  borderSubtle: '#DFE3EA',
+  textPrimary: '#1A1D24',
+  textSecondary: '#5A616D',
+  textTertiary: '#7F8794',
+  iconPrimary: '#1A1D24',
   iconSecondary: '#475569',
   active: '#1D2B53',
-  activeText: '#F2F3F5',
+  activeText: '#E6E9EE',
   danger: '#E53935',
   unread: '#E53935',
-  verification: '#17191D',
+  verification: '#1A1D24',
 };
