@@ -1,9 +1,11 @@
-import React, { memo, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
+import React, { memo, useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { VerificationBadge } from '@/components/common/VerificationBadge';
 import { useTheme } from '@/theme';
 import { UserProfileSummary, SocialCounts } from '../types';
+import { resolveAvatarUrl } from '../utils/avatarUrl';
 
 interface ProfileHeaderProps {
   user: UserProfileSummary;
@@ -28,6 +30,14 @@ export const ProfileHeader = memo(function ProfileHeader({
 }: ProfileHeaderProps) {
   const { colors, isDark } = useTheme();
   const [isBioExpanded, setIsBioExpanded] = useState(false);
+  const [imageError, setImageError] = useState(false);
+
+  const rawAvatar = user.avatar_url || user.avatar_key;
+  const resolvedAvatar = resolveAvatarUrl(rawAvatar);
+
+  useEffect(() => {
+    setImageError(false);
+  }, [resolvedAvatar]);
 
   // Format large follower/following numbers (e.g. 1200 -> 1.2K)
   const formatCount = (count: number) => {
@@ -89,11 +99,14 @@ export const ProfileHeader = memo(function ProfileHeader({
             }}
             className="w-24 h-24 rounded-full overflow-hidden items-center justify-center active:opacity-85 shadow-sm"
           >
-            {user.avatar_url && user.avatar_url.trim().length > 0 ? (
+            {resolvedAvatar && !imageError ? (
               <Image
-                source={{ uri: user.avatar_url }}
-                className="w-full h-full"
-                resizeMode="cover"
+                source={{ uri: resolvedAvatar }}
+                style={{ width: '100%', height: '100%', borderRadius: 48 }}
+                contentFit="cover"
+                transition={150}
+                cachePolicy="memory-disk"
+                onError={() => setImageError(true)}
               />
             ) : (
               /* Clean user icon if no avatar image */
