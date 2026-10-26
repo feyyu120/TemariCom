@@ -1,6 +1,6 @@
 /**
  * Home Feature Types & DTOs
- * Structured for production backend API integration.
+ * Structured for production backend API integration with TikTok-style comments & media attachments.
  */
 
 export interface QuickAccessStory {
@@ -66,6 +66,20 @@ export interface PostImage {
   aspectRatio?: number;
 }
 
+export type PostMediaType = 'photo' | 'video' | 'pdf' | 'file';
+
+export interface PostMediaItem {
+  id: string;
+  mediaType: PostMediaType;
+  mediaKey: string;
+  mediaUrl: string;
+  fileName?: string;
+  fileSize?: number;
+  mimeType?: string;
+  thumbnailUrl?: string;
+  aspectRatio?: number;
+}
+
 export interface FeedPost {
   id: string;
   author: PostAuthor;
@@ -73,6 +87,7 @@ export interface FeedPost {
   content: string;
   codeSnippet?: CodeSnippet;
   images?: PostImage[];
+  media?: PostMediaItem[];
   likesCount: number;
   commentsCount: number;
   repostsCount: number;
@@ -86,7 +101,27 @@ export interface FeedPost {
 export interface HomeFeedData {
   announcements: Announcement[];
   posts: FeedPost[];
-  // Kept for backward compatibility
+  nextCursor?: string;
+  hasMore?: boolean;
   opportunities?: Opportunity[];
   stories?: QuickAccessStory[];
+}
+
+export interface PostCommentItem {
+  id: string;
+  postId: string;
+  userId: string;
+  parentId?: string | null;
+  content: string;
+  likesCount: number;
+  isLiked: boolean;
+  createdAt: string;
+  author: PostAuthor;
+  replyCount?: number;
+}
+
+export interface PaginatedCommentsData {
+  items: PostCommentItem[];
+  nextCursor: string;
+  hasMore: boolean;
 }
