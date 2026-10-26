@@ -1,50 +1,127 @@
-# Welcome to your Expo app 👋
+# TeMARICOM Mobile Client
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+[![React Native](https://img.shields.io/badge/React%20Native-0.88-61DAFB?style=flat&logo=react)](https://reactnative.dev)
+[![Expo](https://img.shields.io/badge/Expo-SDK%2058-000020?style=flat&logo=expo)](https://expo.dev)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?style=flat&logo=typescript)](https://www.typescriptlang.org)
+[![NativeWind](https://img.shields.io/badge/Tailwind-NativeWind%20v4-38B2AC?style=flat&logo=tailwindcss)](https://www.nativewind.dev)
 
-## Get started
+The mobile frontend for **TeMARICOM** is built with **React Native (Expo SDK 58)** using TypeScript, file-based routing via **Expo Router**, utility-first styling with **NativeWind (Tailwind CSS)**, and server state management powered by **TanStack Query (React Query)**.
 
-1. Install dependencies
+---
 
-   ```bash
-   npm install
-   ```
+## Architecture & Directory Structure
 
-2. Start the app
+The mobile project follows a feature-driven modular structure:
 
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```
+mobile/src/
+├── app/                              # Expo Router file-based routes
+│   ├── (tabs)/                       # Bottom Tab Navigation
+│   │   ├── index.tsx                 # Home Feed (Posts, resources, announcements)
+│   │   ├── learn.tsx                 # Learning Materials directory & search
+│   │   ├── create.tsx                # Post Creation & Media Upload
+│   │   ├── campus.tsx                # Campus Directory, services & places
+│   │   ├── chat.tsx                  # Student Direct Messaging
+│   │   ├── lostfound.tsx             # Lost & Found items screen
+│   │   ├── marketplace.tsx           # Student marketplace screen
+│   │   └── _layout.tsx               # Bottom tab bar styling and icons
+│   ├── tutor.tsx                     # Tutor search & detail modal screen
+│   └── _layout.tsx                   # Root stack navigation, auth & query providers
+├── components/                       # Shared reusable UI elements
+│   ├── common/                       # UserAvatar, Skeletons, VerificationBadge
+│   └── navigation/                   # TopBar header and SideBar drawer
+├── features/                         # Feature domain modules
+│   ├── auth/                         # Login, Register, OTP screens & services
+│   ├── home/                         # FeedPostCard, TikTokCommentsModal, carousels
+│   ├── learning/                     # Category pills, MaterialCard, upload modals
+│   ├── lostfound/                    # ItemDetailModal, PostItemModal, card
+│   ├── profiles/                     # ProfileHeader, EditProfileModal, follow hooks
+│   └── tutor/                        # TutorCard, BookTutorModal, ApplyTutorModal
+├── services/
+│   ├── api/                          # ApiClient (Fetch wrapper), Endpoints, TokenStorage
+│   └── storage/                      # ImageUploadService (presigned PUT & XHR streaming)
+├── store/                            # Global auth & theme contexts
+└── theme/                            # Color tokens, typography, dark/light theme
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+---
 
-## Learn more
+## Getting Started
 
-To learn more about developing your project with Expo, look at the following resources:
+### 1. Prerequisites
+- **Node.js**: Version 18.x or 20.x+
+- **Expo Go App**: Installed on your physical Android or iOS device from Google Play or Apple App Store.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+### 2. Installation
+```bash
+cd mobile
+npm install
+```
 
-## Join the community
+### 3. Environment Configuration
+Create or edit `.env` in the `mobile/` directory:
 
-Join our community of developers creating universal apps.
+```env
+# Physical device on the same local Wi-Fi:
+EXPO_PUBLIC_API_URL=http://<YOUR_COMPUTER_LOCAL_IP>:3000/api/v1
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+# Android Emulator:
+# EXPO_PUBLIC_API_URL=http://10.0.2.2:3000/api/v1
+
+# iOS Simulator:
+# EXPO_PUBLIC_API_URL=http://localhost:3000/api/v1
+```
+
+> **Important**: When running on a physical phone using Expo Go, your computer and phone must be on the same local Wi-Fi network. Find your computer's local IP address (e.g. `ipconfig` on Windows or `ifconfig` on macOS/Linux) and use it in `EXPO_PUBLIC_API_URL`.
+
+### 4. Running the App
+```bash
+# Start Expo development server:
+npx expo start
+
+# Clear cache if experiencing stale bundles:
+npx expo start -c
+```
+
+Scan the terminal's QR code using:
+- **Android**: Scan inside the Expo Go app.
+- **iOS**: Scan using the default Camera app (opens in Expo Go).
+
+---
+
+## Screen Highlights & Feature Flows
+
+### Home Feed (`(tabs)/index.tsx`)
+- Displays real student posts, academic notes, summaries, and lecture slides.
+- **Comments Modal**: Smooth bottom-sheet discussion modal powered by `KeyboardAvoidingView` so mobile keyboards on physical devices never overlap the input field.
+- **Instant Actions**: Like counter updates, bookmarking, and 1-click user following.
+
+### Post Creation (`(tabs)/create.tsx`)
+- Toggle between **Posts** (with files, photos, or videos) and **Notes** (quick text posts).
+- Supports document selection (`DocumentPicker`) and gallery media selection (`ImagePicker`).
+- Uploads directly to Cloudflare R2 using presigned URLs with automatic direct streaming fallback.
+
+### Learning Center (`(tabs)/learn.tsx`)
+- Search by subject keyword or query string.
+- Filter by study level (Freshman, Sophomore, Junior, Senior) and category (Lecture Notes, Past Exams, Textbooks, Summaries).
+- Read or preview materials directly.
+
+### Campus Guide (`(tabs)/campus.tsx`)
+- Browse campus facilities, department directories, and library services.
+
+### Direct Messaging (`(tabs)/chat.tsx`)
+- 1-on-1 conversations with unread badge indicators and direct message modals.
+
+---
+
+## Code Quality & Verification
+
+Check TypeScript types across all screens and components:
+```bash
+npx tsc --noEmit
+```
+
+Run ESLint:
+```bash
+npm run lint
+```
