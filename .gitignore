@@ -1,32 +1,25 @@
-# Backend compiled binaries
-backend/tmp/
-*.exe
-*.exe~
-*.dll
-*.so
-*.dylib
-
-# Backend test binaries and Go build cache
-*.test
-*.out
-
-# Air live-reload binary
-backend/tmp/main
-
-# Environment variables
+# Sensitive environment and secrets
 .env
-.env.local
-.env.*.local
+.env.*
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.crt
+**/*.p12
+**/secrets.*
+**/firebase*.json
+**/google-services.json
+**/GoogleService-Info.plist
 
-# Mobile dependencies and generated files
-mobile/node_modules/
-mobile/.expo/
-expo-env.d.ts
+# Dependency and local app folders
+node_modules/
+.expo/
+.expo-shared/
+tmp/
+**/tmp/
+*.exe
 
-# IDE
-.idea/
-.vscode/
-
-# OS
+# OS/editor files
 .DS_Store
 Thumbs.db
