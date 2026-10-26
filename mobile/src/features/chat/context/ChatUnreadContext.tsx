@@ -72,10 +72,18 @@ export function ChatUnreadProvider({ children }: { children: React.ReactNode }) 
 
   useEffect(() => {
     conversationsRef.current = conversations;
-  }, [conversations]);
+
+    if (isAuthenticated && user?.id && Array.isArray(conversations) && conversations.length > 0) {
+      // Pre-warm messages into TanStack Query & SQLite on app open (0ms UI latency)
+      chatSyncService.preloadRecentMessages(conversations);
+    }
+  }, [conversations, isAuthenticated, user?.id]);
 
   useEffect(() => {
-    if (!isAuthenticated || !user?.id) return;
+    if (!isAuthenticated || !user?.id) {
+      chatWebSocketService.disconnect();
+      return;
+    }
 
     chatWebSocketService.connect();
 
