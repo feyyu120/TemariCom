@@ -89,7 +89,7 @@ export const QUICK_ACCESS_ITEMS: QuickAccessAction[] = [
     subtitle: 'Report or find lost items',
     iconName: 'briefcase-outline',
     actionType: 'navigate',
-    route: '/(tabs)/lostfound',
+    route: '/lostfound',
   },
   {
     id: 'marketplace',
@@ -236,4 +236,3 @@ export const CAMPUS_SERVICES: CampusServiceItem[] = [
     iconBgColor: '#4A044E',
   },
 ];
-

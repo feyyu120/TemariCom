@@ -623,7 +623,7 @@ export const SideBar = memo(function SideBar({
               <MenuItem
                 icon="book-outline"
                 title="Find Tutor"
-                onPress={() => handleNavigate()}
+                onPress={() => handleNavigate('/tutor')}
                 iconColor={iconColor}
                 textColor={textColor}
               />
@@ -632,16 +632,25 @@ export const SideBar = memo(function SideBar({
               <MenuItem
                 icon="search-outline"
                 title="Lost Item"
-                onPress={() => handleNavigate('/(tabs)/lostfound')}
+                onPress={() => handleNavigate('/lostfound')}
                 iconColor={iconColor}
                 textColor={textColor}
               />
 
-              {/* 4. Campus */}
+              {/* 4. Marketplace */}
+              <MenuItem
+                icon="cart-outline"
+                title="Marketplace"
+                onPress={() => handleNavigate('/(tabs)/marketplace')}
+                iconColor={iconColor}
+                textColor={textColor}
+              />
+
+              {/* 5. Campus */}
               <MenuItem
                 icon="school-outline"
                 title="Campus"
-                onPress={() => handleNavigate('/(tabs)/campus')}
+                onPress={() => handleNavigate('/campus')}
                 iconColor={iconColor}
                 textColor={textColor}
               />
@@ -668,7 +677,7 @@ export const SideBar = memo(function SideBar({
               <MenuItem
                 icon="settings-outline"
                 title="Settings"
-                onPress={() => handleNavigate()}
+                onPress={() => handleNavigate('/(tabs)/profile?settings=true')}
                 iconColor={iconColor}
                 textColor={textColor}
               />

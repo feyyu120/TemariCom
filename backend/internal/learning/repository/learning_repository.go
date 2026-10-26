@@ -493,6 +493,10 @@ func (r *learningRepository) List(
 		results = append(results, detail)
 	}
 
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("iterate learning materials: %w", err)
+	}
+
 	return results, total, nil
 }
 
