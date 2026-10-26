@@ -1,7 +1,7 @@
 import React from "react";
 import { View } from "react-native";
 import { Tabs } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, Octicons } from "@expo/vector-icons";
 import Entypo from '@expo/vector-icons/Entypo';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/theme";
@@ -12,8 +12,8 @@ export default function TabsLayout() {
   const { unreadCount } = useChatUnread();
   const insets = useSafeAreaInsets();
 
-  const activeColor = isDark ? colors.iconPrimary : '#111419';
-  const inactiveColor = isDark ? colors.iconSecondary : '#475569';
+  const activeColor = isDark ? colors.iconPrimary : colors.textPrimary;
+  const inactiveColor = isDark ? colors.iconSecondary : colors.textSecondary;
 
   const TAB_BAR_CONTENT_HEIGHT = 54;
 
@@ -40,27 +40,35 @@ export default function TabsLayout() {
         options={{
           title: "Home",
           tabBarIcon: ({ color }) => (
-            <Entypo
+            <Octicons
               name="home"
-              size={28}
-              color={color}
+              size={24}
+              color={color as string}
             />
           ),
         }}
       />
 
-      {/* 2. LEARN TAB */}
+      {/* 2. MARKETPLACE TAB (After Home, Left Side of Create) */}
+      <Tabs.Screen
+        name="marketplace"
+        options={{
+          title: "Market",
+          tabBarIcon: ({ focused, color }) => (
+            <Ionicons
+              name={focused ? "storefront" : "storefront-outline"}
+              size={24}
+              color={color as string}
+            />
+          ),
+        }}
+      />
+
+      {/* Hidden Learn Tab (Integrated directly into Home) */}
       <Tabs.Screen
         name="learn"
         options={{
-          title: "Learn",
-          tabBarIcon: ({ focused, color }) => (
-            <Ionicons
-              name={focused ? "book" : "book-outline"}
-              size={28}
-              color={color}
-            />
-          ),
+          href: null,
         }}
       />
 
@@ -75,7 +83,7 @@ export default function TabsLayout() {
                 width: 46,
                 height: 30,
                 borderRadius: 9,
-                backgroundColor: isDark ? '#FFFFFF' : '#17191D',
+                backgroundColor: colors.textPrimary,
                 alignItems: 'center',
                 justifyContent: 'center',
                 shadowColor: '#000',
@@ -89,7 +97,7 @@ export default function TabsLayout() {
               <Entypo
                 name="plus"
                 size={23}
-                color={isDark ? '#0B0D10' : '#FFFFFF'}
+                color={colors.background}
               />
             </View>
           ),
@@ -104,6 +112,14 @@ export default function TabsLayout() {
         }}
       />
 
+      {/* Hidden Lost & Found Tab (Accessible via SideBar & Create) */}
+      <Tabs.Screen
+        name="lostfound"
+        options={{
+          href: null,
+        }}
+      />
+
       {/* 4. CHAT TAB (With Red Unread Badge) */}
       <Tabs.Screen
         name="chat"
@@ -112,7 +128,7 @@ export default function TabsLayout() {
           tabBarBadge: unreadCount > 0 ? (unreadCount > 99 ? "99+" : unreadCount) : undefined,
           tabBarBadgeStyle: {
             backgroundColor: colors.unread,
-            color: "#FFFFFF",
+            color: colors.activeText,
             fontSize: 10,
             minWidth: 18,
             height: 18,
@@ -122,7 +138,7 @@ export default function TabsLayout() {
             <Ionicons
               name={focused ? "chatbubble-ellipses" : "chatbubble-ellipses-outline"}
               size={28}
-              color={color}
+              color={color as string}
             />
           ),
         }}
@@ -137,7 +153,7 @@ export default function TabsLayout() {
             <Ionicons
               name={focused ? "person" : "person-outline"}
               size={28}
-              color={color}
+              color={color as string}
             />
           ),
         }}
