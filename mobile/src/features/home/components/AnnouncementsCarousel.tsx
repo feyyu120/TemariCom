@@ -26,7 +26,7 @@ export const AnnouncementsCarousel: React.FC<AnnouncementsCarouselProps> = ({
   onSeeAllPress,
 }) => {
   const { colors, isDark } = useTheme();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<any>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
 
   const windowWidth = Dimensions.get('window').width;
