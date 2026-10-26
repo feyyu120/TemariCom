@@ -22,17 +22,16 @@ const (
 
 // StudentProfile represents student_profiles table in PostgreSQL.
 type StudentProfile struct {
-	UserID        uuid.UUID   `json:"user_id" db:"user_id"`
-	StudyLevel    *StudyLevel `json:"study_level,omitempty" db:"study_level"`
-	AcademicYear  *int        `json:"academic_year,omitempty" db:"academic_year"`
-	InstitutionID *uuid.UUID  `json:"institution_id,omitempty" db:"institution_id"`
-	// Pending institution module implementation:
-	// InstitutionName *string     `json:"institution_name,omitempty" db:"institution_name"`
-	DepartmentID *uuid.UUID `json:"department_id,omitempty" db:"department_id"`
-	// DepartmentName  *string     `json:"department_name,omitempty" db:"department_name"`
-	PortfolioURL *string   `json:"portfolio_url,omitempty" db:"portfolio_url"`
-	CreatedAt    time.Time `json:"created_at" db:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at" db:"updated_at"`
+	UserID          uuid.UUID   `json:"user_id" db:"user_id"`
+	StudyLevel      *StudyLevel `json:"study_level,omitempty" db:"study_level"`
+	AcademicYear    *int        `json:"academic_year,omitempty" db:"academic_year"`
+	InstitutionID   *uuid.UUID  `json:"institution_id,omitempty" db:"institution_id"`
+	InstitutionName *string     `json:"institution_name,omitempty" db:"institution_name"`
+	DepartmentID    *uuid.UUID  `json:"department_id,omitempty" db:"department_id"`
+	DepartmentName  *string     `json:"department_name,omitempty" db:"department_name"`
+	PortfolioURL    *string     `json:"portfolio_url,omitempty" db:"portfolio_url"`
+	CreatedAt       time.Time   `json:"created_at" db:"created_at"`
+	UpdatedAt       time.Time   `json:"updated_at" db:"updated_at"`
 }
 
 // UserProfileSummary represents the user identity portion returned for the profile page.
@@ -43,6 +42,7 @@ type UserProfileSummary struct {
 	Phone      *string   `json:"phone,omitempty"`
 	FullName   *string   `json:"full_name,omitempty"`
 	AvatarKey  *string   `json:"avatar_key,omitempty"`
+	AvatarURL  *string   `json:"avatar_url,omitempty"`
 	Bio        *string   `json:"bio,omitempty"`
 	IsVerified bool      `json:"is_verified"`
 }
