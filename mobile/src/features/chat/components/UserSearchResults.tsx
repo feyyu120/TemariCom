@@ -1,7 +1,10 @@
 import React from 'react';
-import { ActivityIndicator, Image, Text, TouchableOpacity, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme';
+import { SkeletonCircle, SkeletonText } from '@/components/common/Skeleton';
+import { resolveAvatarUrl } from '@/features/profiles/utils/avatarUrl';
 import { UserSearchResult } from '../types';
 import { getInitials } from '../utils/chatUtils';
 
@@ -20,15 +23,29 @@ export const UserSearchResults: React.FC<UserSearchResultsProps> = ({
   isCreatingChat = false,
   onSelectUser,
 }) => {
-  const { isDark } = useTheme();
+  const { colors, isDark } = useTheme();
 
   if (isSearching) {
     return (
-      <View className="py-8 items-center justify-center">
-        <ActivityIndicator size="small" color="#EF4444" />
-        <Text className="text-xs text-textSecondary-light dark:text-textSecondary mt-2">
-          Searching students in database...
+      <View className="px-5 py-3">
+        <Text
+          style={{ color: colors.textSecondary }}
+          className="text-xs font-semibold uppercase tracking-wider mb-2"
+        >
+          Searching Contacts...
         </Text>
+        {[...Array(5)].map((_, i) => (
+          <View
+            key={`search-skel-${i}`}
+            className="flex-row items-center py-3 border-b border-border-light/40 dark:border-border/40"
+          >
+            <SkeletonCircle size={48} className="mr-3.5" />
+            <View className="flex-1 justify-center">
+              <SkeletonText width={130} height={15} />
+              <SkeletonText width={95} height={12} className="mt-1.5" />
+            </View>
+          </View>
+        ))}
       </View>
     );
   }
@@ -41,11 +58,17 @@ export const UserSearchResults: React.FC<UserSearchResultsProps> = ({
           size={36}
           color={isDark ? '#4B5563' : '#9CA3AF'}
         />
-        <Text className="text-sm font-medium text-textPrimary-light dark:text-textPrimary mt-2 text-center">
+        <Text
+          style={{ color: colors.textPrimary }}
+          className="text-sm font-medium mt-2 text-center"
+        >
           No students found matching &quot;{query}&quot;
         </Text>
-        <Text className="text-xs text-textSecondary-light dark:text-textSecondary mt-1 text-center">
-          Try searching by exact username or full name.
+        <Text
+          style={{ color: colors.textSecondary }}
+          className="text-xs mt-1 text-center"
+        >
+          Try searching by username, full name, or campus.
         </Text>
       </View>
     );
@@ -53,62 +76,75 @@ export const UserSearchResults: React.FC<UserSearchResultsProps> = ({
 
   return (
     <View className="px-5 py-2">
-      <Text className="text-xs font-semibold uppercase tracking-wider text-textSecondary-light dark:text-textSecondary mb-2">
+      <Text
+        style={{ color: colors.textSecondary }}
+        className="text-xs font-semibold uppercase tracking-wider mb-2"
+      >
         Students & Contacts ({results.length})
       </Text>
 
-      {results.map((user) => (
-        <TouchableOpacity
-          key={user.id}
-          onPress={() => onSelectUser(user)}
-          disabled={isCreatingChat}
-          activeOpacity={0.7}
-          className="flex-row items-center justify-between py-3 border-b border-gray-100 dark:border-[#1F2228]"
-        >
-          <View className="flex-row items-center flex-1 mr-3">
-            {/* User Avatar */}
-            <View className="w-12 h-12 rounded-full overflow-hidden bg-gray-200 dark:bg-gray-800 items-center justify-center mr-3">
-              {user.avatar_url ? (
-                <Image
-                  source={{ uri: user.avatar_url }}
-                  className="w-full h-full"
-                  resizeMode="cover"
-                />
-              ) : (
-                <Ionicons
-                  name="person"
-                  size={24}
-                  color={isDark ? '#9CA3AF' : '#6B7280'}
-                />
-              )}
+      {results.map((user) => {
+        const resolvedAvatar = resolveAvatarUrl(user.avatar_url || (user as any).avatar_key);
+
+        return (
+          <TouchableOpacity
+            key={user.id}
+            onPress={() => onSelectUser(user)}
+            disabled={isCreatingChat}
+            activeOpacity={0.7}
+            className="flex-row items-center justify-between py-3 border-b border-border-light/40 dark:border-border/40"
+          >
+            <View className="flex-row items-center flex-1 mr-3">
+              {/* User Avatar */}
+              <View className="w-12 h-12 rounded-full overflow-hidden bg-gray-200 dark:bg-gray-800 items-center justify-center mr-3">
+                {resolvedAvatar ? (
+                  <Image
+                    source={{ uri: resolvedAvatar }}
+                    style={{ width: '100%', height: '100%', borderRadius: 24 }}
+                    contentFit="cover"
+                    transition={150}
+                    cachePolicy="memory-disk"
+                  />
+                ) : (
+                  <Text
+                    style={{ color: colors.textPrimary }}
+                    className="font-bold text-base"
+                  >
+                    {getInitials(user.full_name || user.username)}
+                  </Text>
+                )}
+              </View>
+
+              {/* User Details */}
+              <View className="flex-1">
+                <View className="flex-row items-center">
+                  <Text
+                    numberOfLines={1}
+                    style={{ color: colors.textPrimary }}
+                    className="font-semibold text-sm"
+                  >
+                    {user.full_name || user.username}
+                  </Text>
+                </View>
+
+                <Text
+                  style={{ color: colors.textSecondary }}
+                  className="text-xs mt-0.5"
+                >
+                  @{user.username}
+                </Text>
+              </View>
             </View>
 
-            {/* User Info */}
-            <View className="flex-1">
-              <Text
-                numberOfLines={1}
-                className="text-sm font-bold text-textPrimary-light dark:text-textPrimary"
-              >
-                {user.full_name || user.username}
-              </Text>
-              <Text
-                numberOfLines={1}
-                className="text-xs text-textSecondary-light dark:text-textSecondary mt-0.5"
-              >
-                @{user.username}
-              </Text>
-            </View>
-          </View>
-
-          {/* Action Button */}
-          <View className="flex-row items-center bg-red-50 dark:bg-red-950/40 px-3 py-1.5 rounded-full">
-            <Ionicons name="chatbubble-ellipses-outline" size={14} color="#EF4444" style={{ marginRight: 4 }} />
-            <Text className="text-xs font-semibold text-red-500">
-              Chat
-            </Text>
-          </View>
-        </TouchableOpacity>
-      ))}
+            {/* Chat Icon or Mini Action */}
+            <Ionicons
+              name="chatbubble-ellipses-outline"
+              size={20}
+              color={colors.iconSecondary}
+            />
+          </TouchableOpacity>
+        );
+      })}
     </View>
   );
 };
