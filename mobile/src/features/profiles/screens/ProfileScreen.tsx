@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Pressable,
@@ -10,7 +10,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { Button, Card, ScreenContainer } from '@/components/common';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { useAuth } from '@/features/auth/context/AuthContext';
@@ -28,8 +29,12 @@ import {
   ProfileTabs,
   profileService,
   promptAvatarSelection,
+  resolveAvatarUrl,
   UpdateProfileInput,
   ProfileSkeleton,
+  profileQueryKeys,
+  useMyProfile,
+  useUpdateProfile,
 } from '@/features/profiles';
 import { useTheme } from '@/theme';
 
@@ -40,22 +45,51 @@ export default function ProfileScreen() {
   const { isAuthenticated, user, accounts, activeAccountId, signOut, updateUser } = useAuth();
 
   // Profile data & UI state
-  const [profileData, setProfileData] = useState<FullProfileResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const queryClient = useQueryClient();
+  const {
+    data: profileData = null,
+    isLoading: isProfileLoading,
+    refetch: refetchProfile,
+  } = useMyProfile();
+  const updateProfileMutation = useUpdateProfile();
+  const isLoading = isProfileLoading && !profileData;
   const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState<ProfileTab>('posts');
   const [isSetupMode, setIsSetupMode] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
 
   // Request deduplication refs
-  const isFetchingRef = useRef(false);
-  const lastFetchedAccountIdRef = useRef<string | null>(null);
+
+
 
   // Modals state
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [settingsModalVisible, setSettingsModalVisible] = useState(false);
   const [authModalVisible, setAuthModalVisible] = useState(false);
   const [premiumModalVisible, setPremiumModalVisible] = useState(false);
+
+  // Computed user profile combining auth user and fetched profile
+  const displayUser = useMemo(() => {
+    const rawAvatar =
+      profileData?.user?.avatar_url ||
+      profileData?.user?.avatar_key ||
+      user?.avatar_url ||
+      (user as any)?.avatar_key ||
+      null;
+
+    return {
+      ...EMPTY_PROFILE.user,
+      ...user,
+      ...profileData?.user,
+      id: profileData?.user?.id || user?.id || '',
+      username: profileData?.user?.username || user?.username || null,
+      full_name: profileData?.user?.full_name || user?.full_name || null,
+      email: profileData?.user?.email || user?.email || null,
+      phone: profileData?.user?.phone || user?.phone || null,
+      avatar_url: rawAvatar,
+      avatar_key: rawAvatar,
+    };
+  }, [user, profileData?.user]);
 
   // User posts state (empty by default; populated from actual user activity)
   const [userPosts, setUserPosts] = useState<FeedPost[]>([]);
@@ -85,70 +119,22 @@ export default function ProfileScreen() {
     }
   }, [router]);
 
-  // Load Profile from backend strictly once per active account
-  const loadProfile = useCallback(
-    async (force = false) => {
-      if (!isAuthenticated || !activeAccountId) {
-        setProfileData(null);
-        setIsLoading(false);
-        lastFetchedAccountIdRef.current = null;
-        return;
-      }
-
-      // In-flight guard or redundant fetch guard
-      if (isFetchingRef.current) return;
-      if (!force && lastFetchedAccountIdRef.current === activeAccountId && profileData) {
-        return;
-      }
-
-      try {
-        isFetchingRef.current = true;
-        if (!profileData) setIsLoading(true);
-
-        const data = await profileService.getMyProfile();
-
-        if (data?.user) {
-          updateUser(data.user);
-        }
-
-        setProfileData(data);
-        lastFetchedAccountIdRef.current = activeAccountId;
-      } catch (err) {
-        console.warn('[ProfileScreen] Error loading profile:', err);
-        if (!profileData) setProfileData(EMPTY_PROFILE);
-      } finally {
-        setIsLoading(false);
-        isFetchingRef.current = false;
-      }
-    },
-    [isAuthenticated, activeAccountId, profileData, updateUser]
-  );
-
-  // Trigger load ONLY when activeAccountId changes or upon first auth mount
-  useEffect(() => {
-    if (isAuthenticated && activeAccountId) {
-      if (lastFetchedAccountIdRef.current !== activeAccountId) {
-        loadProfile(false);
-      }
-    } else {
-      setProfileData(null);
-      lastFetchedAccountIdRef.current = null;
-      setIsLoading(false);
-    }
-  }, [isAuthenticated, activeAccountId, loadProfile]);
-
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
-    await loadProfile(true);
+    await refetchProfile();
     setRefreshing(false);
-  }, [loadProfile]);
+  }, [refetchProfile]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (isAuthenticated) {
+        refetchProfile();
+      }
+    }, [isAuthenticated, refetchProfile])
+  );
 
   const handleSaveProfile = async (data: UpdateProfileInput) => {
-    const updated = await profileService.updateProfile(data);
-    setProfileData(updated);
-    if (updated?.user) {
-      await updateUser(updated.user);
-    }
+    await updateProfileMutation.mutateAsync(data);
   };
 
   const handleAvatarPick = useCallback(async () => {
@@ -160,20 +146,26 @@ export default function ProfileScreen() {
       setIsUploadingAvatar(true);
       // Optimistic preview for immediate feedback
       if (profileData) {
-        setProfileData({
+        queryClient.setQueryData(profileQueryKeys.me(), {
           ...profileData,
           user: {
             ...profileData.user,
             avatar_url: picked.uri,
+            avatar_key: picked.uri,
           },
         });
       }
 
       const res = await profileService.uploadAndSaveAvatar(picked.uri, picked.mimeType);
-      setProfileData(res.profile);
-      if (res.profile?.user) {
-        await updateUser(res.profile.user);
-      }
+      const finalAvatarUrl = res.public_url || resolveAvatarUrl(res.key) || res.profile.user.avatar_url;
+      const userWithAvatar = {
+        ...res.profile.user,
+        avatar_url: finalAvatarUrl,
+        avatar_key: finalAvatarUrl,
+      };
+      const updatedFullProfile = { ...res.profile, user: userWithAvatar };
+      queryClient.setQueryData(profileQueryKeys.me(), updatedFullProfile);
+      await updateUser(userWithAvatar);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (err: any) {
       console.error('[ProfileScreen] Avatar upload failed:', err);
@@ -181,17 +173,16 @@ export default function ProfileScreen() {
         'Upload Failed',
         err?.message || 'Could not upload profile photo. Please try again.'
       );
-      await loadProfile(true);
+      await refetchProfile();
     } finally {
       setIsUploadingAvatar(false);
     }
-  }, [isAuthenticated, profileData, updateUser, loadProfile]);
+  }, [isAuthenticated, profileData, updateUser, queryClient, refetchProfile]);
 
   const handleDeleteAccount = async () => {
     await profileService.deleteAccount();
+    queryClient.removeQueries({ queryKey: profileQueryKeys.all });
     await signOut();
-    setProfileData(null);
-    lastFetchedAccountIdRef.current = null;
   };
 
   const handleLikePost = useCallback((postId: string) => {
@@ -232,41 +223,19 @@ export default function ProfileScreen() {
         className="flex-1"
       >
         {/* ================= TOP NAVIGATION BAR ================= */}
-        <View
-          style={{
-            borderBottomColor: colors.border,
-            borderBottomWidth: 0.5,
-            backgroundColor: colors.surface,
-          }}
-          className="w-full h-14 flex-row items-center justify-between px-4"
-        >
-          {/* Back Action */}
-          <Pressable
-            onPress={handleGoBack}
-            className="w-10 h-10 items-center justify-center -ml-2 rounded-full active:opacity-70"
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-          >
-            <Ionicons
-              name="arrow-back"
-              size={24}
-              color={colors.iconPrimary}
-            />
-          </Pressable>
-
-          {/* Title */}
+        <View className="flex-row items-center justify-between px-5 pt-3 pb-2">
           <Text
             style={{ color: colors.textPrimary }}
-            className="text-lg font-bold"
+            className="text-3xl font-extrabold tracking-tight"
           >
             Profile
           </Text>
 
-          {/* Settings Action Button (Only visible if authenticated) */}
           {isAuthenticated && user ? (
             <Pressable
               onPress={() => setSettingsModalVisible(true)}
-              className="w-10 h-10 items-center justify-center -mr-2 rounded-full active:opacity-70"
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              className="w-10 h-10 rounded-full items-center justify-center active:opacity-70"
               accessibilityRole="button"
               accessibilityLabel="Open settings"
             >
@@ -276,9 +245,7 @@ export default function ProfileScreen() {
                 color={colors.iconPrimary}
               />
             </Pressable>
-          ) : (
-            <View style={{ width: 40 }} />
-          )}
+          ) : null}
         </View>
 
         {/* ================= BODY CONTENT ================= */}
@@ -342,7 +309,7 @@ export default function ProfileScreen() {
           >
             {/* 1. Profile Header (Followers, Avatar with Camera, Following, Name, Bio) */}
             <ProfileHeader
-              user={profileData?.user ?? EMPTY_PROFILE.user}
+              user={displayUser}
               socialCounts={profileData?.social_counts ?? EMPTY_PROFILE.social_counts}
               onAvatarPress={handleAvatarPick}
               onCameraPress={handleAvatarPick}
@@ -517,3 +484,4 @@ export default function ProfileScreen() {
     </ScreenContainer>
   );
 }
+
