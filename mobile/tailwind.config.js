@@ -11,40 +11,40 @@ module.exports = {
       colors: {
         // Main Backgrounds
         background: {
-          DEFAULT: "#0B0D10", // Dark mode near-black (default)
-          light: "#F7F8FA",   // Light mode near-white
+          DEFAULT: "#171A20", // Dark mode modal-matched background
+          light: "#F1F3F6",   // Light mode eye-comfort neutral
         },
         // Surfaces & Cards
         surface: {
-          DEFAULT: "#111419", // Dark mode surface
-          light: "#FFFFFF",   // Light mode surface (pure white card)
-          elevated: "#171A20", // Dark mode elevated
-          "elevated-light": "#F1F3F6", // Light mode elevated
+          DEFAULT: "#1F232B", // Dark mode surface
+          light: "#F6F7FA",   // Light mode surface (soft off-white, no eye strain)
+          elevated: "#282D37", // Dark mode elevated
+          "elevated-light": "#E8EBEF", // Light mode elevated
         },
         // Borders
         border: {
-          DEFAULT: "#242830", // Dark mode subtle border
-          light: "#D9DDE3",   // Light mode subtle border
-          subtle: "#1A1D24",
-          "subtle-light": "#E8EBEF",
+          DEFAULT: "#2E3440", // Dark mode subtle border
+          light: "#D1D6DE",   // Light mode subtle border
+          subtle: "#242934",
+          "subtle-light": "#DFE3EA",
         },
         // Typography
         textPrimary: {
-          DEFAULT: "#F2F3F5", // Dark mode text (near-white)
-          light: "#17191D",   // Light mode text (near-black)
+          DEFAULT: "#E6E9EE", // Dark mode text (soft near-white, no eye strain)
+          light: "#1A1D24",   // Light mode text (deep charcoal)
         },
         textSecondary: {
-          DEFAULT: "#A7ABB3", // Dark mode muted
-          light: "#5F636B",   // Light mode muted
+          DEFAULT: "#9DA3AF", // Dark mode muted
+          light: "#5A616D",   // Light mode muted
         },
         textTertiary: {
-          DEFAULT: "#737780",
-          light: "#8A8F98",
+          DEFAULT: "#6F7582",
+          light: "#7F8794",
         },
         // Interaction / Selected (Used across both modes)
         active: {
-          DEFAULT: "#373d51", // Primary interaction accent
-          text: "#F2F3F5",    // Always near-white inside active buttons
+          DEFAULT: "#1D2B53", // Primary interaction accent
+          text: "#E6E9EE",    // Soft near-white inside active buttons
         },
         // Badges & Status
         danger: {
@@ -54,8 +54,8 @@ module.exports = {
           DEFAULT: "#E53935", // Red only
         },
         verification: {
-          DEFAULT: "#F2F3F5", // Dark mode
-          light: "#17191D",   // Light mode
+          DEFAULT: "#E6E9EE", // Dark mode
+          light: "#1A1D24",   // Light mode
         },
       },
       borderRadius: {
