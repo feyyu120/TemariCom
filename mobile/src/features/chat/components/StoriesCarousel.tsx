@@ -1,5 +1,6 @@
 import React from 'react';
-import { Image, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme';
 import { StoryItem } from '../types';
@@ -108,11 +109,11 @@ export const StoriesCarousel: React.FC<StoriesCarouselProps> = ({
                     <Image
                       source={{ uri: item.avatar_url }}
                       className="w-full h-full rounded-full"
-                      resizeMode="cover"
+                      contentFit="cover"
                     />
                   ) : (
                     <View className="w-full h-full rounded-full bg-gray-800 dark:bg-[#1E2024] items-center justify-center">
-                      <Text className="text-white font-bold text-sm tracking-wider">
+                      <Text className="text-activeText font-bold text-sm tracking-wider">
                         {item.badge_text || item.name.substring(0, 2).toUpperCase()}
                       </Text>
                     </View>
