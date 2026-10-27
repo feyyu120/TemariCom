@@ -20,6 +20,15 @@ tmp/
 **/tmp/
 *.exe
 
+# Large media files (exceeds GitHub HTTP push limit)
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
+*.zip
+*.tar.gz
+
 # OS/editor files
 .DS_Store
 Thumbs.db
