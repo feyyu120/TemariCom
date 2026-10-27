@@ -7,6 +7,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { TouchableOpacity } from 'react-native';
 import { ScreenContainer } from '@/components/common';
 import { useTheme } from '@/theme';
 
@@ -31,8 +33,23 @@ export default function CampusScreen() {
         {/* Top Header */}
         <View
           style={{ borderBottomColor: colors.border }}
-          className="w-full h-14 justify-center px-4 border-b"
+          className="w-full h-14 flex-row items-center px-4 border-b"
         >
+          <TouchableOpacity
+            onPress={() => {
+              if (router.canGoBack()) {
+                router.back();
+              } else {
+                router.navigate('/');
+              }
+            }}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            className="mr-3 p-1 rounded-full active:opacity-60"
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+          >
+            <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
+          </TouchableOpacity>
           <Text
             style={{ color: colors.textPrimary }}
             className="text-xl font-bold tracking-tight text-textPrimary-light dark:text-textPrimary"
