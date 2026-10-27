@@ -17,15 +17,15 @@ import (
 )
 
 var (
-	ErrValidationFailed = errors.New("validation failed")
-	ErrPermissionDenied = errors.New("you do not have permission to perform this action")
-	ErrInvalidPostType  = errors.New("invalid post type")
-	ErrInvalidCategory  = errors.New("invalid material category")
-	ErrInvalidStatus    = errors.New("invalid material status")
-	ErrMediaKeyRequired = errors.New("media key is required for uploaded file posts")
+	ErrValidationFailed    = errors.New("validation failed")
+	ErrPermissionDenied    = errors.New("you do not have permission to perform this action")
+	ErrInvalidPostType     = errors.New("invalid post type")
+	ErrInvalidCategory     = errors.New("invalid material category")
+	ErrInvalidStatus       = errors.New("invalid material status")
+	ErrMediaKeyRequired    = errors.New("media key is required for uploaded file posts")
 	ErrExternalURLRequired = errors.New("external url is required for link posts")
-	ErrTitleRequired    = errors.New("title is required (min 1 character)")
-	ErrUnsupportedFile  = errors.New("unsupported file format or content type")
+	ErrTitleRequired       = errors.New("title is required (min 1 character)")
+	ErrUnsupportedFile     = errors.New("unsupported file format or content type")
 )
 
 type LearningService interface {
@@ -532,7 +532,6 @@ func (s *learningService) extractKeyPtr(ptr *string) *string {
 	}
 	return &k
 }
-
 
 func (s *learningService) CreateComment(
 	ctx context.Context,
