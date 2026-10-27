@@ -210,3 +210,4 @@ export const MOCK_MARKETPLACE_ITEMS: MarketplaceItem[] = [
     isLiked: false,
   },
 ];
+
