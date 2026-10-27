@@ -1,4 +1,4 @@
-# TeMARICOM
+# TEMARICOM
 
 [![Go Version](https://img.shields.io/badge/Go-1.24%2B-00ADD8?style=flat&logo=go)](https://golang.org)
 [![React Native](https://img.shields.io/badge/React%20Native-0.88-61DAFB?style=flat&logo=react)](https://reactnative.dev)
@@ -6,7 +6,7 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15%2B-4169E1?style=flat&logo=postgresql)](https://www.postgresql.org)
 [![Fiber](https://img.shields.io/badge/Fiber-v3-00ACD7?style=flat)](https://gofiber.io)
 
-**TeMARICOM** is a mobile-first student and campus services platform designed to unify university services into a single, cohesive application. It reduces the fragmentation of campus-related services, educational resources, peer-to-peer assistance, student marketplaces, and academic opportunities.
+**TEMARICOM** is a mobile-first student and campus services platform designed to unify university services into a single, cohesive application. It reduces the fragmentation of campus-related services, educational resources, peer-to-peer assistance, student marketplaces, and academic opportunities.
 
 The project is structured as a **modular monolith** with a high-performance **Go (Fiber v3)** backend REST API, a **React Native (Expo SDK 58)** cross-platform mobile client, and a **PostgreSQL** database with Cloudflare R2 object storage.
 
