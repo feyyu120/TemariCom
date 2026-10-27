@@ -245,7 +245,7 @@ export const SideBar = memo(function SideBar({
       handleClose();
       if (route) {
         setTimeout(() => {
-          router.push(route as any);
+          router.navigate(route as any);
         }, 120);
       }
     },
@@ -333,7 +333,7 @@ export const SideBar = memo(function SideBar({
                 <View className="flex-row items-center justify-between mb-3.5">
                   {/* Large Circular Avatar */}
                   <Pressable
-                    onPress={() => handleNavigate('/(tabs)/profile')}
+                    onPress={() => handleNavigate('/profile')}
                     style={[
                       styles.avatarContainer,
                       {
@@ -614,7 +614,7 @@ export const SideBar = memo(function SideBar({
               <MenuItem
                 icon="home-outline"
                 title="Home"
-                onPress={() => handleNavigate('/(tabs)')}
+                onPress={() => handleNavigate('/')}
                 iconColor={iconColor}
                 textColor={textColor}
               />
@@ -623,7 +623,7 @@ export const SideBar = memo(function SideBar({
               <MenuItem
                 icon="book-outline"
                 title="Find Tutor"
-                onPress={() => handleNavigate()}
+                onPress={() => handleNavigate('/tutor')}
                 iconColor={iconColor}
                 textColor={textColor}
               />
@@ -632,7 +632,7 @@ export const SideBar = memo(function SideBar({
               <MenuItem
                 icon="search-outline"
                 title="Lost Item"
-                onPress={() => handleNavigate('/(tabs)/lostfound')}
+                onPress={() => handleNavigate('/lostfound')}
                 iconColor={iconColor}
                 textColor={textColor}
               />
@@ -641,7 +641,16 @@ export const SideBar = memo(function SideBar({
               <MenuItem
                 icon="school-outline"
                 title="Campus"
-                onPress={() => handleNavigate('/(tabs)/campus')}
+                onPress={() => handleNavigate('/campus')}
+                iconColor={iconColor}
+                textColor={textColor}
+              />
+
+              {/* 5. Marketplace */}
+              <MenuItem
+                icon="storefront-outline"
+                title="Marketplace"
+                onPress={() => handleNavigate('/marketplace')}
                 iconColor={iconColor}
                 textColor={textColor}
               />
