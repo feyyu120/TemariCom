@@ -507,7 +507,6 @@ export const learningApiService = {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
-
     MOCK_LEARNING_MATERIALS.unshift(newMaterial);
     return newMaterial;
   },

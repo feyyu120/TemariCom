@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Pressable,
@@ -40,7 +40,7 @@ import { useTheme } from '@/theme';
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ setup?: string }>();
+  const params = useLocalSearchParams<{ setup?: string; settings?: string }>();
   const { colors } = useTheme();
   const { isAuthenticated, user, accounts, activeAccountId, signOut, updateUser } = useAuth();
 
@@ -93,14 +93,6 @@ export default function ProfileScreen() {
 
   // User posts state (empty by default; populated from actual user activity)
   const [userPosts, setUserPosts] = useState<FeedPost[]>([]);
-
-  // When navigated with ?setup=true (e.g. fresh registration), trigger setup modal
-  useEffect(() => {
-    if (params.setup === 'true' && isAuthenticated) {
-      setIsSetupMode(true);
-      setEditModalVisible(true);
-    }
-  }, [params.setup, isAuthenticated]);
 
   const handleCloseEditModal = useCallback(() => {
     setEditModalVisible(false);
@@ -442,18 +434,21 @@ export default function ProfileScreen() {
         {/* ================= MODALS ================= */}
         {/* Edit / Setup Profile Modal */}
         <EditProfileModal
-          visible={editModalVisible}
+          visible={editModalVisible || (params.setup === 'true' && isAuthenticated)}
           onClose={handleCloseEditModal}
           onSave={handleSaveProfile}
           initialProfile={profileData}
           initialUser={user}
-          isSetupMode={isSetupMode}
+          isSetupMode={isSetupMode || (params.setup === 'true' && isAuthenticated)}
         />
 
         {/* Profile Settings Modal */}
         <ProfileSettingsModal
-          visible={settingsModalVisible}
-          onClose={() => setSettingsModalVisible(false)}
+          visible={settingsModalVisible || (params.settings === 'true' && isAuthenticated)}
+          onClose={() => {
+            setSettingsModalVisible(false);
+            router.setParams({ settings: undefined });
+          }}
           onOpenEditProfile={() => {
             setIsSetupMode(false);
             setEditModalVisible(true);
@@ -464,8 +459,11 @@ export default function ProfileScreen() {
 
         {/* Global Auth Modal */}
         <AuthModal
-          visible={authModalVisible}
-          onClose={() => setAuthModalVisible(false)}
+          visible={authModalVisible || (params.settings === 'true' && !isAuthenticated)}
+          onClose={() => {
+            setAuthModalVisible(false);
+            router.setParams({ settings: undefined });
+          }}
           onSuccess={(session, isRegistration) => {
             if (isRegistration) {
               setIsSetupMode(true);
@@ -484,4 +482,3 @@ export default function ProfileScreen() {
     </ScreenContainer>
   );
 }
-

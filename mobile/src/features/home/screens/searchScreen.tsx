@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   FlatList,
   Image,
@@ -365,7 +365,7 @@ export const SearchScreen = memo(function SearchScreen({
                   No results found
                 </Text>
                 <Text className="text-xs text-center text-textSecondary-light dark:text-textSecondary leading-relaxed">
-                  We couldn't find any materials matching "{query}". Try checking your spelling or searching for a different keyword.
+                  We couldn&apos;t find any materials matching &quot;{query}&quot;. Try checking your spelling or searching for a different keyword.
                 </Text>
               </View>
             ) : (

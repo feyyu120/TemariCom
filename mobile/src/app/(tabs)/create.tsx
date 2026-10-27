@@ -22,11 +22,11 @@ import { ScreenContainer } from '@/components/common';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { LostFoundItem, PostItemModal } from '@/features/lostfound';
-import { learningApiService, PostType } from '@/features/learning';
+import { CreateMaterialModal, learningApiService, PostType } from '@/features/learning';
 import { useInAppToast } from '@/context';
 import { useTheme } from '@/theme';
 
-type CreateMode = 'posts' | 'notes' | 'lost_item' | 'promote';
+type CreateMode = 'posts' | 'notes' | 'materials' | 'lost_item' | 'promote';
 
 interface ModeOption {
   id: CreateMode;
@@ -36,6 +36,7 @@ interface ModeOption {
 const MODES: ModeOption[] = [
   { id: 'posts', label: 'Posts' },
   { id: 'notes', label: 'Notes' },
+  { id: 'materials', label: 'Learning Materials' },
   { id: 'lost_item', label: 'Lost Item' },
   { id: 'promote', label: 'Promote Product' },
 ];
@@ -63,6 +64,7 @@ export default function CreateScreen() {
   // Modals
   const [authModalVisible, setAuthModalVisible] = useState(false);
   const [postItemModalVisible, setPostItemModalVisible] = useState(false);
+  const [createMaterialModalVisible, setCreateMaterialModalVisible] = useState(false);
 
   // Pick Document / PDF
   const handlePickDocument = useCallback(async () => {
@@ -145,6 +147,15 @@ export default function CreateScreen() {
         return;
       }
 
+      if (mode === 'materials') {
+        if (!isAuthenticated) {
+          setAuthModalVisible(true);
+          return;
+        }
+        setCreateMaterialModalVisible(true);
+        return;
+      }
+
       if (mode === 'promote') {
         showSystemToast({
           title: 'Coming Soon',
@@ -158,6 +169,19 @@ export default function CreateScreen() {
     [isAuthenticated, showSystemToast]
   );
 
+  const handleMaterialCreated = useCallback(
+    async (payload: any) => {
+      await learningApiService.createMaterial(payload);
+      setCreateMaterialModalVisible(false);
+      showSystemToast({
+        title: 'Material Published',
+        message: 'Your study material has been shared successfully!',
+      });
+      router.replace('/(tabs)');
+    },
+    [showSystemToast]
+  );
+
   const handleItemCreated = useCallback(
     (_newItem: LostFoundItem) => {
       setPostItemModalVisible(false);
@@ -165,7 +189,7 @@ export default function CreateScreen() {
         title: 'Item Published',
         message: 'Your lost & found item is now live!',
       });
-      router.navigate('/lostfound' as any);
+      router.push('/lostfound' as any);
     },
     [showSystemToast]
   );
@@ -616,6 +640,12 @@ export default function CreateScreen() {
           visible={postItemModalVisible}
           onClose={() => setPostItemModalVisible(false)}
           onItemCreated={handleItemCreated}
+        />
+
+        <CreateMaterialModal
+          visible={createMaterialModalVisible}
+          onClose={() => setCreateMaterialModalVisible(false)}
+          onSubmit={handleMaterialCreated}
         />
 
         <AuthModal
