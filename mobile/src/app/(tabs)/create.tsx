@@ -165,7 +165,7 @@ export default function CreateScreen() {
         title: 'Item Published',
         message: 'Your lost & found item is now live!',
       });
-      router.push('/(tabs)/lostfound' as any);
+      router.navigate('/lostfound' as any);
     },
     [showSystemToast]
   );
