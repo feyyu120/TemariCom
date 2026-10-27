@@ -242,11 +242,12 @@ export const SideBar = memo(function SideBar({
 
   const handleNavigate = useCallback(
     (route?: string) => {
+      setPointerEvents('none');
       handleClose();
       if (route) {
         setTimeout(() => {
-          router.navigate(route as any);
-        }, 120);
+          router.push(route as any);
+        }, 80);
       }
     },
     [handleClose]
