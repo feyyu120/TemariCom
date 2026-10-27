@@ -29,7 +29,7 @@ export const TopBar = memo(function TopBar({
   onMenuPress,
   onSearchPress,
   onNotificationsPress,
-  notificationCount = 3,
+  notificationCount = 0,
   showBack = false,
   onBackPress,
   className = '',
