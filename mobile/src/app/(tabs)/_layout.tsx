@@ -104,21 +104,6 @@ export default function TabsLayout() {
         }}
       />
 
-      {/* Hidden Campus Tab (Accessible via SideBar) */}
-      <Tabs.Screen
-        name="campus"
-        options={{
-          href: null,
-        }}
-      />
-
-      {/* Hidden Lost & Found Tab (Accessible via SideBar & Create) */}
-      <Tabs.Screen
-        name="lostfound"
-        options={{
-          href: null,
-        }}
-      />
 
       {/* 4. CHAT TAB (With Red Unread Badge) */}
       <Tabs.Screen
