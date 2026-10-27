@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { Conversation, DirectChatModal, chatApiService } from '@/features/chat';
@@ -190,13 +191,30 @@ export default function LostFoundScreen() {
         edges={['top']}
       >
       {/* 1. Top Header */}
-      <View className="flex-row items-center justify-between px-5 pt-3 pb-2">
-        <Text
-          style={{ color: colors.textPrimary }}
-          className="text-3xl font-extrabold tracking-tight"
-        >
-          Lost Item
-        </Text>
+      <View className="flex-row items-center justify-between px-4 pt-3 pb-2">
+        <View className="flex-row items-center flex-1">
+          <TouchableOpacity
+            onPress={() => {
+              if (router.canGoBack()) {
+                router.back();
+              } else {
+                router.navigate('/');
+              }
+            }}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            className="mr-2 p-1 rounded-full active:opacity-60"
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+          >
+            <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
+          </TouchableOpacity>
+          <Text
+            style={{ color: colors.textPrimary }}
+            className="text-2xl font-extrabold tracking-tight"
+          >
+            Lost Item
+          </Text>
+        </View>
 
         {/* Vertical Three-Dot Menu Trigger */}
         <TouchableOpacity
