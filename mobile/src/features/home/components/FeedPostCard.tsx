@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Image } from 'expo-image';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { VerificationBadge } from '@/components/common/VerificationBadge';
 import { useTheme } from '@/theme';
@@ -306,7 +306,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
             accessibilityRole="button"
             accessibilityLabel={`Like post, ${post.likesCount} likes`}
           >
-            <Ionicons
+            <MaterialCommunityIcons
               name={post.isLiked ? 'heart' : 'heart-outline'}
               size={18}
               color={post.isLiked ? '#EF4444' : iconSecondaryColor}
@@ -330,8 +330,8 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
             accessibilityRole="button"
             accessibilityLabel={`Comment on post, ${post.commentsCount} comments`}
           >
-            <Ionicons
-              name="chatbubble-outline"
+            <MaterialCommunityIcons
+              name="comment-outline"
               size={18}
               color={iconSecondaryColor}
             />
@@ -350,9 +350,9 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
             accessibilityRole="button"
             accessibilityLabel={`Repost, ${post.repostsCount} reposts`}
           >
-            <Ionicons
-              name="repeat-outline"
-              size={19}
+            <MaterialCommunityIcons
+              name="repeat"
+              size={18}
               color={post.isReposted ? '#10B981' : iconSecondaryColor}
             />
             <Text
@@ -369,7 +369,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
 
           {/* 4. Views / Impressions (eye-outline) */}
           <View className="flex-row items-center py-1">
-            <Ionicons
+            <MaterialCommunityIcons
               name="eye-outline"
               size={18}
               color={iconSecondaryColor}
@@ -392,8 +392,8 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Share post"
           >
-            <Ionicons
-              name="share-social-outline"
+            <MaterialCommunityIcons
+              name="share-variant"
               size={18}
               color={iconSecondaryColor}
             />
@@ -406,7 +406,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Bookmark post"
           >
-            <Ionicons
+            <MaterialCommunityIcons
               name={post.isBookmarked ? 'bookmark' : 'bookmark-outline'}
               size={18}
               color={
