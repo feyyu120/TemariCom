@@ -11,6 +11,7 @@ import { learningApiService } from '../services/learningApiService';
 interface LearningMaterialCardProps {
   material: LearningMaterial;
   onPress: () => void;
+  onAuthorPress?: (authorId: string) => void;
   onLikePress?: () => void;
   onBookmarkPress?: () => void;
   onCommentsPress?: () => void;
@@ -21,13 +22,14 @@ interface LearningMaterialCardProps {
 export function LearningMaterialCard({
   material,
   onPress,
+  onAuthorPress,
   onLikePress,
   onBookmarkPress,
   onCommentsPress,
   onSharePress,
   commentsCount,
 }: LearningMaterialCardProps) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { user } = useAuth();
 
   const [isFollowing, setIsFollowing] = useState(Boolean(material.isFollowingAuthor));
@@ -93,6 +95,12 @@ export function LearningMaterialCard({
     }
   };
 
+  const handleAuthorPress = () => {
+    if (authorId && onAuthorPress) {
+      onAuthorPress(authorId);
+    }
+  };
+
   const institution = material.institutionName?.trim() || '';
   const department = material.departmentName?.trim() || '';
   const institutionSubline = institution
@@ -116,141 +124,149 @@ export function LearningMaterialCard({
   };
 
   return (
-    <TouchableOpacity
-      activeOpacity={0.9}
-      onPress={onPress}
+    <View
       style={{
         backgroundColor: colors.surface,
         borderColor: colors.border,
       }}
       className="mx-4 mb-4 rounded-2xl border overflow-hidden shadow-xs"
     >
-      {/* Media Thumbnail / Banner Header */}
-      <View className="relative w-full h-44 bg-slate-900 overflow-hidden">
-        {material.mediaUrl && material.mediaUrl.startsWith('http') ? (
-          <Image
-            source={{ uri: material.mediaUrl }}
-            className="absolute inset-0 w-full h-full"
-            resizeMode="cover"
-          />
-        ) : (
-          <View className="absolute inset-0 items-center justify-center bg-slate-800">
-            <Ionicons
-              name={isVideo ? 'videocam' : isPdf ? 'document-text' : 'school'}
-              size={52}
-              color="#64748B"
+      {/* 1. Upper Content: Media, Title, Tags, Description (Tapping opens resource detail) */}
+      <TouchableOpacity activeOpacity={0.92} onPress={onPress}>
+        {/* Media Thumbnail / Banner Header */}
+        <View className="relative w-full h-44 bg-slate-900 overflow-hidden">
+          {material.mediaUrl && material.mediaUrl.startsWith('http') ? (
+            <Image
+              source={{ uri: material.mediaUrl }}
+              className="absolute inset-0 w-full h-full"
+              resizeMode="cover"
             />
-          </View>
-        )}
+          ) : (
+            <View className="absolute inset-0 items-center justify-center bg-slate-800">
+              <Ionicons
+                name={isVideo ? 'videocam' : isPdf ? 'document-text' : 'school'}
+                size={52}
+                color="#64748B"
+              />
+            </View>
+          )}
 
-        {/* Category Badge (Top-Left) */}
-        <View className="absolute top-3 left-3 bg-black/60 px-2.5 py-1 rounded-full flex-row items-center">
-          <Ionicons
-            name={
-              isVideo
-                ? 'videocam-outline'
-                : isPdf
-                ? 'document-text-outline'
-                : 'bookmark-outline'
-            }
-            size={12}
-            color="#FFFFFF"
-            style={{ marginRight: 4 }}
-          />
-          <Text className="text-[11px] font-semibold text-white">
-            {getCategoryLabel()}
-          </Text>
+          {/* Category Badge (Top-Left) */}
+          <View className="absolute top-3 left-3 bg-black/60 px-2.5 py-1 rounded-full flex-row items-center">
+            <Ionicons
+              name={
+                isVideo
+                  ? 'videocam-outline'
+                  : isPdf
+                  ? 'document-text-outline'
+                  : 'bookmark-outline'
+              }
+              size={12}
+              color="#FFFFFF"
+              style={{ marginRight: 4 }}
+            />
+            <Text className="text-[11px] font-semibold text-white">
+              {getCategoryLabel()}
+            </Text>
+          </View>
+
+          {/* Duration Badge (Video) */}
+          {isVideo && material.durationSeconds && (
+            <View className="absolute bottom-2.5 right-3 bg-black/80 px-2 py-0.5 rounded-md flex-row items-center">
+              <Ionicons
+                name="time-outline"
+                size={12}
+                color="#FFFFFF"
+                style={{ marginRight: 4 }}
+              />
+              <Text className="text-[11px] font-medium text-white">
+                {formatDuration(material.durationSeconds)}
+              </Text>
+            </View>
+          )}
+
+          {/* Page Count Badge (PDF) */}
+          {isPdf && material.pageCount && (
+            <View className="absolute bottom-2.5 right-3 bg-black/80 px-2 py-0.5 rounded-md flex-row items-center">
+              <Ionicons
+                name="reader-outline"
+                size={12}
+                color="#FFFFFF"
+                style={{ marginRight: 4 }}
+              />
+              <Text className="text-[11px] font-medium text-white">
+                {material.pageCount} Pages
+              </Text>
+            </View>
+          )}
         </View>
 
-        {/* Duration Badge (Video) */}
-        {isVideo && material.durationSeconds && (
-          <View className="absolute bottom-2.5 right-3 bg-black/80 px-2 py-0.5 rounded-md flex-row items-center">
-            <Ionicons
-              name="time-outline"
-              size={12}
-              color="#FFFFFF"
-              style={{ marginRight: 4 }}
-            />
-            <Text className="text-[11px] font-medium text-white">
-              {formatDuration(material.durationSeconds)}
-            </Text>
-          </View>
-        )}
-
-        {/* Page Count Badge (PDF) */}
-        {isPdf && material.pageCount && (
-          <View className="absolute bottom-2.5 right-3 bg-black/80 px-2 py-0.5 rounded-md flex-row items-center">
-            <Ionicons
-              name="reader-outline"
-              size={12}
-              color="#FFFFFF"
-              style={{ marginRight: 4 }}
-            />
-            <Text className="text-[11px] font-medium text-white">
-              {material.pageCount} Pages
-            </Text>
-          </View>
-        )}
-      </View>
-
-      {/* Card Content Body */}
-      <View className="p-3.5">
-        {/* Tags / Subject */}
-        {material.tags && material.tags.length > 0 && (
-          <View className="flex-row flex-wrap gap-1.5 mb-1.5">
-            {material.tags.slice(0, 3).map((tag, idx) => (
-              <View
-                key={idx}
-                style={{
-                  backgroundColor: colors.surfaceElevated,
-                  borderColor: colors.borderSubtle,
-                }}
-                className="px-2 py-0.5 rounded-md border"
-              >
-                <Text
-                  style={{ color: colors.textSecondary }}
-                  className="text-[10px] font-medium"
+        {/* Card Content Body */}
+        <View className="p-3.5 pb-1">
+          {/* Tags / Subject */}
+          {material.tags && material.tags.length > 0 && (
+            <View className="flex-row flex-wrap gap-1.5 mb-1.5">
+              {material.tags.slice(0, 3).map((tag, idx) => (
+                <View
+                  key={idx}
+                  style={{
+                    backgroundColor: colors.surfaceElevated,
+                    borderColor: colors.borderSubtle,
+                  }}
+                  className="px-2 py-0.5 rounded-md border"
                 >
-                  #{tag}
+                  <Text
+                    style={{ color: colors.textSecondary }}
+                    className="text-[10px] font-medium"
+                  >
+                    #{tag}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {/* Title */}
+          <Text
+            numberOfLines={2}
+            style={{ color: colors.textPrimary }}
+            className="text-base font-bold leading-tight mb-1"
+          >
+            {material.title}
+          </Text>
+
+          {/* Description snippet: 1 line with ...more button */}
+          {material.description ? (
+            <View className="flex-row items-center mb-1 flex-wrap">
+              <Text
+                numberOfLines={1}
+                style={{ color: colors.textSecondary }}
+                className="text-xs leading-relaxed flex-1 mr-1"
+              >
+                {material.description}
+              </Text>
+              <View className="px-1 py-0.5">
+                <Text style={{ color: isDark ? '#D1D5DB' : '#64748B' }} className="text-xs font-bold">
+                  ...more
                 </Text>
               </View>
-            ))}
-          </View>
-        )}
+            </View>
+          ) : null}
+        </View>
+      </TouchableOpacity>
 
-        {/* Title */}
-        <Text
-          numberOfLines={2}
-          style={{ color: colors.textPrimary }}
-          className="text-base font-bold leading-tight mb-1"
-        >
-          {material.title}
-        </Text>
-
-        {/* Description snippet: 1 line with ...more button */}
-        {material.description ? (
-          <View className="flex-row items-center mb-2.5 flex-wrap">
-            <Text
-              numberOfLines={1}
-              style={{ color: colors.textSecondary }}
-              className="text-xs leading-relaxed flex-1 mr-1"
-            >
-              {material.description}
-            </Text>
-            <TouchableOpacity activeOpacity={0.7} onPress={onPress} className="px-1 py-0.5">
-              <Text style={{ color: colors.active }} className="text-xs font-bold">
-                ...more
-              </Text>
-            </TouchableOpacity>
-          </View>
-        ) : null}
-
-        {/* Author row with Follow button */}
+      {/* 2. Middle & Footer Row: Separate Author profile touch + Actions */}
+      <View className="px-3.5 pb-3">
+        {/* Author row with Follow button (Tapping author opens their profile) */}
         <View
-          className="flex-row items-center justify-between mb-2 pt-1 border-t border-dashed"
+          className="flex-row items-center justify-between mb-2 pt-2 border-t border-dashed"
           style={{ borderColor: colors.borderSubtle }}
         >
-          <View className="flex-row items-center flex-1 mr-2">
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={handleAuthorPress}
+            className="flex-row items-center flex-1 mr-2"
+          >
             {material.author?.avatarUrl ? (
               <Image
                 source={{ uri: material.author.avatarUrl }}
@@ -289,7 +305,7 @@ export function LearningMaterialCard({
                 </Text>
               )}
             </View>
-          </View>
+          </TouchableOpacity>
 
           {/* Follow Button */}
           {showFollowButton && (
@@ -315,7 +331,7 @@ export function LearningMaterialCard({
           )}
         </View>
 
-        {/* Footer Actions: Like, Comments, Bookmark and Share ONLY */}
+        {/* 3. Footer Actions: Like, Comments, Views, Bookmark, Share (Repost removed) */}
         <View
           className="flex-row items-center justify-between pt-2.5 mt-1 border-t px-1"
           style={{ borderColor: colors.borderSubtle }}
@@ -360,6 +376,21 @@ export function LearningMaterialCard({
             </Text>
           </TouchableOpacity>
 
+          {/* View Count Display */}
+          <View className="flex-row items-center py-1 px-2">
+            <Ionicons
+              name="eye-outline"
+              size={18}
+              color={colors.textSecondary}
+            />
+            <Text
+              style={{ color: colors.textSecondary }}
+              className="text-xs font-semibold ml-1.5"
+            >
+              {material.viewCount || 0}
+            </Text>
+          </View>
+
           {/* Bookmark Button */}
           <TouchableOpacity
             activeOpacity={0.7}
@@ -401,6 +432,6 @@ export function LearningMaterialCard({
           </TouchableOpacity>
         </View>
       </View>
-    </TouchableOpacity>
+    </View>
   );
 }
