@@ -26,11 +26,11 @@ export function useAppCacheWarmer() {
     });
   }, [queryClient]);
 
-  // 2. Clear query caches if user logs out or switches accounts
+  // 2. Clear query caches if user logs out
   useEffect(() => {
     const newUserId = user?.id ?? null;
     if (prevUserIdRef.current !== newUserId) {
-      if (prevUserIdRef.current !== null) {
+      if (prevUserIdRef.current !== null && newUserId === null) {
         queryClient.removeQueries({ queryKey: profileQueryKeys.all });
         queryClient.removeQueries({ queryKey: chatQueryKeys.all });
       }
@@ -57,4 +57,3 @@ export function useAppCacheWarmer() {
     });
   }, [isAuthenticated, isAuthLoading, user?.id, queryClient]);
 }
-
