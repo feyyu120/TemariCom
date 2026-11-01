@@ -5,11 +5,9 @@
 export const ENDPOINTS = {
   AUTH: {
     HEALTH: '/auth/health',
-    REGISTER: '/auth/register',
-    LOGIN: '/auth/login',
-    VERIFY_OTP: '/auth/verify-otp',
-    ENABLE_TWO_STEP: '/auth/two-step/enable',
-    VERIFY_TWO_STEP: '/auth/two-step/verify',
+    GOOGLE: '/auth/google',
+    ME: '/auth/me',
+    LOGOUT: '/auth/logout',
     SESSIONS: '/auth/sessions',
   },
   PROFILE: {

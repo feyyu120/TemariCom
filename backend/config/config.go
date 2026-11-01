@@ -8,11 +8,13 @@ import (
 )
 
 type Config struct {
-	DBURL            string
-	Port             string
-	BrevoAPIKey      string
-	BrevoSenderEmail string
-	BrevoSenderName  string
+	DBURL              string
+	Port               string
+	GoogleClientID     string
+	GoogleClientSecret string
+	BrevoAPIKey        string
+	BrevoSenderEmail   string
+	BrevoSenderName    string
 
 	// Cloudflare R2
 	R2AccountID       string
@@ -33,6 +35,9 @@ func Load() *Config {
 	if port == "" {
 		port = "3000"
 	}
+
+	googleClientID := os.Getenv("GOOGLE_CLIENT_ID")
+	googleClientSecret := os.Getenv("GOOGLE_CLIENT_SECRET")
 
 	brevoKey := os.Getenv("BREVO_API_KEY")
 	brevoSender := os.Getenv("BREVO_SENDER_EMAIL")
@@ -65,15 +70,17 @@ func Load() *Config {
 	}
 
 	return &Config{
-		DBURL:             os.Getenv("DB_URL"),
-		Port:              port,
-		BrevoAPIKey:       brevoKey,
-		BrevoSenderEmail:  brevoSender,
-		BrevoSenderName:   brevoName,
-		R2AccountID:       r2AccountID,
-		R2AccessKeyID:     r2AccessKey,
-		R2SecretAccessKey: r2SecretKey,
-		R2BucketName:      r2Bucket,
-		R2PublicDomain:    r2Domain,
+		DBURL:              os.Getenv("DB_URL"),
+		Port:               port,
+		GoogleClientID:     googleClientID,
+		GoogleClientSecret: googleClientSecret,
+		BrevoAPIKey:        brevoKey,
+		BrevoSenderEmail:   brevoSender,
+		BrevoSenderName:    brevoName,
+		R2AccountID:        r2AccountID,
+		R2AccessKeyID:      r2AccessKey,
+		R2SecretAccessKey:  r2SecretKey,
+		R2BucketName:       r2Bucket,
+		R2PublicDomain:     r2Domain,
 	}
 }

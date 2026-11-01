@@ -31,6 +31,7 @@ const (
 // PasswordHash is optional and used only when two-step verification is enabled.
 type User struct {
 	ID            uuid.UUID     `json:"id" db:"id"`
+	GoogleID      *string       `json:"google_id,omitempty" db:"google_id"`
 	Email         *string       `json:"email" db:"email"`
 	Phone         *string       `json:"phone,omitempty" db:"phone"`
 	Username      *string       `json:"username,omitempty" db:"username"`

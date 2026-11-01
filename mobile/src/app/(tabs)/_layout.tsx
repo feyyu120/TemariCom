@@ -56,8 +56,8 @@ export default function TabsLayout() {
           title: "Market",
           tabBarIcon: ({ focused, color }) => (
             <Ionicons
-              name={focused ? "storefront" : "storefront-outline"}
-              size={24}
+              name={focused ? "cart" : "cart-outline"}
+              size={27}
               color={color as string}
             />
           ),

@@ -638,14 +638,6 @@ export const SideBar = memo(function SideBar({
                 textColor={textColor}
               />
 
-              {/* 4. Marketplace */}
-              <MenuItem
-                icon="cart-outline"
-                title="Marketplace"
-                onPress={() => handleNavigate('/(tabs)/marketplace')}
-                iconColor={iconColor}
-                textColor={textColor}
-              />
 
               {/* 5. Campus */}
               <MenuItem
@@ -656,14 +648,6 @@ export const SideBar = memo(function SideBar({
                 textColor={textColor}
               />
 
-              {/* 5. Marketplace */}
-              <MenuItem
-                icon="storefront-outline"
-                title="Marketplace"
-                onPress={() => handleNavigate('/marketplace')}
-                iconColor={iconColor}
-                textColor={textColor}
-              />
 
               {/* 6. Promote */}
               <MenuItem

@@ -45,7 +45,7 @@ const (
 	StatusRemoved   MaterialStatus = "removed"
 )
 
-// LearningMaterial mirrors the updated learning_materials PostgreSQL schema (migration 007).
+// LearningMaterial mirrors the updated learning_materials PostgreSQL schema (migration 006).
 type LearningMaterial struct {
 	ID               uuid.UUID        `json:"id" db:"id"`
 	UserID           uuid.UUID        `json:"user_id" db:"user_id"`

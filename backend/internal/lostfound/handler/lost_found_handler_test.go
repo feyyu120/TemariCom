@@ -29,13 +29,7 @@ type mockAuthService struct {
 	validUser  *authDto.UserResponse
 }
 
-func (m *mockAuthService) RequestRegistrationOTP(ctx context.Context, req authDto.RegisterRequest, ip, userAgent string) (*authDto.SendOTPResponse, error) {
-	return nil, nil
-}
-func (m *mockAuthService) RequestLoginOTP(ctx context.Context, req authDto.LoginRequest, ip, userAgent string) (*authDto.SendOTPResponse, error) {
-	return nil, nil
-}
-func (m *mockAuthService) VerifyOTP(ctx context.Context, req authDto.VerifyOTPRequest, ip, userAgent string) (*authDto.AuthSessionResponse, error) {
+func (m *mockAuthService) ContinueWithGoogle(ctx context.Context, req authDto.GoogleAuthRequest, ip, userAgent string) (*authDto.AuthSessionResponse, error) {
 	return nil, nil
 }
 func (m *mockAuthService) ValidateSession(ctx context.Context, sessionToken string) (*authDto.UserResponse, error) {

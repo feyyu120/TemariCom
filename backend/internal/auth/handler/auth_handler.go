@@ -21,145 +21,10 @@ func NewAuthHandler(authService service.AuthService) *AuthHandler {
 	return &AuthHandler{authService: authService}
 }
 
-// Register handles user registration: POST /api/v1/auth/register
-// Sends a 6-digit OTP verification code to the provided email.
-func (h *AuthHandler) Register(c fiber.Ctx) error {
-	var req dto.RegisterRequest
-
-	// 1. Parse JSON body
-	if err := c.Bind().Body(&req); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"success": false,
-			"error":   "Invalid request body format",
-		})
-	}
-
-	// 2. Validate request payload (email required & valid format)
-	if valErrors := validator.ValidateStruct(req); len(valErrors) > 0 {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"success":           false,
-			"error":             "Validation failed",
-			"validation_errors": valErrors,
-		})
-	}
-
-	// 3. Extract metadata
-	ip := c.IP()
-	userAgent := c.Get("User-Agent")
-
-	// 4. Request registration OTP
-	response, err := h.authService.RequestRegistrationOTP(c.Context(), req, ip, userAgent)
-	if err != nil {
-		if errors.Is(err, repository.ErrDuplicateEmail) {
-			return c.Status(fiber.StatusConflict).JSON(fiber.Map{
-				"success": false,
-				"error":   "An account with this email already exists. Please log in.",
-			})
-		}
-
-		if errors.Is(err, service.ErrDailyRegistrationLimitExceeded) {
-			return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{
-				"success": false,
-				"error":   err.Error(),
-			})
-		}
-
-		if errors.Is(err, service.ErrEmailSendFailed) {
-			return c.Status(fiber.StatusServiceUnavailable).JSON(fiber.Map{
-				"success": false,
-				"error":   "Failed to send verification email. Please verify your email address and try again.",
-			})
-		}
-
-		log.Printf("[AuthHandler.Register] Internal error: %v", err)
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-			"success": false,
-			"error":   "An unexpected error occurred while generating verification code.",
-		})
-	}
-
-	return c.Status(fiber.StatusOK).JSON(fiber.Map{
-		"success": true,
-		"message": response.Message,
-		"data":    response,
-	})
-}
-
-// Login handles user login initiation: POST /api/v1/auth/login
-// Looks up existing user, checks active sessions, and sends OTP.
-func (h *AuthHandler) Login(c fiber.Ctx) error {
-	var req dto.LoginRequest
-
-	// 1. Parse JSON body
-	if err := c.Bind().Body(&req); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"success": false,
-			"error":   "Invalid request body format",
-		})
-	}
-
-	// 2. Validate request payload
-	if valErrors := validator.ValidateStruct(req); len(valErrors) > 0 {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"success":           false,
-			"error":             "Validation failed",
-			"validation_errors": valErrors,
-		})
-	}
-
-	// 3. Extract metadata
-	ip := c.IP()
-	userAgent := c.Get("User-Agent")
-
-	// 4. Request login OTP
-	response, err := h.authService.RequestLoginOTP(c.Context(), req, ip, userAgent)
-	if err != nil {
-		if errors.Is(err, repository.ErrUserNotFound) {
-			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{
-				"success": false,
-				"error":   "No account found with this identifier. Please register first.",
-			})
-		}
-
-		if errors.Is(err, service.ErrDailyLoginLimitExceeded) {
-			return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{
-				"success": false,
-				"error":   err.Error(),
-			})
-		}
-
-		if errors.Is(err, service.ErrAccountSuspended) || errors.Is(err, service.ErrAccountBanned) {
-			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
-				"success": false,
-				"error":   err.Error(),
-			})
-		}
-
-		if errors.Is(err, service.ErrEmailSendFailed) {
-			return c.Status(fiber.StatusServiceUnavailable).JSON(fiber.Map{
-				"success": false,
-				"error":   "Failed to send login verification email. Please try again later.",
-			})
-		}
-
-		log.Printf("[AuthHandler.Login] Internal error: %v", err)
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-			"success": false,
-			"error":   "An unexpected error occurred during login. Please try again.",
-		})
-	}
-
-	return c.Status(fiber.StatusOK).JSON(fiber.Map{
-		"success": true,
-		"message": response.Message,
-		"data":    response,
-	})
-}
-
-// VerifyOTP handles OTP verification
-// Verifies OTP for registration/login, creates a session, and returns authentication metadata.
-func (h *AuthHandler) VerifyOTP(c fiber.Ctx) error {
-	var req dto.VerifyOTPRequest
+// GoogleAuth handles Google OpenID Connect authentication: POST /api/v1/auth/google
+// Verifies the Google ID token and returns an authenticated session with user profile.
+func (h *AuthHandler) GoogleAuth(c fiber.Ctx) error {
+	var req dto.GoogleAuthRequest
 
 	// 1. Parse JSON body
 	if err := c.Bind().Body(&req); err != nil {
@@ -182,48 +47,27 @@ func (h *AuthHandler) VerifyOTP(c fiber.Ctx) error {
 	ip := c.IP()
 	userAgent := c.Get("User-Agent")
 
-	// 4. Verify OTP and create authenticated session
-	authSession, err := h.authService.VerifyOTP(c.Context(), req, ip, userAgent)
+	// 4. Authenticate via Google OIDC
+	authSession, err := h.authService.ContinueWithGoogle(c.Context(), req, ip, userAgent)
 	if err != nil {
-		if errors.Is(err, service.ErrInvalidOTP) {
+		if errors.Is(err, service.ErrInvalidGoogleToken) {
 			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
 				"success": false,
-				"error":   "Invalid verification code. Please check and try again.",
+				"error":   "Google authentication token is invalid or expired. Please sign in again.",
 			})
 		}
 
-		if errors.Is(err, service.ErrExpiredOTP) {
-			return c.Status(fiber.StatusGone).JSON(fiber.Map{
-				"success": false,
-				"error":   "Verification code has expired. Please request a new one.",
-			})
-		}
-
-		if errors.Is(err, service.ErrMaxAttemptsExceeded) {
-			return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{
-				"success": false,
-				"error":   "Too many failed attempts. This code has been invalidated. Please request a new code.",
-			})
-		}
-
-		if errors.Is(err, repository.ErrUserNotFound) {
-			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{
-				"success": false,
-				"error":   "User account not found.",
-			})
-		}
-
-		if errors.Is(err, service.ErrAccountSuspended) || errors.Is(err, service.ErrAccountBanned) {
+		if errors.Is(err, service.ErrGoogleEmailUnverified) {
 			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
 				"success": false,
-				"error":   err.Error(),
+				"error":   "Google email address is not verified.",
 			})
 		}
 
-		log.Printf("[AuthHandler.VerifyOTP] Internal error: %v", err)
+		log.Printf("[AuthHandler.GoogleAuth] Error: %v", err)
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"success": false,
-			"error":   "An unexpected error occurred during verification. Please try again.",
+			"error":   "An unexpected error occurred during Google sign-in. Please try again.",
 		})
 	}
 
@@ -234,7 +78,7 @@ func (h *AuthHandler) VerifyOTP(c fiber.Ctx) error {
 	})
 }
 
-// Me validates the active session token and returns current user data: GET
+// Me validates the active session token and returns current user data: GET /api/v1/auth/me
 func (h *AuthHandler) Me(c fiber.Ctx) error {
 	authHeader := c.Get("Authorization")
 	var token string
@@ -270,9 +114,8 @@ func (h *AuthHandler) Me(c fiber.Ctx) error {
 	})
 }
 
-// Logout revokes the current session: POST /
+// Logout revokes the current session: POST /api/v1/auth/logout
 func (h *AuthHandler) Logout(c fiber.Ctx) error {
-	// Extract Bearer token from Authorization header or body
 	authHeader := c.Get("Authorization")
 	var token string
 	if strings.HasPrefix(authHeader, "Bearer ") {

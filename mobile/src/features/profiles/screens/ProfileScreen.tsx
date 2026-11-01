@@ -10,7 +10,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button, Card, ScreenContainer } from '@/components/common';
 import { AuthModal } from '@/features/auth/components/AuthModal';
@@ -117,13 +117,6 @@ export default function ProfileScreen() {
     setRefreshing(false);
   }, [refetchProfile]);
 
-  useFocusEffect(
-    useCallback(() => {
-      if (isAuthenticated) {
-        refetchProfile();
-      }
-    }, [isAuthenticated, refetchProfile])
-  );
 
   const handleSaveProfile = async (data: UpdateProfileInput) => {
     await updateProfileMutation.mutateAsync(data);

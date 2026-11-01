@@ -28,10 +28,12 @@ type UserRepository interface {
 	CreateWithRole(ctx context.Context, user *model.User, roleName string) (*model.User, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*model.User, error)
 	GetByEmail(ctx context.Context, email string) (*model.User, error)
+	GetByGoogleID(ctx context.Context, googleID string) (*model.User, error)
 	GetByUsername(ctx context.Context, username string) (*model.User, error)
 	GetByIdentifier(ctx context.Context, identifier string) (*model.User, error)
 	GetUserRoles(ctx context.Context, userID uuid.UUID) ([]string, error)
 	UpdateLastLogin(ctx context.Context, userID uuid.UUID, ip *netip.Addr) error
+	LinkGoogleID(ctx context.Context, userID uuid.UUID, googleID string) error
 }
 
 type pgxUserRepository struct {
@@ -46,15 +48,17 @@ func NewUserRepository(db *pgxpool.Pool) UserRepository {
 func (r *pgxUserRepository) Create(ctx context.Context, user *model.User) (*model.User, error) {
 	query := `
 		INSERT INTO users (
+			google_id,
 			email,
 			username,
 			phone,
+			full_name,
 			account_status
 		) VALUES (
-			$1, $2, $3, $4
+			$1, $2, $3, $4, $5, $6
 		)
 		RETURNING 
-			id, email, username, phone, account_status, 
+			id, google_id, email, username, phone, full_name, avatar_key, bio, is_verified, account_status, 
 			last_login_at, last_login_ip, created_at, updated_at
 	`
 
@@ -62,15 +66,22 @@ func (r *pgxUserRepository) Create(ctx context.Context, user *model.User) (*mode
 	err := r.db.QueryRow(
 		ctx,
 		query,
+		user.GoogleID,
 		user.Email,
 		user.Username,
 		user.Phone,
+		user.FullName,
 		user.AccountStatus,
 	).Scan(
 		&created.ID,
+		&created.GoogleID,
 		&created.Email,
 		&created.Username,
 		&created.Phone,
+		&created.FullName,
+		&created.AvatarKey,
+		&created.Bio,
+		&created.IsVerified,
 		&created.AccountStatus,
 		&created.LastLoginAt,
 		&created.LastLoginIP,
@@ -96,30 +107,32 @@ func (r *pgxUserRepository) Create(ctx context.Context, user *model.User) (*mode
 	return &created, nil
 }
 
-// CreateWithRole executes an atomic transaction with a CTE to insert the user and assign a default role in a single round-trip.
+// CreateWithRole inserts a user and assigns a system role in a single atomic query.
 func (r *pgxUserRepository) CreateWithRole(ctx context.Context, user *model.User, roleName string) (*model.User, error) {
 	cteQuery := `
 		WITH new_user AS (
 			INSERT INTO users (
+				google_id,
 				email,
 				username,
 				phone,
+				full_name,
 				account_status
 			) VALUES (
-				$1, $2, $3, $4
+				$1, $2, $3, $4, $5, $6
 			)
 			RETURNING 
-				id, email, username, phone, account_status, 
+				id, google_id, email, username, phone, full_name, avatar_key, bio, is_verified, account_status, 
 				last_login_at, last_login_ip, created_at, updated_at
 		),
 		assigned_role AS (
 			INSERT INTO user_roles (user_id, role_id)
 			SELECT new_user.id, roles.id
 			FROM new_user, roles
-			WHERE roles.name = $5
+			WHERE roles.name = $7
 		)
 		SELECT 
-			id, email, username, phone, account_status, 
+			id, google_id, email, username, phone, full_name, avatar_key, bio, is_verified, account_status, 
 			last_login_at, last_login_ip, created_at, updated_at
 		FROM new_user
 	`
@@ -128,16 +141,23 @@ func (r *pgxUserRepository) CreateWithRole(ctx context.Context, user *model.User
 	err := r.db.QueryRow(
 		ctx,
 		cteQuery,
+		user.GoogleID,
 		user.Email,
 		user.Username,
 		user.Phone,
+		user.FullName,
 		user.AccountStatus,
 		roleName,
 	).Scan(
 		&created.ID,
+		&created.GoogleID,
 		&created.Email,
 		&created.Username,
 		&created.Phone,
+		&created.FullName,
+		&created.AvatarKey,
+		&created.Bio,
+		&created.IsVerified,
 		&created.AccountStatus,
 		&created.LastLoginAt,
 		&created.LastLoginIP,
@@ -170,7 +190,7 @@ func (r *pgxUserRepository) CreateWithRole(ctx context.Context, user *model.User
 func (r *pgxUserRepository) GetByID(ctx context.Context, id uuid.UUID) (*model.User, error) {
 	query := `
 		SELECT 
-			id, email, username, phone, full_name, avatar_key, bio, is_verified, account_status, 
+			id, google_id, email, username, phone, full_name, avatar_key, bio, is_verified, account_status, 
 			last_login_at, last_login_ip, created_at, updated_at
 		FROM users
 		WHERE id = $1
@@ -179,6 +199,7 @@ func (r *pgxUserRepository) GetByID(ctx context.Context, id uuid.UUID) (*model.U
 	var user model.User
 	err := r.db.QueryRow(ctx, query, id).Scan(
 		&user.ID,
+		&user.GoogleID,
 		&user.Email,
 		&user.Username,
 		&user.Phone,
@@ -203,11 +224,49 @@ func (r *pgxUserRepository) GetByID(ctx context.Context, id uuid.UUID) (*model.U
 	return &user, nil
 }
 
+// GetByGoogleID retrieves a user by their Google Subject ID.
+func (r *pgxUserRepository) GetByGoogleID(ctx context.Context, googleID string) (*model.User, error) {
+	query := `
+		SELECT 
+			id, google_id, email, username, phone, full_name, avatar_key, bio, is_verified, account_status, 
+			last_login_at, last_login_ip, created_at, updated_at
+		FROM users
+		WHERE google_id = $1
+	`
+
+	var user model.User
+	err := r.db.QueryRow(ctx, query, strings.TrimSpace(googleID)).Scan(
+		&user.ID,
+		&user.GoogleID,
+		&user.Email,
+		&user.Username,
+		&user.Phone,
+		&user.FullName,
+		&user.AvatarKey,
+		&user.Bio,
+		&user.IsVerified,
+		&user.AccountStatus,
+		&user.LastLoginAt,
+		&user.LastLoginIP,
+		&user.CreatedAt,
+		&user.UpdatedAt,
+	)
+
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrUserNotFound
+		}
+		return nil, fmt.Errorf("failed to get user by google id: %w", err)
+	}
+
+	return &user, nil
+}
+
 // GetByEmail retrieves a user by their normalized lowercase email address.
 func (r *pgxUserRepository) GetByEmail(ctx context.Context, email string) (*model.User, error) {
 	query := `
 		SELECT 
-			id, email, username, phone, full_name, avatar_key, bio, is_verified, account_status, 
+			id, google_id, email, username, phone, full_name, avatar_key, bio, is_verified, account_status, 
 			last_login_at, last_login_ip, created_at, updated_at
 		FROM users
 		WHERE email = $1
@@ -216,6 +275,7 @@ func (r *pgxUserRepository) GetByEmail(ctx context.Context, email string) (*mode
 	var user model.User
 	err := r.db.QueryRow(ctx, query, strings.ToLower(strings.TrimSpace(email))).Scan(
 		&user.ID,
+		&user.GoogleID,
 		&user.Email,
 		&user.Username,
 		&user.Phone,
@@ -244,7 +304,7 @@ func (r *pgxUserRepository) GetByEmail(ctx context.Context, email string) (*mode
 func (r *pgxUserRepository) GetByUsername(ctx context.Context, username string) (*model.User, error) {
 	query := `
 		SELECT 
-			id, email, username, phone, full_name, avatar_key, bio, is_verified, account_status, 
+			id, google_id, email, username, phone, full_name, avatar_key, bio, is_verified, account_status, 
 			last_login_at, last_login_ip, created_at, updated_at
 		FROM users
 		WHERE username = $1
@@ -253,6 +313,7 @@ func (r *pgxUserRepository) GetByUsername(ctx context.Context, username string) 
 	var user model.User
 	err := r.db.QueryRow(ctx, query, strings.ToLower(strings.TrimSpace(username))).Scan(
 		&user.ID,
+		&user.GoogleID,
 		&user.Email,
 		&user.Username,
 		&user.Phone,
@@ -277,23 +338,22 @@ func (r *pgxUserRepository) GetByUsername(ctx context.Context, username string) 
 	return &user, nil
 }
 
-// GetByIdentifier finds a user by email, username, or phone number.
+// GetByIdentifier retrieves a user by matching email, phone, or username.
 func (r *pgxUserRepository) GetByIdentifier(ctx context.Context, identifier string) (*model.User, error) {
-	raw := strings.TrimSpace(identifier)
-	lower := strings.ToLower(raw)
-
 	query := `
 		SELECT 
-			id, email, username, phone, full_name, avatar_key, bio, is_verified, account_status, 
+			id, google_id, email, username, phone, full_name, avatar_key, bio, is_verified, account_status, 
 			last_login_at, last_login_ip, created_at, updated_at
 		FROM users
-		WHERE email = $1 OR username = $1 OR phone = $2
-		LIMIT 1
+		WHERE email = $1 OR phone = $1 OR username = $1
 	`
 
+	cleanIdentifier := strings.TrimSpace(identifier)
+
 	var user model.User
-	err := r.db.QueryRow(ctx, query, lower, raw).Scan(
+	err := r.db.QueryRow(ctx, query, cleanIdentifier).Scan(
 		&user.ID,
+		&user.GoogleID,
 		&user.Email,
 		&user.Username,
 		&user.Phone,
@@ -316,6 +376,21 @@ func (r *pgxUserRepository) GetByIdentifier(ctx context.Context, identifier stri
 	}
 
 	return &user, nil
+}
+
+// LinkGoogleID updates an existing user account by linking their verified Google Subject ID.
+func (r *pgxUserRepository) LinkGoogleID(ctx context.Context, userID uuid.UUID, googleID string) error {
+	query := `
+		UPDATE users
+		SET google_id = $1,
+		    updated_at = NOW()
+		WHERE id = $2 AND (google_id IS NULL OR google_id = $1)
+	`
+	_, err := r.db.Exec(ctx, query, strings.TrimSpace(googleID), userID)
+	if err != nil {
+		return fmt.Errorf("failed to link google id: %w", err)
+	}
+	return nil
 }
 
 // GetUserRoles retrieves all assigned role names for a user.

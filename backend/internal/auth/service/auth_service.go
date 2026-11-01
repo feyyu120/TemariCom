@@ -2,348 +2,281 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
+	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
 	"TemariCom/internal/auth/dto"
 	"TemariCom/internal/auth/model"
 	"TemariCom/internal/auth/repository"
-	"TemariCom/internal/infrastructure/email"
 	"TemariCom/internal/infrastructure/storage"
 	"TemariCom/internal/infrastructure/utils"
 
 	"github.com/google/uuid"
 )
 
-const (
-	OTPExpiryDuration       = 5 * time.Minute
-	MaxOTPAttempts          = 5
-	MaxDailyRegistrationOTP = 5 // Max 5 verification codes per 3h per identifier
-	MaxDailyLoginOTP        = 3 // Max 3 verification codes per 3h per identifier
-	OTPRateLimitWindow      = 3 * time.Hour
+var (
+	ErrInvalidGoogleToken    = errors.New("invalid or expired Google ID token")
+	ErrGoogleEmailUnverified = errors.New("google account email is not verified")
 )
 
+type GoogleTokenClaims struct {
+	Sub           string `json:"sub"`
+	Email         string `json:"email"`
+	EmailVerified string `json:"email_verified"` // Google tokeninfo returns string "true" / "false"
+	Name          string `json:"name"`
+	Picture       string `json:"picture"`
+	Aud           string `json:"aud"`
+	Iss           string `json:"iss"`
+	Exp           string `json:"exp"`
+	Nonce         string `json:"nonce,omitempty"`
+}
+
+type GoogleTokenResponse struct {
+	AccessToken  string `json:"access_token"`
+	ExpiresIn    int    `json:"expires_in"`
+	Scope        string `json:"scope"`
+	TokenType    string `json:"token_type"`
+	IDToken      string `json:"id_token"`
+	RefreshToken string `json:"refresh_token,omitempty"`
+}
+
 type AuthService interface {
-	RequestRegistrationOTP(ctx context.Context, req dto.RegisterRequest, ip, userAgent string) (*dto.SendOTPResponse, error)
-	RequestLoginOTP(ctx context.Context, req dto.LoginRequest, ip, userAgent string) (*dto.SendOTPResponse, error)
-	VerifyOTP(ctx context.Context, req dto.VerifyOTPRequest, ip, userAgent string) (*dto.AuthSessionResponse, error)
+	ContinueWithGoogle(ctx context.Context, req dto.GoogleAuthRequest, ip, userAgent string) (*dto.AuthSessionResponse, error)
 	ValidateSession(ctx context.Context, sessionToken string) (*dto.UserResponse, error)
 	Logout(ctx context.Context, sessionToken string) error
 	GetActiveSessions(ctx context.Context, userID uuid.UUID) ([]model.Session, error)
 }
 
 type authService struct {
-	userRepo         repository.UserRepository
-	verificationRepo repository.VerificationCodeRepository
-	sessionRepo      repository.SessionRepository
-	loginAttemptRepo repository.LoginAttemptRepository
-	emailService     email.EmailService
-	r2Storage        *storage.R2Client
+	userRepo           repository.UserRepository
+	sessionRepo        repository.SessionRepository
+	loginAttemptRepo   repository.LoginAttemptRepository
+	r2Storage          *storage.R2Client
+	httpClient         *http.Client
+	googleClientID     string
+	googleClientSecret string
 }
 
 func NewAuthService(
 	userRepo repository.UserRepository,
-	verificationRepo repository.VerificationCodeRepository,
 	sessionRepo repository.SessionRepository,
 	loginAttemptRepo repository.LoginAttemptRepository,
-	emailService email.EmailService,
 	r2Storage *storage.R2Client,
+	googleClientID string,
+	googleClientSecret string,
 ) AuthService {
 	return &authService{
-		userRepo:         userRepo,
-		verificationRepo: verificationRepo,
-		sessionRepo:      sessionRepo,
-		loginAttemptRepo: loginAttemptRepo,
-		emailService:     emailService,
-		r2Storage:        r2Storage,
+		userRepo:           userRepo,
+		sessionRepo:        sessionRepo,
+		loginAttemptRepo:   loginAttemptRepo,
+		r2Storage:          r2Storage,
+		httpClient: &http.Client{
+			Timeout: 10 * time.Second,
+		},
+		googleClientID:     strings.TrimSpace(googleClientID),
+		googleClientSecret: strings.TrimSpace(googleClientSecret),
 	}
 }
 
-// RequestRegistrationOTP generates an OTP for registration, stores the hash, and delivers it via Brevo email.
-// Rate limited to a maximum of 5 requests per 3 hours per identifier.
-func (s *authService) RequestRegistrationOTP(ctx context.Context, req dto.RegisterRequest, ip, userAgent string) (*dto.SendOTPResponse, error) {
-	cleanEmail := strings.ToLower(strings.TrimSpace(req.Email))
-	if cleanEmail == "" {
-		_ = s.recordLoginAttempt(ctx, nil, "unknown", ip, userAgent, false, "Invalid email in registration")
-		return nil, ErrInvalidIdentifier
+// exchangeCodeForTokens securely exchanges the Authorization Code and PKCE code_verifier with Google.
+func (s *authService) exchangeCodeForTokens(ctx context.Context, code, codeVerifier, redirectURI string) (*GoogleTokenResponse, error) {
+	data := url.Values{}
+	data.Set("code", strings.TrimSpace(code))
+	data.Set("code_verifier", strings.TrimSpace(codeVerifier))
+	data.Set("client_id", s.googleClientID)
+	data.Set("client_secret", s.googleClientSecret)
+	data.Set("grant_type", "authorization_code")
+	if strings.TrimSpace(redirectURI) != "" {
+		data.Set("redirect_uri", strings.TrimSpace(redirectURI))
 	}
 
-	// 1. Check if user is already registered with this email
-	existingByEmail, err := s.userRepo.GetByEmail(ctx, cleanEmail)
-	if err == nil && existingByEmail != nil {
-		_ = s.recordLoginAttempt(ctx, &existingByEmail.ID, cleanEmail, ip, userAgent, false, "Duplicate registration attempt by email")
-		return nil, repository.ErrDuplicateEmail
-	}
-
-	// 2. Check rate limit (maximum 5 registration codes per 3h window)
-	recentCount, err := s.verificationRepo.CountRecentCodes(ctx, cleanEmail, model.PurposeRegistration, OTPRateLimitWindow)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://oauth2.googleapis.com/token", strings.NewReader(data.Encode()))
 	if err != nil {
-		log.Printf("[AuthService.RequestRegistrationOTP] Warning: Failed to check recent code count: %v", err)
-	} else if recentCount >= MaxDailyRegistrationOTP {
-		_ = s.recordLoginAttempt(ctx, nil, cleanEmail, ip, userAgent, false, "Registration code limit exceeded (5 requests)")
-		return nil, ErrDailyRegistrationLimitExceeded
+		return nil, fmt.Errorf("failed to create token exchange request: %w", err)
 	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	// 3. Invalidate any previously generated active codes for this email
-	_ = s.verificationRepo.InvalidateActiveCodes(ctx, cleanEmail, model.PurposeRegistration)
-
-	// 4. Generate cryptographically secure 6-digit OTP
-	otpCode, err := utils.GenerateOTP()
+	resp, err := s.httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("failed to generate verification code: %w", err)
+		return nil, fmt.Errorf("network error during token exchange: %w", err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read token exchange response: %w", err)
 	}
 
-	// 5. Hash the OTP with SHA-256 for secure database storage
-	codeHash := utils.HashOTP(otpCode)
-
-	// 6. Store hashed OTP in verification_codes table
-	verificationCode := &model.VerificationCode{
-		Identifier: cleanEmail,
-		CodeHash:   codeHash,
-		Purpose:    model.PurposeRegistration,
-		Channel:    model.ChannelEmail,
-		Attempts:   0,
-		ExpiresAt:  time.Now().UTC().Add(OTPExpiryDuration),
+	if resp.StatusCode != http.StatusOK {
+		log.Printf("[AuthService.exchangeCodeForTokens] Token exchange failed (status %d): %s", resp.StatusCode, string(body))
+		return nil, ErrInvalidGoogleToken
 	}
 
-	if err := s.verificationRepo.Create(ctx, verificationCode); err != nil {
-		return nil, fmt.Errorf("failed to save verification code: %w", err)
+	var tokenResp GoogleTokenResponse
+	if err := json.Unmarshal(body, &tokenResp); err != nil {
+		return nil, fmt.Errorf("failed to decode token response: %w", err)
 	}
 
-	// 7. Deliver OTP code via Brevo email
-	if s.emailService != nil {
-		if _, err := s.emailService.SendOTP(cleanEmail, otpCode, "registration"); err != nil {
-			log.Printf("[AuthService.RequestRegistrationOTP] Error sending email via Brevo: %v", err)
-			_ = s.recordLoginAttempt(ctx, nil, cleanEmail, ip, userAgent, false, "Email send failed")
-			return nil, ErrEmailSendFailed
-		}
-	} else {
-		log.Printf("[AuthService] Registration OTP for '%s': %s", cleanEmail, otpCode)
+	if tokenResp.IDToken == "" {
+		return nil, errors.New("no id_token returned from google token exchange")
 	}
 
-	return &dto.SendOTPResponse{
-		Identifier:        cleanEmail,
-		Purpose:           string(model.PurposeRegistration),
-		Channel:           "email",
-		HasActiveSessions: false,
-		ExpiresIn:         int64(OTPExpiryDuration.Seconds()),
-		Message:           fmt.Sprintf("Verification code sent successfully to %s", cleanEmail),
-	}, nil
+	return &tokenResp, nil
 }
 
-// RequestLoginOTP initiates login: checks user existence, active sessions, saves hashed OTP, and delivers it.
-// Rate limited to a maximum of 3 requests per 24 hours per identifier.
-func (s *authService) RequestLoginOTP(ctx context.Context, req dto.LoginRequest, ip, userAgent string) (*dto.SendOTPResponse, error) {
-	identifier := strings.TrimSpace(req.Identifier)
-	if identifier == "" {
-		_ = s.recordLoginAttempt(ctx, nil, "unknown", ip, userAgent, false, "Empty login identifier")
-		return nil, ErrInvalidIdentifier
+// verifyGoogleIDToken contacts Google's verified tokeninfo endpoint to validate the ID token cryptographically,
+// and enforces signature, issuer, audience, and expiry checks.
+func (s *authService) verifyGoogleIDToken(ctx context.Context, idToken string) (*GoogleTokenClaims, error) {
+	cleanToken := strings.TrimSpace(idToken)
+	if cleanToken == "" {
+		return nil, ErrInvalidGoogleToken
 	}
 
-	// 1. Check if user exists
-	user, err := s.userRepo.GetByIdentifier(ctx, identifier)
+	tokenURL := fmt.Sprintf("https://oauth2.googleapis.com/tokeninfo?id_token=%s", url.QueryEscape(cleanToken))
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, tokenURL, nil)
 	if err != nil {
-		if errors.Is(err, repository.ErrUserNotFound) {
-			_ = s.recordLoginAttempt(ctx, nil, identifier, ip, userAgent, false, "User not found")
-			return nil, repository.ErrUserNotFound
+		return nil, fmt.Errorf("failed to create google token verification request: %w", err)
+	}
+
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("network error during google token verification: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		log.Printf("[AuthService.verifyGoogleIDToken] Google tokeninfo rejected token (status %d): %s", resp.StatusCode, string(body))
+		return nil, ErrInvalidGoogleToken
+	}
+
+	var claims GoogleTokenClaims
+	if err := json.NewDecoder(resp.Body).Decode(&claims); err != nil {
+		return nil, fmt.Errorf("failed to decode google token claims: %w", err)
+	}
+
+	// 1. Mandatory Identity Fields
+	if claims.Sub == "" || claims.Email == "" {
+		return nil, ErrInvalidGoogleToken
+	}
+
+	// 2. Email Verified Invariant
+	if claims.EmailVerified != "true" {
+		return nil, ErrGoogleEmailUnverified
+	}
+
+	// 3. Issuer Validation
+	if claims.Iss != "" && claims.Iss != "https://accounts.google.com" && claims.Iss != "accounts.google.com" {
+		log.Printf("[AuthService.verifyGoogleIDToken] Invalid issuer: %s", claims.Iss)
+		return nil, ErrInvalidGoogleToken
+	}
+
+	// 4. Audience Validation (Prevents cross-app token substitution)
+	if s.googleClientID != "" && claims.Aud != "" && claims.Aud != s.googleClientID {
+		log.Printf("[AuthService.verifyGoogleIDToken] Audience mismatch: expected %s, got %s", s.googleClientID, claims.Aud)
+		return nil, ErrInvalidGoogleToken
+	}
+
+	// 5. Expiry Check
+	if claims.Exp != "" {
+		expInt, err := strconv.ParseInt(claims.Exp, 10, 64)
+		if err == nil && time.Now().Unix() > expInt {
+			log.Printf("[AuthService.verifyGoogleIDToken] Token expired at %d, current time %d", expInt, time.Now().Unix())
+			return nil, ErrInvalidGoogleToken
 		}
-		return nil, fmt.Errorf("database error looking up user: %w", err)
 	}
 
-	// 2. Check account status
-	if user.AccountStatus == model.AccountStatusSuspended {
-		_ = s.recordLoginAttempt(ctx, &user.ID, identifier, ip, userAgent, false, "Account suspended")
-		return nil, ErrAccountSuspended
-	}
-	if user.AccountStatus == model.AccountStatusBanned {
-		_ = s.recordLoginAttempt(ctx, &user.ID, identifier, ip, userAgent, false, "Account banned")
-		return nil, ErrAccountBanned
-	}
-
-	// 3. Check 3-hour rate limit (maximum 3 login codes per 3 hours)
-	recentCount, err := s.verificationRepo.CountRecentCodes(ctx, identifier, model.PurposeLogin, OTPRateLimitWindow)
-	if err != nil {
-		log.Printf("[AuthService.RequestLoginOTP] Warning: Failed to check recent code count: %v", err)
-	} else if recentCount >= MaxDailyLoginOTP {
-		_ = s.recordLoginAttempt(ctx, &user.ID, identifier, ip, userAgent, false, "24h login code limit exceeded (3 requests)")
-		return nil, ErrDailyLoginLimitExceeded
-	}
-
-	// 4. Check for existing active sessions on other devices (revoked_at IS NULL)
-	activeSessionCount, err := s.sessionRepo.CountActiveSessionsForUser(ctx, user.ID)
-	if err != nil {
-		log.Printf("[AuthService.RequestLoginOTP] Warning: Failed to count active sessions: %v", err)
-	}
-	hasActiveSessions := activeSessionCount > 0
-
-	// 5. Invalidate any previously generated active login codes for this identifier
-	_ = s.verificationRepo.InvalidateActiveCodes(ctx, identifier, model.PurposeLogin)
-
-	// 6. Generate secure 6-digit OTP
-	otpCode, err := utils.GenerateOTP()
-	if err != nil {
-		return nil, fmt.Errorf("failed to generate login code: %w", err)
-	}
-
-	// 7. Hash OTP with SHA-256
-	codeHash := utils.HashOTP(otpCode)
-
-	// Determine delivery channel
-	channelType := model.ChannelEmail
-	if hasActiveSessions {
-		channelType = model.ChannelApp
-	}
-
-	// 8. Save hashed verification code
-	verificationCode := &model.VerificationCode{
-		UserID:     &user.ID,
-		Identifier: identifier,
-		CodeHash:   codeHash,
-		Purpose:    model.PurposeLogin,
-		Channel:    channelType,
-		Attempts:   0,
-		ExpiresAt:  time.Now().UTC().Add(OTPExpiryDuration),
-	}
-
-	if err := s.verificationRepo.Create(ctx, verificationCode); err != nil {
-		return nil, fmt.Errorf("failed to save login verification code: %w", err)
-	}
-
-	// 8. Smart Delivery Routing:
-	// - If user has active session(s) on other device(s) -> Do NOT send email; route code to in-app.
-	// - If no active sessions exist (user logged out / expired) -> Send code to email via Resend.
-	var message string
-	var channel string
-
-	if hasActiveSessions {
-		channel = "app"
-		log.Printf("[TemariCom In-App Notification] Login OTP for user '%s' (%s): %s", user.ID, identifier, otpCode)
-		message = "We have sent a verification code to your TemariCom app on your other device(s). Please check your app to continue."
-	} else {
-		channel = "email"
-		if user.Email != nil && *user.Email != "" && s.emailService != nil {
-			if _, err := s.emailService.SendOTP(*user.Email, otpCode, "login"); err != nil {
-				log.Printf("[AuthService.RequestLoginOTP] Error sending login email via Resend: %v", err)
-				_ = s.recordLoginAttempt(ctx, &user.ID, identifier, ip, userAgent, false, "Email send failed")
-				return nil, ErrEmailSendFailed
-			}
-		} else {
-			log.Printf("[AuthService] Fallback Login OTP for user '%s' (%s): %s", user.ID, identifier, otpCode)
-		}
-		message = fmt.Sprintf("We have sent a verification code to your email (%s).", identifier)
-	}
-
-	return &dto.SendOTPResponse{
-		Identifier:        identifier,
-		Purpose:           string(model.PurposeLogin),
-		Channel:           channel,
-		HasActiveSessions: hasActiveSessions,
-		ExpiresIn:         int64(OTPExpiryDuration.Seconds()),
-		Message:           message,
-	}, nil
+	return &claims, nil
 }
 
-// VerifyOTP verifies the OTP code, creates an authenticated session, records audit logs, and returns session data.
-func (s *authService) VerifyOTP(ctx context.Context, req dto.VerifyOTPRequest, ip, userAgent string) (*dto.AuthSessionResponse, error) {
-	identifier := strings.ToLower(strings.TrimSpace(req.Identifier))
-	code := strings.TrimSpace(req.Code)
-	purpose := model.VerificationPurpose(strings.ToLower(strings.TrimSpace(req.Purpose)))
+// ContinueWithGoogle implements frictionless student registration and login via Google OpenID Connect (PKCE & Direct ID token).
+func (s *authService) ContinueWithGoogle(ctx context.Context, req dto.GoogleAuthRequest, ip, userAgent string) (*dto.AuthSessionResponse, error) {
+	idToken := strings.TrimSpace(req.IDToken)
 
-	if purpose == "" {
-		purpose = model.PurposeRegistration
-	}
-
-	if code == "" {
-		_ = s.recordLoginAttempt(ctx, nil, identifier, ip, userAgent, false, "Missing verification code")
-		return nil, ErrInvalidOTP
-	}
-
-	// 1. Retrieve the latest valid verification code record
-	codeRecord, err := s.verificationRepo.GetLatestValid(ctx, identifier, purpose)
-	if err != nil {
-		if errors.Is(err, repository.ErrVerificationCodeNotFound) {
-			_ = s.recordLoginAttempt(ctx, nil, identifier, ip, userAgent, false, "Expired or missing OTP")
-			return nil, ErrExpiredOTP
+	// If Authorization Code and PKCE code_verifier provided, exchange securely with Google
+	if req.Code != "" && req.CodeVerifier != "" {
+		tokenResp, err := s.exchangeCodeForTokens(ctx, req.Code, req.CodeVerifier, req.RedirectURI)
+		if err != nil {
+			_ = s.recordLoginAttempt(ctx, nil, "google_auth", ip, userAgent, false, err.Error())
+			return nil, err
 		}
-		return nil, fmt.Errorf("error verifying code: %w", err)
+		idToken = tokenResp.IDToken
 	}
 
-	// 2. Rate-limiting check for failed attempts
-	if codeRecord.Attempts >= MaxOTPAttempts {
-		_ = s.verificationRepo.MarkUsed(ctx, codeRecord.ID) // Invalidate abused code
-		_ = s.recordLoginAttempt(ctx, codeRecord.UserID, identifier, ip, userAgent, false, "Max OTP attempts exceeded")
-		return nil, ErrMaxAttemptsExceeded
+	if idToken == "" {
+		_ = s.recordLoginAttempt(ctx, nil, "google_auth", ip, userAgent, false, "empty ID token and code")
+		return nil, ErrInvalidGoogleToken
 	}
 
-	// 3. Verify OTP hash in constant time
-	if !utils.VerifyOTP(code, codeRecord.CodeHash) {
-		_ = s.verificationRepo.IncrementAttempts(ctx, codeRecord.ID)
-		_ = s.recordLoginAttempt(ctx, codeRecord.UserID, identifier, ip, userAgent, false, "Invalid OTP code")
-		return nil, ErrInvalidOTP
-	}
-
-	// 4. Mark verification code as used
-	if err := s.verificationRepo.MarkUsed(ctx, codeRecord.ID); err != nil {
-		log.Printf("[AuthService] Warning: Failed to mark code as used: %v", err)
-	}
-
-	// 5. Look up or create user record
-	user, err := s.userRepo.GetByIdentifier(ctx, identifier)
+	claims, err := s.verifyGoogleIDToken(ctx, idToken)
 	if err != nil {
-		if errors.Is(err, repository.ErrUserNotFound) {
-			if purpose == model.PurposeLogin {
-				_ = s.recordLoginAttempt(ctx, nil, identifier, ip, userAgent, false, "User not found during login verification")
-				return nil, repository.ErrUserNotFound
-			}
-
-			// New registration: create user in transaction with email only and default 'student' role.
-			// Profile details (username, phone, campus, department) will be completed in Profile Setup.
-			cleanEmail := strings.ToLower(strings.TrimSpace(identifier))
-			if req.Email != nil && strings.TrimSpace(*req.Email) != "" {
-				cleanEmail = strings.ToLower(strings.TrimSpace(*req.Email))
-			}
-
-			userToCreate := &model.User{
-				Email:         &cleanEmail,
-				Phone:         nil, // Set during profile setup
-				Username:      nil, // Set during profile setup
-				AccountStatus: model.AccountStatusActive,
-			}
-
-			createdUser, createErr := s.userRepo.CreateWithRole(ctx, userToCreate, model.RoleStudent)
-			if createErr != nil {
-				_ = s.recordLoginAttempt(ctx, nil, identifier, ip, userAgent, false, "Failed to create user in DB")
-				return nil, fmt.Errorf("failed to register user: %w", createErr)
-			}
-			user = createdUser
-		} else {
-			return nil, fmt.Errorf("database error checking user: %w", err)
-		}
+		_ = s.recordLoginAttempt(ctx, nil, "google_auth", ip, userAgent, false, err.Error())
+		return nil, err
 	}
 
-	// 6. Check account status
-	if user.AccountStatus == model.AccountStatusSuspended {
-		_ = s.recordLoginAttempt(ctx, &user.ID, identifier, ip, userAgent, false, "Account suspended")
-		return nil, ErrAccountSuspended
-	}
-	if user.AccountStatus == model.AccountStatusBanned {
-		_ = s.recordLoginAttempt(ctx, &user.ID, identifier, ip, userAgent, false, "Account banned")
-		return nil, ErrAccountBanned
-	}
-
-	// 7. Parse client IP with robust parser
+	googleSub := strings.TrimSpace(claims.Sub)
+	cleanEmail := strings.ToLower(strings.TrimSpace(claims.Email))
 	ipAddr := utils.ParseIPAddress(ip)
 
-	// 8. Generate 32-byte cryptographically secure random session token
+	// 1. First look up user by Google Subject ID (Google sub is immutable)
+	user, err := s.userRepo.GetByGoogleID(ctx, googleSub)
+	if err != nil && !errors.Is(err, repository.ErrUserNotFound) {
+		return nil, fmt.Errorf("failed to query user by google id: %w", err)
+	}
+
+	// 2. If not found by google_id, check if existing user with matching verified email exists
+	if user == nil {
+		user, err = s.userRepo.GetByEmail(ctx, cleanEmail)
+		if err != nil && !errors.Is(err, repository.ErrUserNotFound) {
+			return nil, fmt.Errorf("failed to query user by email: %w", err)
+		}
+
+		if user != nil {
+			// Existing user found by email: link their Google ID for future fast logins
+			if linkErr := s.userRepo.LinkGoogleID(ctx, user.ID, googleSub); linkErr != nil {
+				log.Printf("[AuthService] Warning: Failed to link google ID to existing user: %v", linkErr)
+			}
+			user.GoogleID = &googleSub
+		}
+	}
+
+	// 3. If user still does not exist, provision a new user automatically
+	if user == nil {
+		var namePtr *string
+		if cleanName := strings.TrimSpace(claims.Name); cleanName != "" {
+			namePtr = &cleanName
+		}
+
+		newUser := &model.User{
+			GoogleID:      &googleSub,
+			Email:         &cleanEmail,
+			FullName:      namePtr,
+			AccountStatus: model.AccountStatusActive,
+			IsVerified:    true, // Google emails are pre-verified
+		}
+
+		createdUser, createErr := s.userRepo.CreateWithRole(ctx, newUser, model.RoleStudent)
+		if createErr != nil {
+			_ = s.recordLoginAttempt(ctx, nil, cleanEmail, ip, userAgent, false, "Failed to provision user")
+			return nil, fmt.Errorf("failed to provision user with role: %w", createErr)
+		}
+		user = createdUser
+		log.Printf("[AuthService] Provisioned new student account via Google: %s (id: %s)", cleanEmail, user.ID)
+	}
+
+	// 4. Create authenticated session in PostgreSQL
 	rawSessionToken, err := utils.GenerateSessionToken(32)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate session token: %w", err)
 	}
-
-	// 9. Store SHA-256 session token hash in database
 	tokenHash := utils.HashSessionToken(rawSessionToken)
 
 	var uaPtr *string
@@ -351,7 +284,6 @@ func (s *authService) VerifyOTP(ctx context.Context, req dto.VerifyOTPRequest, i
 		uaPtr = &cleanUA
 	}
 
-	// Automatically extract device name and device type from User-Agent
 	deviceName, deviceType := utils.ParseUserAgent(userAgent)
 
 	sessionModel := &model.Session{
@@ -367,11 +299,11 @@ func (s *authService) VerifyOTP(ctx context.Context, req dto.VerifyOTPRequest, i
 		return nil, fmt.Errorf("failed to create session: %w", err)
 	}
 
-	// 10. Update user last login and record successful audit log
+	// 5. Update user last login and record successful audit log
 	_ = s.userRepo.UpdateLastLogin(ctx, user.ID, ipAddr)
-	_ = s.recordLoginAttempt(ctx, &user.ID, identifier, ip, userAgent, true, "")
+	_ = s.recordLoginAttempt(ctx, &user.ID, cleanEmail, ip, userAgent, true, "")
 
-	// 11. Retrieve user assigned roles
+	// 6. Retrieve assigned user roles
 	roles, err := s.userRepo.GetUserRoles(ctx, user.ID)
 	if err != nil || len(roles) == 0 {
 		roles = []string{model.RoleStudent}
@@ -441,67 +373,41 @@ func (s *authService) toUserResponse(user *model.User, roles []string) dto.UserR
 		FullName:      user.FullName,
 		AvatarURL:     s.resolveAvatarURL(user.AvatarKey),
 		Bio:           user.Bio,
-		IsVerified:    user.IsVerified,
 		AccountStatus: string(user.AccountStatus),
+		IsVerified:    user.IsVerified,
 		Roles:         roles,
-		LastLoginAt:   user.LastLoginAt,
-		LastLoginIP:   user.LastLoginIP,
 		CreatedAt:     user.CreatedAt,
 		UpdatedAt:     user.UpdatedAt,
 	}
 }
 
-// Logout revokes the session associated with the provided raw session token (sets revoked_at = NOW()).
 func (s *authService) Logout(ctx context.Context, rawSessionToken string) error {
 	token := strings.TrimSpace(rawSessionToken)
 	if token == "" {
-		return errors.New("empty session token")
+		return nil
 	}
-
 	tokenHash := utils.HashSessionToken(token)
 	session, err := s.sessionRepo.GetByTokenHash(ctx, tokenHash)
 	if err != nil {
-		if errors.Is(err, repository.ErrSessionNotFound) {
-			// Session already revoked or non-existent
-			return nil
-		}
-		return fmt.Errorf("failed to look up session: %w", err)
+		return nil
 	}
-
-	if err := s.sessionRepo.Revoke(ctx, session.ID); err != nil {
-		return fmt.Errorf("failed to revoke session: %w", err)
-	}
-
-	log.Printf("[AuthService] Session '%s' for user '%s' revoked successfully on logout", session.ID, session.UserID)
-	return nil
+	return s.sessionRepo.Revoke(ctx, session.ID)
 }
 
-// GetActiveSessions returns all active sessions for a user.
 func (s *authService) GetActiveSessions(ctx context.Context, userID uuid.UUID) ([]model.Session, error) {
 	return s.sessionRepo.GetActiveSessionsForUser(ctx, userID)
 }
 
-// recordLoginAttempt persists audit logs to PostgreSQL with safe IP parsing.
-func (s *authService) recordLoginAttempt(
-	ctx context.Context,
-	userID *uuid.UUID,
-	identifier string,
-	ip string,
-	userAgent string,
-	success bool,
-	failureReason string,
-) error {
-	var reason *string
+func (s *authService) recordLoginAttempt(ctx context.Context, userID *uuid.UUID, identifier, ip, userAgent string, success bool, failureReason string) error {
+	var cleanReason *string
 	if failureReason != "" {
-		reason = &failureReason
+		cleanReason = &failureReason
 	}
-
-	ipAddr := utils.ParseIPAddress(ip)
-
 	var uaPtr *string
-	if cleanUA := strings.TrimSpace(userAgent); cleanUA != "" {
-		uaPtr = &cleanUA
+	if userAgent != "" {
+		uaPtr = &userAgent
 	}
+	ipAddr := utils.ParseIPAddress(ip)
 
 	attempt := &model.LoginAttempt{
 		UserID:        userID,
@@ -509,16 +415,7 @@ func (s *authService) recordLoginAttempt(
 		IPAddress:     ipAddr,
 		UserAgent:     uaPtr,
 		Success:       success,
-		FailureReason: reason,
+		FailureReason: cleanReason,
 	}
-
-	auditCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := s.loginAttemptRepo.Record(auditCtx, attempt); err != nil {
-		log.Printf("[AuthService.recordLoginAttempt] Warning: Failed to record login attempt in database: %v", err)
-		return err
-	}
-
-	return nil
+	return s.loginAttemptRepo.Record(ctx, attempt)
 }

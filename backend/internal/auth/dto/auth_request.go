@@ -2,30 +2,13 @@ package dto
 
 import "github.com/google/uuid"
 
-// RegisterRequest holds registration data (email only).
-type RegisterRequest struct {
-	Email string `json:"email" validate:"required,email"`
-}
-
-// LoginRequest initiates login by providing an existing email or phone number.
-type LoginRequest struct {
-	Identifier string `json:"identifier" validate:"required"`
-}
-
-// SendOTPRequest requests a temporary verification code to be sent to email or phone.
-type SendOTPRequest struct {
-	Identifier string `json:"identifier" validate:"required"`
-	Purpose    string `json:"purpose" validate:"required,oneof=registration login recovery"`
-}
-
-// VerifyOTPRequest submits the OTP code to authenticate or complete registration/login.
-// Device name and type are automatically extracted from the HTTP User-Agent header.
-type VerifyOTPRequest struct {
-	Identifier string  `json:"identifier" validate:"required"`
-	Code       string  `json:"code" validate:"required,len=6"`
-	Purpose    string  `json:"purpose" validate:"required,oneof=registration login recovery"`
-	Email      *string `json:"email,omitempty"`
-	Phone      *string `json:"phone,omitempty"`
+// GoogleAuthRequest submits either an Authorization Code with PKCE code_verifier,
+// or a verified Google OpenID Connect ID token.
+type GoogleAuthRequest struct {
+	Code         string `json:"code,omitempty"`
+	CodeVerifier string `json:"code_verifier,omitempty"`
+	RedirectURI  string `json:"redirect_uri,omitempty"`
+	IDToken      string `json:"id_token,omitempty"`
 }
 
 // ApproveLoginRequest is used by an existing device to approve or reject a new device login request.

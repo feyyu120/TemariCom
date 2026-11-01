@@ -1,0 +1,21 @@
+Home-page:
+    1.don't refresh the home when adding comments
+    2.fix the ui of more button
+    3.
+
+Profile-page:
+    1.don't refresh everytime open the profile page use tanstack query
+    2.show posts for that users and instead of showing reposts show liked.
+    3.don't even request when opening the app witout authentication(like profile/me,chat/ws,/conversation)
+
+Create:
+    1.remove learning materails option
+    2.use scrollview or keyboard avoiding views for descriptions
+
+For authentication endpoints, you should explicitly test:
+- Duplicate JSON keys.
+- Invalid UTF-8.
+- Very deeply nested JSON.
+- Large request bodies.
+- Unknown fields.
+- Numbers that exceed expected ranges.
