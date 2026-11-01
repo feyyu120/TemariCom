@@ -9,12 +9,10 @@ import React, {
 import { setUnauthorizedHandler, tokenStorage } from '@/services/api';
 import { authService } from '../services/authService';
 import {
-  AuthPurpose,
   AuthSessionResponse,
-  SendOTPResponse,
+  GoogleAuthRequest,
   StoredAccount,
   User,
-  VerifyOTPRequest,
 } from '../types';
 
 export interface AuthContextValue {
@@ -25,15 +23,7 @@ export interface AuthContextValue {
   isAuthenticated: boolean;
   isLoading: boolean;
   canAddAccount: boolean;
-  lastOtpDetails: SendOTPResponse | null;
-  requestRegister: (email: string) => Promise<SendOTPResponse>;
-  requestLogin: (identifier: string) => Promise<SendOTPResponse>;
-  verifyOTP: (
-    identifier: string,
-    code: string,
-    purpose: AuthPurpose,
-    meta?: { email?: string; phone?: string }
-  ) => Promise<AuthSessionResponse>;
+  loginWithGoogle: (params: string | GoogleAuthRequest) => Promise<AuthSessionResponse>;
   switchAccount: (userId: string) => Promise<void>;
   removeAccount: (userId: string) => Promise<void>;
   signOut: () => Promise<any>;
@@ -54,7 +44,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [accounts, setAccounts] = useState<StoredAccount[]>([]);
   const [activeAccountId, setActiveAccountId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [lastOtpDetails, setLastOtpDetails] = useState<SendOTPResponse | null>(null);
 
   /**
    * Restores and validates existing session(s) from secure device storage on app launch
@@ -84,7 +73,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
       setAccounts(storedAccounts);
 
       if (storedAccounts.length > 0) {
-        // Find active account or default to first account
         const currentActive =
           storedAccounts.find((acc) => acc.user.id === activeId) ||
           storedAccounts[0];
@@ -93,93 +81,56 @@ export function AuthProvider({ children }: AuthProviderProps) {
         setSessionToken(currentActive.sessionToken);
         setUser(currentActive.user);
 
-        // Ensure active account tokens are synchronized in storage
         await tokenStorage.setSessionToken(currentActive.sessionToken);
         await tokenStorage.setUserData(currentActive.user);
       } else {
         setActiveAccountId(null);
         setSessionToken(null);
         setUser(null);
-        setAccounts([]);
       }
-    } catch (error) {
-      console.warn('[AuthProvider] Failed to restore session:', error);
+    } catch (err) {
+      console.error('[restoreSession] Failed to restore sessions from SecureStore:', err);
       setActiveAccountId(null);
       setSessionToken(null);
       setUser(null);
-      setAccounts([]);
     } finally {
       setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    // Global 401 handler: If any API request receives 401 Unauthorized, automatically handle session
-    setUnauthorizedHandler(async () => {
-      console.warn('[Auth] Received 401 Unauthorized from API. Purging active session.');
-      if (user?.id) {
-        const { remaining, newActive } = await tokenStorage.removeAccount<User>(user.id);
-        setAccounts(remaining);
-        if (newActive) {
-          setActiveAccountId(newActive.user.id);
-          setUser(newActive.user);
-          setSessionToken(newActive.sessionToken);
-        } else {
-          setActiveAccountId(null);
-          setUser(null);
-          setSessionToken(null);
-        }
-      } else {
-        await tokenStorage.clearAll();
-        setActiveAccountId(null);
-        setSessionToken(null);
-        setUser(null);
-        setAccounts([]);
-      }
-    });
-
     restoreSession();
-
-    return () => {
-      setUnauthorizedHandler(null);
-    };
-  }, [restoreSession, user?.id]);
+  }, [restoreSession]);
 
   /**
-   * Request registration OTP
+   * Handle unrecoverable 401 Unauthorized responses from API client
    */
-  const requestRegister = async (email: string): Promise<SendOTPResponse> => {
-    const res = await authService.register({ email });
-    setLastOtpDetails(res);
-    return res;
-  };
+  const handleUnauthorized = useCallback(async () => {
+    if (!activeAccountId) return;
+    console.warn('[AuthContext] 401 received. Active session expired or revoked.');
+    const { remaining, newActive } = await tokenStorage.removeAccount<User>(activeAccountId);
+    setAccounts(remaining);
+    if (newActive) {
+      setActiveAccountId(newActive.user.id);
+      setUser(newActive.user);
+      setSessionToken(newActive.sessionToken);
+    } else {
+      setActiveAccountId(null);
+      setUser(null);
+      setSessionToken(null);
+    }
+  }, [activeAccountId]);
+
+  useEffect(() => {
+    setUnauthorizedHandler(handleUnauthorized);
+    return () => setUnauthorizedHandler(null);
+  }, [handleUnauthorized]);
 
   /**
-   * Request login OTP
+   * Log in or register with Google OpenID Connect ID token
    */
-  const requestLogin = async (identifier: string): Promise<SendOTPResponse> => {
-    const res = await authService.login(identifier);
-    setLastOtpDetails(res);
-    return res;
-  };
-
-  /**
-   * Verify 6-digit OTP code and establish/add authenticated session
-   */
-  const verifyOTP = async (
-    identifier: string,
-    code: string,
-    purpose: AuthPurpose,
-    meta?: { email?: string; phone?: string }
-  ): Promise<AuthSessionResponse> => {
-    const req: VerifyOTPRequest = {
-      identifier,
-      code,
-      purpose,
-      email: meta?.email,
-      phone: meta?.phone,
-    };
-    const res = await authService.verifyOTP(req);
+  const loginWithGoogle = async (params: string | GoogleAuthRequest): Promise<AuthSessionResponse> => {
+    const res = await authService.loginWithGoogle(params);
 
     if (res.session_token && res.user) {
       const newAccount: StoredAccount = {
@@ -235,10 +186,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
    * Sign out current active account
    */
   const signOut = async () => {
-    const currentUserId = user?.id;
     const currentToken = sessionToken;
+    const currentUserId = user?.id;
 
-    // 1. Revoke active session on server
     if (currentToken) {
       try {
         await authService.logout(currentToken);
@@ -247,77 +197,58 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
     }
 
-    // 2. Remove active account from SecureStore multi-account list
     if (currentUserId) {
-      const { remaining, newActive } = await tokenStorage.removeAccount<User>(currentUserId);
-      setAccounts(remaining);
-
-      if (newActive) {
-        // Switch context to remaining account!
-        setActiveAccountId(newActive.user.id);
-        setUser(newActive.user);
-        setSessionToken(newActive.sessionToken);
-      } else {
-        // No accounts remaining: full clean-up to guest state
-        await tokenStorage.clearAll();
-        setActiveAccountId(null);
-        setUser(null);
-        setSessionToken(null);
-        setAccounts([]);
-      }
+      await removeAccount(currentUserId);
     } else {
       await tokenStorage.clearAll();
+      setAccounts([]);
       setActiveAccountId(null);
       setUser(null);
       setSessionToken(null);
-      setAccounts([]);
     }
-
-    setLastOtpDetails(null);
   };
 
   /**
-   * Sign out of all stored accounts completely
+   * Sign out and clear all accounts
    */
   const signOutAll = async () => {
-    // Revoke each account on server
     for (const acc of accounts) {
-      if (acc.sessionToken) {
-        try {
-          await authService.logout(acc.sessionToken);
-        } catch (_) {}
+      try {
+        await authService.logout(acc.sessionToken);
+      } catch (e) {
+        // Continue clearing others
       }
     }
     await tokenStorage.clearAll();
+    setAccounts([]);
     setActiveAccountId(null);
     setUser(null);
     setSessionToken(null);
-    setAccounts([]);
-    setLastOtpDetails(null);
   };
 
   /**
-   * Update active user profile fields and synchronize across stored accounts
+   * Update current user in context and SecureStore
    */
-  const updateUser = useCallback(async (updatedFields: Partial<User>) => {
-    setUser((prev) => {
-      if (!prev) return null;
-      const merged: User = { ...prev, ...updatedFields };
-      tokenStorage.setUserData(merged).catch((e) =>
-        console.warn('[AuthProvider] Failed to sync updated user to storage:', e)
-      );
-      tokenStorage.getAccounts<User>().then((accList) => {
-        const found = accList.find((acc) => acc.user.id === merged.id);
-        if (found) {
-          const updatedAccount: StoredAccount = { ...found, user: merged };
-          tokenStorage.saveAccount(updatedAccount, true).then(() => {
-            tokenStorage.getAccounts<User>().then(setAccounts).catch(() => {});
-          }).catch(() => {});
-        }
-      });
-      return merged;
-    });
-  }, []);
+  const updateUser = async (updatedFields: Partial<User>) => {
+    if (!user) return;
+    const updatedUser = { ...user, ...updatedFields };
+    setUser(updatedUser);
+    await tokenStorage.setUserData(updatedUser);
+
+    setAccounts((prev) =>
+      prev.map((acc) =>
+        acc.user.id === user.id ? { ...acc, user: updatedUser } : acc
+      )
+    );
+  };
+
+  const isAuthenticated = useMemo(() => {
+    return Boolean(sessionToken && user);
+  }, [sessionToken, user]);
+
+  const canAddAccount = useMemo(() => {
+    return accounts.length < 5;
+  }, [accounts.length]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -325,13 +256,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
       sessionToken,
       accounts,
       activeAccountId,
-      isAuthenticated: !!sessionToken && !!user,
+      isAuthenticated,
       isLoading,
-      canAddAccount: accounts.length < 2,
-      lastOtpDetails,
-      requestRegister,
-      requestLogin,
-      verifyOTP,
+      canAddAccount,
+      loginWithGoogle,
       switchAccount,
       removeAccount,
       signOut,
@@ -344,19 +272,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
       sessionToken,
       accounts,
       activeAccountId,
+      isAuthenticated,
       isLoading,
-      lastOtpDetails,
-      restoreSession,
-      updateUser,
+      canAddAccount,
     ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-/**
- * Hook to access Auth state & methods anywhere in the app
- */
 export function useAuth(): AuthContextValue {
   const context = useContext(AuthContext);
   if (!context) {
@@ -364,4 +288,3 @@ export function useAuth(): AuthContextValue {
   }
   return context;
 }
-

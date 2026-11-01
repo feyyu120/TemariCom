@@ -1,10 +1,10 @@
 package auth
 
 import (
+	"TemariCom/config"
 	"TemariCom/internal/auth/handler"
 	"TemariCom/internal/auth/repository"
 	"TemariCom/internal/auth/service"
-	"TemariCom/internal/infrastructure/email"
 	"TemariCom/internal/infrastructure/storage"
 	"TemariCom/internal/middleware"
 
@@ -12,21 +12,26 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func RegisterRoutes(router fiber.Router, db *pgxpool.Pool, emailService email.EmailService, r2Storage *storage.R2Client) service.AuthService {
+func RegisterRoutes(router fiber.Router, db *pgxpool.Pool, r2Storage *storage.R2Client, cfg *config.Config) service.AuthService {
 	// Repositories
 	userRepo := repository.NewUserRepository(db)
-	verificationRepo := repository.NewVerificationCodeRepository(db)
 	sessionRepo := repository.NewSessionRepository(db)
 	loginAttemptRepo := repository.NewLoginAttemptRepository(db)
+
+	var googleClientID, googleClientSecret string
+	if cfg != nil {
+		googleClientID = cfg.GoogleClientID
+		googleClientSecret = cfg.GoogleClientSecret
+	}
 
 	// Service
 	authService := service.NewAuthService(
 		userRepo,
-		verificationRepo,
 		sessionRepo,
 		loginAttemptRepo,
-		emailService,
 		r2Storage,
+		googleClientID,
+		googleClientSecret,
 	)
 
 	// Handler
@@ -34,7 +39,7 @@ func RegisterRoutes(router fiber.Router, db *pgxpool.Pool, emailService email.Em
 
 	group := router.Group("/auth")
 
-	// Rate Limiting Middleware: 5 requests / 1 minute per IP across authentication routes
+	// Rate Limiting Middleware: protect auth endpoints from brute-force/abuse
 	group.Use(middleware.AuthRateLimiter())
 
 	// Health check
@@ -46,10 +51,8 @@ func RegisterRoutes(router fiber.Router, db *pgxpool.Pool, emailService email.Em
 	})
 
 	// Routes
+	group.Post("/google", authHandler.GoogleAuth)
 	group.Get("/me", authHandler.Me)
-	group.Post("/register", authHandler.Register)
-	group.Post("/login", authHandler.Login)
-	group.Post("/verify-otp", authHandler.VerifyOTP)
 	group.Post("/logout", authHandler.Logout)
 
 	return authService

@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"log"
+	"net/http"
+	_ "net/http/pprof"
 	"time"
 
 	"TemariCom/config"
@@ -48,18 +50,16 @@ func main() {
 	}
 	defer db.Close()
 
-	// 4. Initialize Brevo Transactional Email Service
-	var emailService email.EmailService
+	// 4. Initialize Brevo Transactional Email Service (Optional: for platform notifications)
+	var _ email.EmailService
 	if cfg.BrevoAPIKey != "" {
 		svc, err := email.NewBrevoEmailService(cfg.BrevoAPIKey, cfg.BrevoSenderEmail, cfg.BrevoSenderName)
 		if err != nil {
 			log.Printf("[Warning] Failed to initialize Brevo email service: %v", err)
 		} else {
-			emailService = svc
+			_ = svc
 			log.Printf("Brevo email service initialized successfully (Sender: %s <%s>)", cfg.BrevoSenderName, cfg.BrevoSenderEmail)
 		}
-	} else {
-		log.Println("[Warning] BREVO_API_KEY is not configured. Verification emails will be logged to console.")
 	}
 
 	// 5. Initialize Cloudflare R2 Storage Client
@@ -90,13 +90,21 @@ func main() {
 	api.Use(middleware.TimeoutMiddleware(time.Second * 15)) // Adequate time for external email delivery, network latency & DB operations
 
 	// registering to other packages
-	authSvc := auth.RegisterRoutes(api, db, emailService, r2Storage)
+	authSvc := auth.RegisterRoutes(api, db, r2Storage, cfg)
 	profile.RegisterRoutes(api, db, authSvc, r2Storage)
 	chat.RegisterRoutes(app, api, db, authSvc, r2Storage)
 	lostfound.RegisterRoutes(api, db, authSvc, r2Storage)
 	institution.RegisterRoutes(api, db, authSvc, r2Storage)
 	learning.RegisterRoutes(api, db, authSvc, r2Storage)
 	tutor.RegisterRoutes(api, db, authSvc, r2Storage)
+
+	// Start pprof profiling server on port 6060
+	go func() {
+		log.Println("pprof server listening on http://localhost:6060/debug/pprof/")
+		if err := http.ListenAndServe(":6060", nil); err != nil && err != http.ErrServerClosed {
+			log.Printf("[Warning] pprof server failed: %v", err)
+		}
+	}()
 
 	port := cfg.Port
 	log.Printf("TemariCom backend starting on port %s...", port)

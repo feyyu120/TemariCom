@@ -16,11 +16,27 @@
 node_modules/
 .expo/
 .expo-shared/
+dist/
+**/dist/
+web-build/
+**/web-build/
 tmp/
 **/tmp/
 *.exe
 
+# Android & native build caches
+**/.gradle/
+**/build/
+**/.cxx/
+local.properties
+
+# Profiling and dumps
+*.pprof
+*.hprof
+*.bak
+
 # Large media files (exceeds GitHub HTTP push limit)
+*.mp4
 *.mov
 *.avi
 *.mkv

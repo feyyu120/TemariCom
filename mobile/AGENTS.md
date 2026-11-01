@@ -44,11 +44,15 @@ Every AI agent working on the mobile codebase MUST adhere to these three rules w
 - Do not put secrets, business-critical authorization logic, or private service credentials in the mobile bundle. Anything shipped to the client can be extracted.
 - Avoid circular imports and feature-to-feature coupling. Shared code belongs in a deliberately small shared layer.
 
-## Security and identity
+## Authentication, Identity, and Security
 
+- **Mobile Auth Workflow & UI Rules:**
+  - **Default Student Login:** The primary, default authentication method on all login/register screens and modals is **"Continue with Google"** via Google OpenID Connect (OIDC). Tapping this opens the native Google account selector, authenticates the student instantly without manual typing or verification emails, and sends the verified Google ID token to the backend.
+  - **Login as Institution:** Provide a secondary, distinguished entry point on the UI for campus administrators, departments, and partner organizations (*"Login as Institution"*). This flow allows entering business/institutional credentials and campus domain validation, separated from the student Google flow.
+  - **Deprecation of Manual OTP Flow:** Do not build new screens or features relying on manual email input, OTP countdown timers, or email verification codes. Transition existing auth screens toward Google OIDC single-tap sign-in.
 - Treat all data from deep links, notifications, local storage, QR codes, user input, and API responses as untrusted.
-- Store sensitive tokens only in an appropriate secure-storage mechanism supported by the project's Expo setup (such as `expo-secure-store` where suitable). Never store secrets in AsyncStorage, plain files, logs, analytics, or URLs.
-- Do not store passwords or OTP values after use. Clear sensitive form state when appropriate and avoid retaining it in navigation parameters.
+- Store sensitive tokens (JWT access & refresh tokens) exclusively in secure storage supported by Expo (`expo-secure-store`). Never store tokens or private claims in AsyncStorage, plain files, logs, analytics, or URL parameters.
+- Clear sensitive form state when appropriate and avoid retaining tokens in navigation parameters.
 - Never hardcode API secrets, signing keys, private credentials, production tokens, or real personal data.
 - Use HTTPS in production. Do not disable TLS validation or add insecure certificate bypasses.
 - Do not trust client-side role checks for authorization. Hide unavailable actions for UX, but the backend must enforce permissions.

@@ -16,6 +16,7 @@ CREATE TABLE conversations (
     type VARCHAR(20) NOT NULL DEFAULT 'direct'
         CHECK (type IN ('direct', 'group')),
 
+    direct_key VARCHAR(75),
     title VARCHAR(100),
 
     avatar_key TEXT,

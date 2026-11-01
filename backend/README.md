@@ -68,19 +68,17 @@ Database tables are created using SQL migration scripts in `backend/migrations/`
 | `002_profile_module` | Student academic profile | `student_profiles` |
 | `003_chat_module` | Conversations & 1-on-1 messages | `conversations`, `conversation_participants`, `messages` |
 | `004_lostfound_module` | Campus lost & found item reports | `lost_found_items` |
-| `005_chat_concurrency` | Concurrency indexes & message ordering | Performance tuning on `messages` |
-| `006_institution_module`| Universities, campus locations & departments | `institutions`, `departments`, `campus_places` |
-| `007_learning_module` | Educational resources, documents, media | `learning_materials`, `material_likes`, `material_bookmarks` |
-| `008_tutor_module` | Peer tutor profiles and bookings | `tutor_profiles`, `tutor_bookings` |
-| `009_learning_comments`| Discussion comments & reply hierarchy | `learning_comments`, `learning_comment_likes`, triggers |
-| `010_student_profiles` | Academic department & university linking | Foreign key enhancements |
-| `011_user_follows` | Peer follower network | `user_follows`, triggers for follower counts |
+| `005_institution_module` | Universities, campus locations & departments | `institutions`, `departments`, `campus_places` |
+| `006_learning_module_tables` | Educational resources, documents, media | `learning_materials`, `material_likes`, `material_bookmarks` |
+| `007_tutor_module` | Peer tutor profiles and bookings | `tutor_profiles`, `tutor_bookings` |
+| `008_learning_comments_and_shares` | Discussion comments & reply hierarchy | `learning_comments`, `learning_comment_likes`, triggers |
+| `009_user_follows` | Peer follower network | `user_follows`, triggers for follower counts |
 
 To apply migrations manually:
 ```bash
 psql "$DB_URL" -f migrations/001_auth_module.up.sql
 psql "$DB_URL" -f migrations/002_profile_module.up.sql
-# ... continue through 011
+# ... continue through 009
 ```
 
 ---
@@ -179,4 +177,3 @@ Run tests for specific packages:
 go test -v ./internal/learning/service
 go test -v ./internal/chat/service
 ```
-

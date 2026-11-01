@@ -21,7 +21,9 @@ CREATE TABLE student_profiles (
     institution_id UUID,
     department_id  UUID,
 
-    portfolio_url  VARCHAR(500),
+    institution_name VARCHAR(200),
+    department_name  VARCHAR(200),
+    portfolio_url    VARCHAR(500),
 
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),

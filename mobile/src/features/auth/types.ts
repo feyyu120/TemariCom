@@ -3,11 +3,9 @@
  * Perfectly mirrors TemariCom Go Backend DTOs
  */
 
-export type AuthPurpose = 'registration' | 'login' | 'recovery';
-export type AuthChannel = 'app' | 'email';
-
 export interface User {
   id: string;
+  google_id?: string | null;
   email?: string | null;
   phone?: string | null;
   username?: string | null;
@@ -17,7 +15,6 @@ export interface User {
   is_verified?: boolean;
   account_status: string;
   roles: string[];
-  two_step_enabled: boolean;
   last_login_at?: string | null;
   last_login_ip?: string | null;
   created_at: string;
@@ -35,35 +32,16 @@ export interface Session {
   is_current?: boolean;
 }
 
-export interface RegisterRequest {
-  email: string;
-}
-
-
-export interface LoginRequest {
-  identifier: string;
-}
-
-export interface VerifyOTPRequest {
-  identifier: string;
-  code: string;
-  purpose: AuthPurpose;
-  email?: string;
-  phone?: string;
-}
-
-export interface SendOTPResponse {
-  identifier: string;
-  purpose: AuthPurpose;
-  channel: AuthChannel; // 'app' (sent to existing device) or 'email'
-  has_active_sessions: boolean;
-  expires_in: number; // in seconds (e.g. 300)
-  message: string;
+export interface GoogleAuthRequest {
+  code?: string;
+  code_verifier?: string;
+  redirect_uri?: string;
+  id_token?: string;
 }
 
 export interface AuthSessionResponse {
   session_token: string;
-  requires_two_step: boolean;
+  requires_two_step?: boolean;
   user: User;
   session?: Session;
 }
@@ -77,14 +55,4 @@ export interface StoredAccount {
   user: User;
   sessionToken: string;
   addedAt: number;
-}
-
-export interface AuthState {
-  user: User | null;
-  sessionToken: string | null;
-  isAuthenticated: boolean;
-  isLoading: boolean;
-  lastOtpDetails: SendOTPResponse | null;
-  accounts: StoredAccount[];
-  activeAccountId: string | null;
 }

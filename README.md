@@ -178,7 +178,7 @@ Ensure you have the following installed on your machine:
 
 ### 2. Database Migrations
 
-Database schema migrations are located in `backend/migrations/` as numbered SQL scripts (`001` through `011`).
+Database schema migrations are located in `backend/migrations/` as numbered SQL scripts (`001` through `009`).
 
 If connecting to a fresh database, apply the migrations in order:
 ```bash
@@ -187,13 +187,11 @@ psql "$DB_URL" -f migrations/001_auth_module.up.sql
 psql "$DB_URL" -f migrations/002_profile_module.up.sql
 psql "$DB_URL" -f migrations/003_chat_module.up.sql
 psql "$DB_URL" -f migrations/004_lostfound_module.up.sql
-psql "$DB_URL" -f migrations/005_chat_concurrency_and_constraints.up.sql
-psql "$DB_URL" -f migrations/006_institution_module.up.sql
-psql "$DB_URL" -f migrations/007_learning_module_tables.up.sql
-psql "$DB_URL" -f migrations/008_tutor_module.up.sql
-psql "$DB_URL" -f migrations/009_learning_comments_and_shares.up.sql
-psql "$DB_URL" -f migrations/010_student_profiles_institution_department.up.sql
-psql "$DB_URL" -f migrations/011_user_follows.up.sql
+psql "$DB_URL" -f migrations/005_institution_module.up.sql
+psql "$DB_URL" -f migrations/006_learning_module_tables.up.sql
+psql "$DB_URL" -f migrations/007_tutor_module.up.sql
+psql "$DB_URL" -f migrations/008_learning_comments_and_shares.up.sql
+psql "$DB_URL" -f migrations/009_user_follows.up.sql
 ```
 
 ---

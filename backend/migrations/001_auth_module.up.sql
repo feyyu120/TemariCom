@@ -18,10 +18,11 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 CREATE TABLE users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 
-    -- Authentication identifiers (at least one required)
-    email    VARCHAR(255) UNIQUE,
-    phone    VARCHAR(20)  UNIQUE,
-    username VARCHAR(50)  UNIQUE,
+    -- Authentication identifiers
+    google_id   VARCHAR(255) UNIQUE,
+    email       VARCHAR(255) UNIQUE,
+    phone       VARCHAR(20)  UNIQUE,
+    username    VARCHAR(50)  UNIQUE,
 
     -- Optional password (set when two-step verification is enabled)
     password_hash TEXT,
@@ -42,8 +43,8 @@ CREATE TABLE users (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
     -- Constraints
-    CONSTRAINT check_email_or_phone
-        CHECK (email IS NOT NULL OR phone IS NOT NULL),
+    CONSTRAINT check_identifier_present
+        CHECK (google_id IS NOT NULL OR email IS NOT NULL OR phone IS NOT NULL),
 
     CONSTRAINT check_valid_email
         CHECK (
@@ -80,6 +81,10 @@ CREATE INDEX idx_users_created_at
 CREATE INDEX idx_users_full_name
     ON users(full_name)
     WHERE full_name IS NOT NULL;
+
+CREATE INDEX idx_users_google_id
+    ON users(google_id)
+    WHERE google_id IS NOT NULL;
 
 
 -- ============================================================================
@@ -132,51 +137,6 @@ CREATE TABLE user_roles (
 
 CREATE INDEX idx_user_roles_role_id
     ON user_roles(role_id);
-
-
--- ============================================================================
--- 4. VERIFICATION_CODES
--- ============================================================================
-
-CREATE TABLE verification_codes (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-
-    user_id UUID
-        REFERENCES users(id)
-        ON DELETE CASCADE,
-
-    identifier VARCHAR(255) NOT NULL,
-
-    code_hash TEXT NOT NULL,
-    purpose   VARCHAR(30)  NOT NULL,
-    channel   VARCHAR(20)  NOT NULL DEFAULT 'email',
-
-    attempts INT NOT NULL DEFAULT 0,
-
-    expires_at TIMESTAMPTZ NOT NULL,
-
-    used_at TIMESTAMPTZ,
-
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-
-    CONSTRAINT check_verification_purpose
-        CHECK (purpose IN ('registration', 'login', 'recovery')),
-
-    CONSTRAINT check_verification_channel
-        CHECK (channel IN ('app', 'email')),
-
-    CONSTRAINT check_verification_attempts
-        CHECK (attempts >= 0)
-);
-
-CREATE INDEX idx_verification_codes_identifier
-    ON verification_codes(identifier);
-
-CREATE INDEX idx_verification_codes_identifier_purpose_created
-    ON verification_codes(identifier, purpose, created_at DESC);
-
-CREATE INDEX idx_verification_codes_user_id
-    ON verification_codes(user_id);
 
 
 -- ============================================================================
