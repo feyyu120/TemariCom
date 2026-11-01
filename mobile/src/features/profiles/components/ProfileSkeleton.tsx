@@ -60,7 +60,7 @@ const ProfileSkeleton: React.FC = () => {
 
       {/* ProfileTabs */}
       <View className="flex-row items-center justify-around mt-4 pb-3 border-b border-border-light/60 dark:border-border/60">
-        {[...Array(3)].map((_, index) => (
+        {[...Array(2)].map((_, index) => (
           <View key={`profile-tab-${index}`} className="flex-1 items-center">
             <SkeletonText width={62} height={14} />
           </View>

@@ -64,7 +64,7 @@ export function useAppProfileInit() {
   useEffect(() => {
     const newUserId = user?.id ?? null;
     if (prevUserIdRef.current !== newUserId) {
-      if (prevUserIdRef.current !== null) {
+      if (prevUserIdRef.current !== null && newUserId === null) {
         queryClient.removeQueries({ queryKey: profileQueryKeys.all });
       }
       prevUserIdRef.current = newUserId;
@@ -73,4 +73,3 @@ export function useAppProfileInit() {
 
   return useMyProfile();
 }
-
