@@ -6,7 +6,12 @@ import React, {
   useMemo,
   useState,
 } from 'react';
+import { Platform } from 'react-native';
+import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { setUnauthorizedHandler, tokenStorage } from '@/services/api';
+import { queryClient } from '@/services/query/queryClient';
+import { profileQueryKeys, profileService } from '@/features/profiles';
+import { chatQueryKeys, chatSyncService } from '@/features/chat';
 import { authService } from '../services/authService';
 import {
   AuthSessionResponse,
@@ -162,6 +167,30 @@ export function AuthProvider({ children }: AuthProviderProps) {
       setActiveAccountId(switched.user.id);
       setUser(switched.user);
       setSessionToken(switched.sessionToken);
+
+      // Invalidate previous user's specific profile and chat queries
+      queryClient.removeQueries({ queryKey: profileQueryKeys.all });
+      queryClient.removeQueries({ queryKey: chatQueryKeys.all });
+
+      // Fetch profile/me for switched account and update query cache
+      try {
+        const profile = await profileService.getMyProfile();
+        if (profile) {
+          queryClient.setQueryData(profileQueryKeys.me(), profile);
+          if (profile.user) {
+            setUser((prev) => (prev ? { ...prev, ...profile.user } : null));
+          }
+        }
+      } catch (err) {
+        if (__DEV__) console.warn('[AuthContext] Failed to fetch profile on switch:', err);
+      }
+
+      // Pre-warm conversations for the newly switched user
+      queryClient.prefetchQuery({
+        queryKey: chatQueryKeys.conversations(),
+        queryFn: () => chatSyncService.syncConversations(),
+        staleTime: 5 * 60 * 1000,
+      });
     }
   };
 
@@ -200,7 +229,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
     if (currentUserId) {
       await removeAccount(currentUserId);
     } else {
-      await tokenStorage.clearAll();
+      if (Platform.OS !== 'web') {
+      await GoogleSignin.signOut().catch(() => {});
+    }
+    await tokenStorage.clearAll();
       setAccounts([]);
       setActiveAccountId(null);
       setUser(null);
@@ -218,6 +250,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
       } catch (e) {
         // Continue clearing others
       }
+    }
+    if (Platform.OS !== 'web') {
+      await GoogleSignin.signOut().catch(() => {});
     }
     await tokenStorage.clearAll();
     setAccounts([]);

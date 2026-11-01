@@ -71,6 +71,9 @@ export function GoogleLoginScreen({ onSuccess, onClose }: GoogleLoginScreenProps
       }
 
       await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+      // Reset local Google SDK session so Google Play Services always displays the full account chooser sheet
+      // (allowing selecting a second account or adding another account, rather than auto-selecting the cached session)
+      await GoogleSignin.signOut().catch(() => {});
       const response = await GoogleSignin.signIn();
 
       if (isSuccessResponse(response)) {
