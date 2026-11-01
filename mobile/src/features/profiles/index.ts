@@ -9,5 +9,6 @@ export { default as ProfileTabs } from './components/ProfileTabs';
 export { default as EditProfileModal } from './components/EditProfileModal';
 export { default as ProfileSettingsModal } from './components/ProfileSettingsModal';
 export { default as ProfileSkeleton } from './components/ProfileSkeleton';
+export * from './components/PublicProfileModal';
 export * from './utils/avatarPicker';
 export * from './utils/avatarUrl';

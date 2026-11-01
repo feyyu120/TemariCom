@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   Alert,
   Pressable,
@@ -11,17 +11,26 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Card, ScreenContainer } from '@/components/common';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { PremiumModal } from '@/components/common/PremiumModal';
-import { FeedPost, FeedPostCard } from '@/features/home';
+import { TikTokCommentsModal } from '@/features/home';
+import {
+  LearningCardSkeleton,
+  LearningDetailModal,
+  LearningMaterial,
+  LearningMaterialCard,
+  learningApiService,
+  learningQueryKeys,
+  useToggleBookmark,
+  useToggleLike,
+} from '@/features/learning';
 import {
   AcademicInfoCards,
   EditProfileModal,
   EMPTY_PROFILE,
-  FullProfileResponse,
   ProfileHeader,
   ProfileQuickAccess,
   ProfileSettingsModal,
@@ -36,13 +45,14 @@ import {
   useMyProfile,
   useUpdateProfile,
 } from '@/features/profiles';
+import { PublicProfileModal } from '@/features/profiles/components/PublicProfileModal';
 import { useTheme } from '@/theme';
 
 export default function ProfileScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ setup?: string; settings?: string }>();
   const { colors } = useTheme();
-  const { isAuthenticated, user, accounts, activeAccountId, signOut, updateUser } = useAuth();
+  const { isAuthenticated, user, accounts, signOut, updateUser } = useAuth();
 
   // Profile data & UI state
   const queryClient = useQueryClient();
@@ -58,15 +68,19 @@ export default function ProfileScreen() {
   const [isSetupMode, setIsSetupMode] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
 
-  // Request deduplication refs
-
-
-
   // Modals state
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [settingsModalVisible, setSettingsModalVisible] = useState(false);
   const [authModalVisible, setAuthModalVisible] = useState(false);
   const [premiumModalVisible, setPremiumModalVisible] = useState(false);
+
+  // Material Interaction States
+  const [selectedMaterial, setSelectedMaterial] = useState<LearningMaterial | null>(null);
+  const [isDetailModalVisible, setIsDetailModalVisible] = useState(false);
+  const [commentsMaterial, setCommentsMaterial] = useState<LearningMaterial | null>(null);
+  const [isCommentsVisible, setIsCommentsVisible] = useState(false);
+  const [publicProfileAuthorId, setPublicProfileAuthorId] = useState<string | null>(null);
+  const [isPublicProfileVisible, setIsPublicProfileVisible] = useState(false);
 
   // Computed user profile combining auth user and fetched profile
   const displayUser = useMemo(() => {
@@ -91,8 +105,33 @@ export default function ProfileScreen() {
     };
   }, [user, profileData?.user]);
 
-  // User posts state (empty by default; populated from actual user activity)
-  const [userPosts, setUserPosts] = useState<FeedPost[]>([]);
+  // Real user posts fetched from backend
+  const {
+    data: myPosts = [],
+    isLoading: isMyPostsLoading,
+    refetch: refetchMyPosts,
+  } = useQuery({
+    queryKey: user?.id ? learningQueryKeys.list({ userId: user.id }) : ['learning', 'list', 'my_posts'],
+    queryFn: () => (user?.id ? learningApiService.getMaterials({ userId: user.id }) : []),
+    enabled: Boolean(isAuthenticated && user?.id),
+    staleTime: 5 * 60 * 1000,
+  });
+
+  // Real saved (bookmarked) items fetched from backend
+  const {
+    data: savedPosts = [],
+    isLoading: isSavedLoading,
+    refetch: refetchSaved,
+  } = useQuery({
+    queryKey: ['learning', 'list', 'saved', user?.id],
+    queryFn: () => learningApiService.getMaterials({ bookmarkedOnly: true }),
+    enabled: Boolean(isAuthenticated && user?.id),
+    staleTime: 5 * 60 * 1000,
+  });
+
+  // Material Mutations
+  const toggleLikeMutation = useToggleLike();
+  const toggleBookmarkMutation = useToggleBookmark();
 
   const handleCloseEditModal = useCallback(() => {
     setEditModalVisible(false);
@@ -102,21 +141,15 @@ export default function ProfileScreen() {
     }
   }, [params.setup, router]);
 
-  // Back button handler: Navigates back if history exists, or redirects to home tab
-  const handleGoBack = useCallback(() => {
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace('/(tabs)');
-    }
-  }, [router]);
-
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
-    await refetchProfile();
+    await Promise.all([
+      refetchProfile(),
+      refetchMyPosts(),
+      refetchSaved(),
+    ]);
     setRefreshing(false);
-  }, [refetchProfile]);
-
+  }, [refetchProfile, refetchMyPosts, refetchSaved]);
 
   const handleSaveProfile = async (data: UpdateProfileInput) => {
     await updateProfileMutation.mutateAsync(data);
@@ -169,28 +202,6 @@ export default function ProfileScreen() {
     queryClient.removeQueries({ queryKey: profileQueryKeys.all });
     await signOut();
   };
-
-  const handleLikePost = useCallback((postId: string) => {
-    setUserPosts((prev) =>
-      prev.map((p) =>
-        p.id === postId
-          ? {
-              ...p,
-              isLiked: !p.isLiked,
-              likesCount: p.isLiked ? p.likesCount - 1 : p.likesCount + 1,
-            }
-          : p
-      )
-    );
-  }, []);
-
-  const handleBookmarkPost = useCallback((postId: string) => {
-    setUserPosts((prev) =>
-      prev.map((p) =>
-        p.id === postId ? { ...p, isBookmarked: !p.isBookmarked } : p
-      )
-    );
-  }, []);
 
   const handleOpenAddAccount = () => {
     if (accounts.length >= 2) {
@@ -316,30 +327,44 @@ export default function ProfileScreen() {
 
             {/* 3. Quick Access (My Tutors & Bookings) */}
             <ProfileQuickAccess
-              onPressTutors={() => console.log('[Profile] Navigate to Tutors & Bookings')}
+              onPressTutors={() => router.push('/tutor')}
             />
 
-            {/* 4. Profile Tabs (Posts, Reposts, Saved) */}
+            {/* 4. Profile Tabs (Posts, Saved — Reposts removed per design update) */}
             <ProfileTabs
               activeTab={activeTab}
               onTabChange={setActiveTab}
-              postsCount={userPosts.length}
+              postsCount={myPosts.length}
+              savedCount={savedPosts.length}
             />
 
-            {/* 5. Tab Content: User Posts Feed */}
+            {/* 5. Tab Content: Real Posts vs Real Saved Materials */}
             {activeTab === 'posts' ? (
-              userPosts.length > 0 ? (
+              isMyPostsLoading && myPosts.length === 0 ? (
+                <View className="py-4">
+                  <LearningCardSkeleton />
+                  <LearningCardSkeleton />
+                </View>
+              ) : myPosts.length > 0 ? (
                 <View className="pt-3">
-                  {userPosts.map((post) => (
-                    <FeedPostCard
+                  {myPosts.map((post) => (
+                    <LearningMaterialCard
                       key={post.id}
-                      post={post}
-                      onLike={handleLikePost}
-                      onBookmark={handleBookmarkPost}
-                      onComment={(id) => console.log('[Post] Comment:', id)}
-                      onRepost={(id) => console.log('[Post] Repost:', id)}
-                      onShare={(id) => console.log('[Post] Share:', id)}
-                      onOptionsPress={(id) => console.log('[Post] Options:', id)}
+                      material={post}
+                      onPress={() => {
+                        setSelectedMaterial(post);
+                        setIsDetailModalVisible(true);
+                      }}
+                      onAuthorPress={() => {
+                        // Own post -> already on own profile
+                      }}
+                      onLikePress={() => toggleLikeMutation.mutate(post.id)}
+                      onBookmarkPress={() => toggleBookmarkMutation.mutate(post.id)}
+                      onCommentsPress={() => {
+                        setCommentsMaterial(post);
+                        setIsCommentsVisible(true);
+                      }}
+                      commentsCount={post.commentCount}
                     />
                   ))}
                 </View>
@@ -370,61 +395,108 @@ export default function ProfileScreen() {
                   </Text>
                 </View>
               )
-            ) : activeTab === 'reposts' ? (
-              <View className="py-14 items-center justify-center px-8">
-                <View
-                  style={{ backgroundColor: colors.surfaceElevated }}
-                  className="w-14 h-14 rounded-full items-center justify-center mb-3"
-                >
-                  <Ionicons
-                    name="repeat-outline"
-                    size={28}
-                    color={colors.iconSecondary}
-                  />
-                </View>
-                <Text
-                  style={{ color: colors.textPrimary }}
-                  className="text-sm font-bold text-center mb-1"
-                >
-                  No reposts yet
-                </Text>
-                <Text
-                  style={{ color: colors.textSecondary }}
-                  className="text-xs text-center leading-relaxed"
-                >
-                  Posts you share from other students will appear here.
-                </Text>
-              </View>
             ) : (
-              <View className="py-14 items-center justify-center px-8">
-                <View
-                  style={{ backgroundColor: colors.surfaceElevated }}
-                  className="w-14 h-14 rounded-full items-center justify-center mb-3"
-                >
-                  <Ionicons
-                    name="bookmark-outline"
-                    size={28}
-                    color={colors.iconSecondary}
-                  />
+              /* Saved Materials Tab */
+              isSavedLoading && savedPosts.length === 0 ? (
+                <View className="py-4">
+                  <LearningCardSkeleton />
+                  <LearningCardSkeleton />
                 </View>
-                <Text
-                  style={{ color: colors.textPrimary }}
-                  className="text-sm font-bold text-center mb-1"
-                >
-                  No saved items yet
-                </Text>
-                <Text
-                  style={{ color: colors.textSecondary }}
-                  className="text-xs text-center leading-relaxed"
-                >
-                  Save helpful opportunities, questions, and posts to read later.
-                </Text>
-              </View>
+              ) : savedPosts.length > 0 ? (
+                <View className="pt-3">
+                  {savedPosts.map((post) => (
+                    <LearningMaterialCard
+                      key={post.id}
+                      material={post}
+                      onPress={() => {
+                        setSelectedMaterial(post);
+                        setIsDetailModalVisible(true);
+                      }}
+                      onAuthorPress={(authorId) => {
+                        if (authorId && authorId !== user?.id) {
+                          setPublicProfileAuthorId(authorId);
+                          setIsPublicProfileVisible(true);
+                        }
+                      }}
+                      onLikePress={() => toggleLikeMutation.mutate(post.id)}
+                      onBookmarkPress={() => toggleBookmarkMutation.mutate(post.id)}
+                      onCommentsPress={() => {
+                        setCommentsMaterial(post);
+                        setIsCommentsVisible(true);
+                      }}
+                      commentsCount={post.commentCount}
+                    />
+                  ))}
+                </View>
+              ) : (
+                <View className="py-14 items-center justify-center px-8">
+                  <View
+                    style={{ backgroundColor: colors.surfaceElevated }}
+                    className="w-14 h-14 rounded-full items-center justify-center mb-3"
+                  >
+                    <Ionicons
+                      name="bookmark-outline"
+                      size={28}
+                      color={colors.iconSecondary}
+                    />
+                  </View>
+                  <Text
+                    style={{ color: colors.textPrimary }}
+                    className="text-sm font-bold text-center mb-1"
+                  >
+                    No saved items yet
+                  </Text>
+                  <Text
+                    style={{ color: colors.textSecondary }}
+                    className="text-xs text-center leading-relaxed"
+                  >
+                    Save helpful study guides, lecture summaries, and questions to read later.
+                  </Text>
+                </View>
+              )
             )}
           </ScrollView>
         )}
 
         {/* ================= MODALS ================= */}
+        {/* Learning Detail Modal */}
+        <LearningDetailModal
+          visible={isDetailModalVisible}
+          material={selectedMaterial}
+          onClose={() => {
+            setIsDetailModalVisible(false);
+            setSelectedMaterial(null);
+          }}
+          onToggleLike={() => {
+            if (selectedMaterial) toggleLikeMutation.mutate(selectedMaterial.id);
+          }}
+          onToggleBookmark={() => {
+            if (selectedMaterial) toggleBookmarkMutation.mutate(selectedMaterial.id);
+          }}
+        />
+
+        {/* Comments Bottom Sheet Modal */}
+        <TikTokCommentsModal
+          visible={isCommentsVisible}
+          onClose={() => {
+            setIsCommentsVisible(false);
+            setCommentsMaterial(null);
+          }}
+          postId={commentsMaterial?.id || null}
+          postTitleOrAuthor={commentsMaterial?.title}
+          totalCommentsCount={commentsMaterial?.commentCount || 0}
+        />
+
+        {/* Public Profile Modal (when tapping other author's avatar in Saved items) */}
+        <PublicProfileModal
+          visible={isPublicProfileVisible}
+          userId={publicProfileAuthorId}
+          onClose={() => {
+            setIsPublicProfileVisible(false);
+            setPublicProfileAuthorId(null);
+          }}
+        />
+
         {/* Edit / Setup Profile Modal */}
         <EditProfileModal
           visible={editModalVisible || (params.setup === 'true' && isAuthenticated)}
@@ -457,7 +529,7 @@ export default function ProfileScreen() {
             setAuthModalVisible(false);
             router.setParams({ settings: undefined });
           }}
-          onSuccess={(session, isRegistration) => {
+          onSuccess={(_, isRegistration) => {
             if (isRegistration) {
               setIsSetupMode(true);
               setEditModalVisible(true);
