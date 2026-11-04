@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -287,88 +288,98 @@ export function GoogleLoginScreen({ onSuccess, onClose }: GoogleLoginScreenProps
         visible={institutionModalVisible}
         animationType="slide"
         presentationStyle="pageSheet"
+        statusBarTranslucent
+        navigationBarTranslucent
         onRequestClose={() => setInstitutionModalVisible(false)}
       >
         <SafeAreaView
-          edges={['top', 'bottom']}
+          edges={['top', 'left', 'right']}
           style={{ backgroundColor: colors.background }}
-          className="flex-1 px-6 py-4 justify-between"
+          className="flex-1"
         >
-          <View>
-            <View className="flex-row items-center justify-between mb-6">
-              <Text style={{ color: colors.textPrimary }} className="text-xl font-bold">
-                Institution Portal
-              </Text>
-              <Pressable
-                onPress={() => setInstitutionModalVisible(false)}
-                className="w-9 h-9 rounded-full items-center justify-center active:opacity-60"
-              >
-                <Ionicons name="close" size={22} color={colors.iconPrimary} />
-              </Pressable>
-            </View>
+          <KeyboardAwareScrollView
+            className="flex-1 px-6 py-4"
+            contentContainerStyle={{ flexGrow: 1, justifyContent: 'space-between', paddingBottom: 40 }}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            bottomOffset={20}
+          >
+              <View>
+                <View className="flex-row items-center justify-between mb-6">
+                  <Text style={{ color: colors.textPrimary }} className="text-xl font-bold">
+                    Institution Portal
+                  </Text>
+                  <Pressable
+                    onPress={() => setInstitutionModalVisible(false)}
+                    className="w-9 h-9 rounded-full items-center justify-center active:opacity-60"
+                  >
+                    <Ionicons name="close" size={22} color={colors.iconPrimary} />
+                  </Pressable>
+                </View>
 
-            <Text style={{ color: colors.textSecondary }} className="text-sm mb-6 leading-relaxed">
-              Sign in with your verified campus domain (e.g. <Text className="font-semibold text-blue-500">@aau.edu.et</Text>) for administrative and departmental access.
-            </Text>
-
-            <View className="mb-4">
-              <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold mb-2">
-                CAMPUS EMAIL
-              </Text>
-              <TextInput
-                value={instEmail}
-                onChangeText={setInstEmail}
-                placeholder="admin@aau.edu.et"
-                placeholderTextColor={colors.textSecondary}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                style={{
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                  color: colors.textPrimary,
-                }}
-                className="w-full h-12 rounded-xl border px-3 text-sm"
-              />
-            </View>
-
-            <View className="mb-6">
-              <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold mb-2">
-                CREDENTIAL OR SSO PASSCODE
-              </Text>
-              <TextInput
-                value={instPassword}
-                onChangeText={setInstPassword}
-                placeholder="••••••••••••"
-                placeholderTextColor={colors.textSecondary}
-                secureTextEntry
-                style={{
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                  color: colors.textPrimary,
-                }}
-                className="w-full h-12 rounded-xl border px-3 text-sm"
-              />
-            </View>
-
-            <Pressable
-              onPress={handleInstitutionSubmit}
-              disabled={instSubmitting}
-              style={{ backgroundColor: colors.active }}
-              className="w-full h-12 rounded-xl items-center justify-center active:opacity-80"
-            >
-              {instSubmitting ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <Text className="text-white font-bold text-sm">
-                  Sign In as Institution
+                <Text style={{ color: colors.textSecondary }} className="text-sm mb-6 leading-relaxed">
+                  Sign in with your verified campus domain (e.g. <Text className="font-semibold text-blue-500">@aau.edu.et</Text>) for administrative and departmental access.
                 </Text>
-              )}
-            </Pressable>
-          </View>
 
-          <Text style={{ color: colors.textSecondary }} className="text-xs text-center leading-relaxed">
-            Need institutional verification for your campus department? Contact <Text className="font-semibold">support@temaricom.com</Text>
-          </Text>
+                <View className="mb-4">
+                  <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold mb-2">
+                    CAMPUS EMAIL
+                  </Text>
+                  <TextInput
+                    value={instEmail}
+                    onChangeText={setInstEmail}
+                    placeholder="admin@aau.edu.et"
+                    placeholderTextColor={colors.textSecondary}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    style={{
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
+                      color: colors.textPrimary,
+                    }}
+                    className="w-full h-12 rounded-xl border px-3 text-sm"
+                  />
+                </View>
+
+                <View className="mb-6">
+                  <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold mb-2">
+                    CREDENTIAL OR SSO PASSCODE
+                  </Text>
+                  <TextInput
+                    value={instPassword}
+                    onChangeText={setInstPassword}
+                    placeholder="••••••••••••"
+                    placeholderTextColor={colors.textSecondary}
+                    secureTextEntry
+                    style={{
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
+                      color: colors.textPrimary,
+                    }}
+                    className="w-full h-12 rounded-xl border px-3 text-sm"
+                  />
+                </View>
+
+                <Pressable
+                  onPress={handleInstitutionSubmit}
+                  disabled={instSubmitting}
+                  style={{ backgroundColor: colors.active }}
+                  className="w-full h-12 rounded-xl items-center justify-center active:opacity-80"
+                >
+                  {instSubmitting ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text className="text-white font-bold text-sm">
+                      Sign In as Institution
+                    </Text>
+                  )}
+                </Pressable>
+              </View>
+
+              <Text style={{ color: colors.textSecondary }} className="text-xs text-center leading-relaxed mt-6">
+                Need institutional verification for your campus department? Contact <Text className="font-semibold">support@temaricom.com</Text>
+              </Text>
+            </KeyboardAwareScrollView>
         </SafeAreaView>
       </Modal>
 
