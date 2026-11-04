@@ -2,15 +2,13 @@ import React, { memo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
-  ScrollView,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
@@ -134,55 +132,55 @@ export const PostItemModal = memo(function PostItemModal({
       visible={visible}
       animationType="slide"
       presentationStyle="pageSheet"
+      statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={onClose}
     >
       <SafeAreaView
         style={{ backgroundColor: colors.background }}
         className="flex-1"
-        edges={['top', 'bottom']}
+        edges={['top', 'left', 'right']}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          className="flex-1"
+        {/* Header */}
+        <View
+          style={{ borderBottomColor: colors.border }}
+          className="flex-row items-center justify-between px-4 py-3 border-b"
         >
-          {/* Header */}
-          <View
-            style={{ borderBottomColor: colors.border }}
-            className="flex-row items-center justify-between px-4 py-3 border-b"
+          <Pressable hitSlop={8} onPress={onClose}>
+            <Ionicons name="close" size={24} color={colors.textPrimary} />
+          </Pressable>
+
+          <Text
+            style={{ color: colors.textPrimary }}
+            className="text-lg font-bold"
           >
-            <Pressable hitSlop={8} onPress={onClose}>
-              <Ionicons name="close" size={24} color={colors.textPrimary} />
-            </Pressable>
+            Post Lost & Found Item
+          </Text>
 
-            <Text
-              style={{ color: colors.textPrimary }}
-              className="text-lg font-bold"
-            >
-              Post Lost & Found Item
-            </Text>
-
-            <Pressable
-              disabled={isSubmitting}
-              onPress={handleSubmit}
-              style={{
-                backgroundColor: colors.active,
-                opacity: isSubmitting ? 0.6 : 1,
-              }}
-              className="px-4 py-1.5 rounded-full"
-            >
-              {isSubmitting ? (
-                <ActivityIndicator size="small" color={colors.activeText} />
-              ) : (
-                <Text style={{ color: colors.activeText }} className="font-bold text-sm">Publish</Text>
-              )}
-            </Pressable>
-          </View>
-
-          <ScrollView
-            className="flex-1"
-            contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
-            keyboardShouldPersistTaps="handled"
+          <Pressable
+            disabled={isSubmitting}
+            onPress={handleSubmit}
+            style={{
+              backgroundColor: colors.active,
+              opacity: isSubmitting ? 0.6 : 1,
+            }}
+            className="px-4 py-1.5 rounded-full"
           >
+            {isSubmitting ? (
+              <ActivityIndicator size="small" color={colors.activeText} />
+            ) : (
+              <Text style={{ color: colors.activeText }} className="font-bold text-sm">Publish</Text>
+            )}
+          </Pressable>
+        </View>
+
+        <KeyboardAwareScrollView
+          className="flex-1"
+          contentContainerStyle={{ padding: 16, paddingBottom: 60 }}
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
+          bottomOffset={20}
+        >
             {/* 1. Type Switcher: Lost vs Found */}
             <View className="mb-4">
               <Text
@@ -410,8 +408,7 @@ export const PostItemModal = memo(function PostItemModal({
                 </Text>
               )}
             </Pressable>
-          </ScrollView>
-        </KeyboardAvoidingView>
+        </KeyboardAwareScrollView>
       </SafeAreaView>
     </Modal>
   );
