@@ -46,12 +46,14 @@ export const InstitutionPickerModal: React.FC<InstitutionPickerModalProps> = ({
       visible={visible}
       animationType="slide"
       presentationStyle="pageSheet"
+      statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={onClose}
     >
       <SafeAreaView
         style={{ backgroundColor: colors.background }}
         className="flex-1"
-        edges={['top']}
+        edges={['top', 'left', 'right']}
       >
         {/* Header */}
         <View
