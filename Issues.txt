@@ -1,6 +1,8 @@
 Home-page:
     1.use real view count
 
+Two-account:
+    -use master account model or device-linked-count
 
 Profile-page:
     1.don't refresh everytime open the profile page use tanstack query
@@ -22,3 +24,6 @@ For authentication endpoints, you should explicitly test:
 - Large request bodies.
 - Unknown fields.
 - Numbers that exceed expected ranges.
+
+splash-screen:
+    -takes long time
