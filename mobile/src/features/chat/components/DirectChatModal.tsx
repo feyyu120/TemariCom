@@ -5,7 +5,7 @@ import {
   Alert,
   FlatList,
   // expo-image used
-  KeyboardAvoidingView,
+  Keyboard,
   Modal,
   Platform,
   StyleSheet,
@@ -14,7 +14,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { useTheme } from '@/theme';
@@ -56,6 +57,7 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
   const { user: currentUser } = useAuth();
   const { showSystemToast } = useInAppToast();
   const queryClient = useQueryClient();
+  const insets = useSafeAreaInsets();
 
   const [inputText, setInputText] = useState<string>('');
   const [isSending, setIsSending] = useState<boolean>(false);
@@ -68,6 +70,22 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
   const [editingMessage, setEditingMessage] = useState<ChatMessage | null>(null);
   const [forwardedMessage, setForwardedMessage] = useState<ChatMessage | null>(null);
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      () => setIsKeyboardVisible(true)
+    );
+    const hideSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => setIsKeyboardVisible(false)
+    );
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   const flatListRef = useRef<FlatList>(null);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -711,12 +729,14 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
   return (
     <Modal
       visible={isVisible}
+      statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={onClose}
       animationType="slide"
     >
-      <SafeAreaView className="flex-1 bg-background-light dark:bg-background">
+      <SafeAreaView edges={['top', 'left', 'right']} className="flex-1 bg-background-light dark:bg-background">
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
           className="flex-1"
         >
           {/* Header */}
@@ -804,6 +824,8 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
               ref={flatListRef}
               data={messages}
               inverted
+              keyboardDismissMode="on-drag"
+              keyboardShouldPersistTaps="handled"
               keyExtractor={(item, index) => item.id || `msg-${index}`}
               contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 12 }}
               onEndReached={messagesQuery.data?.has_more ? handleLoadOlder : undefined}
@@ -1167,6 +1189,7 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
           <View
             style={[
               styles.inputBarContainer,
+              { paddingBottom: isKeyboardVisible ? 6 : Math.max(insets.bottom, 8) },
               {
                 backgroundColor: colors.background,
                 borderTopColor: colors.border,
