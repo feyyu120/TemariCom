@@ -114,13 +114,7 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
 
       {/* Right Column: Timestamp & Unread Badge */}
       <View className="items-end justify-center min-w-[50px]">
-        <Text
-          className={`text-xs mb-1.5 ${
-            conversation.unread_count > 0
-              ? 'font-semibold text-red-500 dark:text-red-400'
-              : 'text-textSecondary-light dark:text-textSecondary'
-          }`}
-        >
+        <Text className="text-xs mb-1.5 text-textSecondary-light dark:text-textSecondary font-medium">
           {timestamp}
         </Text>
 
