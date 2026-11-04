@@ -1,15 +1,13 @@
 import React, { useState } from 'react';
 import {
   Alert,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
-  ScrollView,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { ItemCondition, MarketplaceCategory, MarketplaceItem } from '../types';
@@ -100,12 +98,11 @@ export function CreateMarketplaceItemModal({
       visible={visible}
       animationType="slide"
       presentationStyle="pageSheet"
+      statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={onClose}
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={{ flex: 1, backgroundColor: colors.background }}
-      >
+      <View style={{ flex: 1, backgroundColor: colors.background }}>
         {/* Header */}
         <View
           style={{
@@ -136,10 +133,12 @@ export function CreateMarketplaceItemModal({
         </View>
 
         {/* Scrollable Form */}
-        <ScrollView
+        <KeyboardAwareScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ padding: 20, paddingBottom: 60 }}
+          contentContainerStyle={{ padding: 20, paddingBottom: Math.max(insets.bottom, 24) + 40 }}
+          keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
+          bottomOffset={20}
         >
           {/* Title */}
           <Text style={{ color: colors.textPrimary }} className="text-xs font-bold uppercase mb-1.5">
@@ -273,9 +272,8 @@ export function CreateMarketplaceItemModal({
             }}
             className="p-3.5 rounded-xl border text-sm mb-6"
           />
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </KeyboardAwareScrollView>
+      </View>
     </Modal>
   );
 }
-
