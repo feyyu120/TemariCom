@@ -197,9 +197,12 @@ export const AnnouncementsModal = memo(function AnnouncementsModal({
       visible={visible}
       animationType="slide"
       transparent={false}
+      statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={onClose}
     >
       <SafeAreaView
+        edges={['top', 'left', 'right']}
         style={{ backgroundColor: colors.background }}
         className="flex-1 bg-background-light dark:bg-background"
       >
