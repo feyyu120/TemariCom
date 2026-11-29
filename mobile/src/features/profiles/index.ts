@@ -1,14 +1,14 @@
 export * from './types';
 export * from './services/profileService';
 export * from './hooks/useProfile';
-export * from './components/ProfileTabs';
 export { default as ProfileHeader } from './components/ProfileHeader';
 export { default as AcademicInfoCards } from './components/AcademicInfoCards';
 export { default as ProfileQuickAccess } from './components/ProfileQuickAccess';
-export { default as ProfileTabs } from './components/ProfileTabs';
+export { default as ProfileTabs, type ProfileTab } from './components/ProfileTabs';
 export { default as EditProfileModal } from './components/EditProfileModal';
 export { default as ProfileSettingsModal } from './components/ProfileSettingsModal';
 export { default as ProfileSkeleton } from './components/ProfileSkeleton';
 export * from './components/PublicProfileModal';
+export { default as ConnectionsScreen } from './screens/ConnectionsScreen';
 export * from './utils/avatarPicker';
 export * from './utils/avatarUrl';

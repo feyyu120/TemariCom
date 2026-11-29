@@ -1,3 +1,5 @@
+import { ConnectionStatus } from '@/features/profiles/types';
+
 export type PostType =
   | 'pdf'
   | 'document'
@@ -77,6 +79,7 @@ export interface LearningMaterial {
   isBookmarkedByMe?: boolean;
   isRepostedByCaller?: boolean;
   isFollowingAuthor?: boolean;
+  connectionStatus?: ConnectionStatus;
   createdAt: string;
   updatedAt: string;
 }

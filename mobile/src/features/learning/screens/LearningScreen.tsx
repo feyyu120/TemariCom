@@ -12,6 +12,7 @@ import { ScreenContainer } from '@/components/common';
 import { TopBar } from '@/components/navigation/TopBar';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { useAuth } from '@/features/auth';
+import { useNotifications } from '@/features/notification';
 import { PublicProfileModal } from '@/features/profiles';
 import {
   Announcement,
@@ -47,6 +48,7 @@ export function LearningScreen() {
   const queryClient = useQueryClient();
   const { colors, isDark } = useTheme();
   const { isAuthenticated, user } = useAuth();
+  const { unreadCount: notificationUnreadCount } = useNotifications();
 
   // Announcements State
   const [announcements, setAnnouncements] = useState<Announcement[]>(MOCK_ANNOUNCEMENTS);
@@ -117,8 +119,9 @@ export function LearningScreen() {
   const createMaterialMutation = useCreateLearningMaterial();
 
   const handleRefresh = useCallback(() => {
-    refetch();
-  }, [refetch]);
+    if (isRefetching || isFetching) return;
+    void refetch();
+  }, [isRefetching, isFetching, refetch]);
 
   const handleOpenDetail = (material: LearningMaterial) => {
     setSelectedMaterial(material);
@@ -182,6 +185,7 @@ export function LearningScreen() {
         <TopBar
           onSearchPress={() => setIsSearchVisible(true)}
           onNotificationsPress={() => router.push('/notifications' as any)}
+          notificationCount={notificationUnreadCount}
         />
 
         {/* Posts Feed FlatList */}
@@ -237,6 +241,7 @@ export function LearningScreen() {
               onAuthorPress={handleAuthorPress}
               onLikePress={() => handleToggleLike(item.id)}
               onBookmarkPress={() => handleToggleBookmark(item.id)}
+              onAuthRequired={() => setIsAuthModalOpen(true)}
               onCommentsPress={() => {
                 setActiveCommentMaterialId(item.id);
                 setActiveCommentMaterialTitle(item.title);
@@ -309,6 +314,7 @@ export function LearningScreen() {
           onPlayVideo={(mat) => {
             handlePlayVideo(mat);
           }}
+          onAuthRequired={() => setIsAuthModalOpen(true)}
         />
 
         {/* In-App Video Player Modal */}

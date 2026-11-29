@@ -12,12 +12,10 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/context/AuthContext';
-import { profileQueryKeys } from '@/features/profiles';
 import { useTheme } from '@/theme';
 import { LearningMaterial } from '../types';
-import { learningApiService } from '../services/learningApiService';
+import { AuthorConnectionButton } from './AuthorConnectionButton';
 
 interface LearningDetailModalProps {
   visible: boolean;
@@ -26,6 +24,7 @@ interface LearningDetailModalProps {
   onToggleLike?: () => void;
   onToggleBookmark?: () => void;
   onPlayVideo?: (material: LearningMaterial) => void;
+  onAuthRequired?: () => void;
 }
 
 export function LearningDetailModal({
@@ -35,14 +34,12 @@ export function LearningDetailModal({
   onToggleLike,
   onToggleBookmark,
   onPlayVideo,
+  onAuthRequired,
 }: LearningDetailModalProps) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const queryClient = useQueryClient();
 
-  const [isFollowing, setIsFollowing] = useState(Boolean(material?.isFollowingAuthor));
-  const [isFollowLoading, setIsFollowLoading] = useState(false);
   const [isImageViewerOpen, setIsImageViewerOpen] = useState(false);
 
   if (!material) return null;
@@ -79,23 +76,7 @@ export function LearningDetailModal({
 
   const authorId = material.author?.id || material.userId;
   const isOwnPost = Boolean(user && user.id && (user.id === authorId || user.id === material.userId));
-  const showFollowButton = !isOwnPost && Boolean(authorId);
-
-  const handleFollowPress = async () => {
-    if (!authorId || isFollowLoading) return;
-    try {
-      setIsFollowLoading(true);
-      const nextState = !isFollowing;
-      setIsFollowing(nextState);
-      const res = await learningApiService.toggleFollowUser(authorId);
-      setIsFollowing(res.following);
-      queryClient.invalidateQueries({ queryKey: profileQueryKeys.me() });
-    } catch {
-      setIsFollowing(!isFollowing);
-    } finally {
-      setIsFollowLoading(false);
-    }
-  };
+  const showConnectButton = !isOwnPost && Boolean(authorId);
 
   const institution = material.institutionName?.trim() || '';
   const department = material.departmentName?.trim() || '';
@@ -329,27 +310,15 @@ export function LearningDetailModal({
                 </View>
               </View>
 
-              {/* Follow Button */}
-              {showFollowButton && (
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  onPress={handleFollowPress}
-                  disabled={isFollowLoading}
-                  style={{
-                    backgroundColor: isFollowing ? colors.surfaceElevated : colors.active,
-                    borderColor: isFollowing ? colors.border : 'transparent',
-                  }}
-                  className="px-3.5 py-1.5 rounded-full border items-center justify-center"
-                >
-                  <Text
-                    style={{
-                      color: isFollowing ? colors.textPrimary : colors.activeText,
-                    }}
-                    className="text-xs font-semibold"
-                  >
-                    {isFollowing ? 'Following' : 'Follow'}
-                  </Text>
-                </TouchableOpacity>
+              {/* Mutual Connect / Friends Button */}
+              {showConnectButton && (
+                <AuthorConnectionButton
+                  authorId={authorId}
+                  authorName={authorName}
+                  status={material.connectionStatus}
+                  onAuthRequired={onAuthRequired}
+                  compact={false}
+                />
               )}
             </View>
 

@@ -5,8 +5,29 @@ import { ENDPOINTS } from '@/services/api/endpoints';
 import { tokenStorage } from '@/services/api/tokenStorage';
 import { ApiResponse } from '@/services/api/types';
 import { uploadToPresignedUrl } from '@/services/storage/imageUploadService';
-import { FullProfileResponse, PresignAvatarResponse, UpdateProfileInput } from '../types';
+import {
+  ConnectionActionResponse,
+  ConnectionRequestDirection,
+  ConnectionStatus,
+  ConnectionStatusResponse,
+  ConnectionsListResponse,
+  ConnectionUserItem,
+  FullProfileResponse,
+  PresignAvatarResponse,
+  UpdateProfileInput,
+} from '../types';
 import { resolveAvatarUrl } from '../utils/avatarUrl';
+
+export function normalizeConnectionStatus(raw?: unknown): ConnectionStatus {
+  switch (raw) {
+    case 'pending_sent':
+    case 'pending_received':
+    case 'connected':
+      return raw;
+    default:
+      return 'none';
+  }
+}
 
 export const EMPTY_PROFILE: FullProfileResponse = {
   user: {
@@ -24,8 +45,11 @@ export const EMPTY_PROFILE: FullProfileResponse = {
   social_counts: {
     followers_count: 0,
     following_count: 0,
+    connections_count: 0,
+    pending_requests_count: 0,
   },
   is_following: false,
+  connection_status: 'none',
   is_own_profile: true,
 };
 
@@ -37,9 +61,43 @@ function normalizeProfile(profile: any): FullProfileResponse {
       profile.user.avatar_url = resolved;
       profile.user.avatar_key = resolved;
     }
+    const sc = profile.social_counts || {};
+    profile.social_counts = {
+      followers_count: Number(sc.followers_count ?? 0),
+      following_count: Number(sc.following_count ?? 0),
+      connections_count: Number(sc.connections_count ?? 0),
+      pending_requests_count: Number(sc.pending_requests_count ?? 0),
+    };
+    profile.connection_status = normalizeConnectionStatus(profile.connection_status);
     return profile as FullProfileResponse;
   }
   return EMPTY_PROFILE;
+}
+
+function normalizeConnectionItems(items: unknown): ConnectionUserItem[] {
+  if (!Array.isArray(items)) return [];
+  return items.map((item: any) => {
+    const rawAvatar = item.avatar_url || item.avatar_key;
+    const resolved = rawAvatar ? resolveAvatarUrl(rawAvatar) : null;
+    return {
+      connection_id: String(item.connection_id || ''),
+      user_id: String(item.user_id || ''),
+      username: item.username ?? null,
+      full_name: item.full_name ?? null,
+      avatar_key: resolved,
+      avatar_url: resolved,
+      bio: item.bio ?? null,
+      is_verified: Boolean(item.is_verified),
+      institution_name: item.institution_name ?? null,
+      department_name: item.department_name ?? null,
+      study_level: item.study_level ?? null,
+      academic_year: item.academic_year ?? null,
+      status: String(item.status || 'pending'),
+      direction: item.direction,
+      created_at: String(item.created_at || new Date().toISOString()),
+      accepted_at: item.accepted_at ?? null,
+    };
+  });
 }
 
 class ProfileService {
@@ -209,6 +267,147 @@ class ProfileService {
       profile: updated,
       key: uploaded.key,
       public_url: finalUrl,
+    };
+  }
+
+  /**
+   * Fetches directional connection status between viewer and target user.
+   */
+  async getConnectionStatus(targetUserId: string): Promise<ConnectionStatusResponse> {
+    const response = await apiClient.get<any>(ENDPOINTS.PROFILE.CONNECTION_STATUS(targetUserId));
+    const raw = response.data as any;
+    const data = raw?.data ?? raw;
+    return {
+      target_user_id: String(data?.target_user_id || targetUserId),
+      status: normalizeConnectionStatus(data?.status),
+      connections_count: Number(data?.connections_count ?? 0),
+      is_connected: Boolean(data?.is_connected),
+    };
+  }
+
+  /**
+   * Sends a mutual connection invitation (or auto-accepts an inverse pending invitation).
+   */
+  async sendConnectionRequest(targetUserId: string): Promise<ConnectionActionResponse> {
+    const response = await apiClient.post<any>(ENDPOINTS.PROFILE.CONNECTION_REQUEST(targetUserId));
+    const raw = response.data as any;
+    const data = raw?.data ?? raw;
+    return {
+      target_user_id: String(data?.target_user_id || targetUserId),
+      status: normalizeConnectionStatus(data?.status),
+      connection_id: data?.connection_id ?? null,
+      connections_count: Number(data?.connections_count ?? 0),
+      my_connections_count: Number(data?.my_connections_count ?? 0),
+    };
+  }
+
+  /**
+   * Accepts an incoming connection invitation from requesterId.
+   */
+  async acceptConnectionRequest(requesterId: string): Promise<ConnectionActionResponse> {
+    const response = await apiClient.post<any>(ENDPOINTS.PROFILE.CONNECTION_ACCEPT(requesterId));
+    const raw = response.data as any;
+    const data = raw?.data ?? raw;
+    return {
+      target_user_id: String(data?.target_user_id || requesterId),
+      status: normalizeConnectionStatus(data?.status),
+      connection_id: data?.connection_id ?? null,
+      connections_count: Number(data?.connections_count ?? 0),
+      my_connections_count: Number(data?.my_connections_count ?? 0),
+    };
+  }
+
+  /**
+   * Declines an incoming connection invitation from requesterId.
+   */
+  async declineConnectionRequest(requesterId: string): Promise<ConnectionActionResponse> {
+    const response = await apiClient.post<any>(ENDPOINTS.PROFILE.CONNECTION_DECLINE(requesterId));
+    const raw = response.data as any;
+    const data = raw?.data ?? raw;
+    return {
+      target_user_id: String(data?.target_user_id || requesterId),
+      status: normalizeConnectionStatus(data?.status),
+      connection_id: data?.connection_id ?? null,
+      connections_count: Number(data?.connections_count ?? 0),
+      my_connections_count: Number(data?.my_connections_count ?? 0),
+    };
+  }
+
+  /**
+   * Cancels an outgoing pending invitation sent to recipientId.
+   */
+  async cancelConnectionRequest(recipientId: string): Promise<ConnectionActionResponse> {
+    const response = await apiClient.delete<any>(ENDPOINTS.PROFILE.CONNECTION_REQUEST(recipientId));
+    const raw = response.data as any;
+    const data = raw?.data ?? raw;
+    return {
+      target_user_id: String(data?.target_user_id || recipientId),
+      status: normalizeConnectionStatus(data?.status),
+      connection_id: data?.connection_id ?? null,
+      connections_count: Number(data?.connections_count ?? 0),
+      my_connections_count: Number(data?.my_connections_count ?? 0),
+    };
+  }
+
+  /**
+   * Removes an accepted mutual connection with targetUserId.
+   */
+  async removeConnection(targetUserId: string): Promise<ConnectionActionResponse> {
+    const response = await apiClient.delete<any>(ENDPOINTS.PROFILE.CONNECTION_REMOVE(targetUserId));
+    const raw = response.data as any;
+    const data = raw?.data ?? raw;
+    return {
+      target_user_id: String(data?.target_user_id || targetUserId),
+      status: normalizeConnectionStatus(data?.status),
+      connection_id: data?.connection_id ?? null,
+      connections_count: Number(data?.connections_count ?? 0),
+      my_connections_count: Number(data?.my_connections_count ?? 0),
+    };
+  }
+
+  /**
+   * Lists accepted mutual connections for the signed-in user or optional target userId.
+   */
+  async listConnections(
+    params: { userId?: string; page?: number; limit?: number } = {}
+  ): Promise<ConnectionsListResponse> {
+    const query: Record<string, any> = {
+      page: params.page ?? 1,
+      limit: params.limit ?? 20,
+    };
+    if (params.userId) query.user_id = params.userId;
+
+    const response = await apiClient.get<any>(ENDPOINTS.PROFILE.CONNECTIONS, { params: query });
+    const raw = response.data as any;
+    const data = raw?.data ?? raw;
+    return {
+      items: normalizeConnectionItems(data?.items),
+      total_count: Number(data?.total_count ?? 0),
+      page: Number(data?.page ?? query.page),
+      limit: Number(data?.limit ?? query.limit),
+      has_more: Boolean(data?.has_more),
+    };
+  }
+
+  /**
+   * Lists incoming or outgoing pending connection invitations for the signed-in user.
+   */
+  async listConnectionRequests(
+    direction: ConnectionRequestDirection = 'incoming',
+    page = 1,
+    limit = 20
+  ): Promise<ConnectionsListResponse> {
+    const response = await apiClient.get<any>(ENDPOINTS.PROFILE.CONNECTION_REQUESTS, {
+      params: { direction, page, limit },
+    });
+    const raw = response.data as any;
+    const data = raw?.data ?? raw;
+    return {
+      items: normalizeConnectionItems(data?.items),
+      total_count: Number(data?.total_count ?? 0),
+      page: Number(data?.page ?? page),
+      limit: Number(data?.limit ?? limit),
+      has_more: Boolean(data?.has_more),
     };
   }
 }

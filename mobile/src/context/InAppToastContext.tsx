@@ -32,6 +32,7 @@ export interface ShowSystemToastParams {
   title: string;
   message: string;
   type?: InAppToastType;
+  avatarUrl?: string;
   onPress?: () => void;
 }
 
@@ -113,12 +114,13 @@ export const InAppToastProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   );
 
   const showSystemToast = useCallback(
-    ({ title, message, type = 'info', onPress }: ShowSystemToastParams) => {
+    ({ title, message, type = 'info', avatarUrl, onPress }: ShowSystemToastParams) => {
       showToast({
         id: `sys-${Date.now()}`,
         type,
         title,
         message,
+        avatarUrl,
         onPress,
       });
     },

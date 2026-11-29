@@ -10,7 +10,7 @@
     "splash": {
       "image": "./assets/images/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#0B0D10"
+      "backgroundColor": "#171A20"
     },
     "newArchEnabled": true,
     "ios": {
@@ -20,7 +20,7 @@
     "android": {
       "package": "com.temaricom.app",
       "adaptiveIcon": {
-        "backgroundColor": "#0B0D10",
+        "backgroundColor": "#171A20",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -35,9 +35,9 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 160,
           "resizeMode": "contain",
-          "backgroundColor": "#0B0D10",
+          "backgroundColor": "#171A20",
           "dark": {
-            "backgroundColor": "#0B0D10"
+            "backgroundColor": "#171A20"
           }
         }
       ],
