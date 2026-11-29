@@ -41,14 +41,8 @@ export interface GoogleAuthRequest {
 
 export interface AuthSessionResponse {
   session_token: string;
-  requires_two_step?: boolean;
   user: User;
   session?: Session;
-}
-
-export interface MessageResponse {
-  success: boolean;
-  message: string;
 }
 
 export interface StoredAccount {
