@@ -33,13 +33,28 @@ type StudentProfileRepository interface {
 	ToggleFollow(ctx context.Context, followerID uuid.UUID, followingID uuid.UUID) (bool, int64, error)
 	IsFollowing(ctx context.Context, followerID uuid.UUID, followingID uuid.UUID) (bool, error)
 	GetFollowersCount(ctx context.Context, userID uuid.UUID) (int64, error)
+	GetConnectionStatus(ctx context.Context, viewerID, targetUserID uuid.UUID) (model.ConnectionStatus, error)
+	GetConnectionsCount(ctx context.Context, userID uuid.UUID) (int64, error)
+	GetPendingConnectionRequestsCount(ctx context.Context, userID uuid.UUID) (int64, error)
+	SendConnectionRequest(ctx context.Context, requesterID, recipientID uuid.UUID) (*ConnectionMutationResult, error)
+	AcceptConnectionRequest(ctx context.Context, recipientID, requesterID uuid.UUID) (*ConnectionMutationResult, error)
+	DeclineConnectionRequest(ctx context.Context, recipientID, requesterID uuid.UUID) (*ConnectionMutationResult, error)
+	CancelConnectionRequest(ctx context.Context, requesterID, recipientID uuid.UUID) (*ConnectionMutationResult, error)
+	RemoveConnection(ctx context.Context, userID, targetUserID uuid.UUID) (*ConnectionMutationResult, error)
+	ListConnections(ctx context.Context, userID uuid.UUID, limit, offset int) ([]dto.ConnectionUserItem, int64, error)
+	ListConnectionRequests(ctx context.Context, userID uuid.UUID, direction string, limit, offset int) ([]dto.ConnectionUserItem, int64, error)
 }
 
 type pgxStudentProfileRepository struct {
-	db *pgxpool.Pool
+	db          *pgxpool.Pool
+	notifWriter NotificationTxWriter
 }
 
 func NewStudentProfileRepository(db *pgxpool.Pool) StudentProfileRepository {
+	return NewStudentProfileRepositoryWithNotifications(db, nil)
+}
+
+func NewStudentProfileRepositoryWithNotifications(db *pgxpool.Pool, notifWriter NotificationTxWriter) StudentProfileRepository {
 	// Auto-ensure institution_name and department_name columns exist in student_profiles
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -50,7 +65,10 @@ func NewStudentProfileRepository(db *pgxpool.Pool) StudentProfileRepository {
 			ADD COLUMN IF NOT EXISTS department_name VARCHAR(200);
 		`)
 	}()
-	return &pgxStudentProfileRepository{db: db}
+	return &pgxStudentProfileRepository{
+		db:          db,
+		notifWriter: notifWriter,
+	}
 }
 
 // ----------------------------------------------------------------------------
@@ -480,9 +498,11 @@ func (r *pgxStudentProfileRepository) getSocialCounts(ctx context.Context, userI
 		FROM user_follows
 		WHERE following_id = $1 OR follower_id = $1;
 	`, userID).Scan(&followersCount, &followingCount)
+	connectionsCount, _ := r.GetConnectionsCount(ctx, userID)
 
 	return model.SocialCounts{
-		FollowersCount: followersCount,
-		FollowingCount: followingCount,
+		FollowersCount:   followersCount,
+		FollowingCount:   followingCount,
+		ConnectionsCount: connectionsCount,
 	}
 }
