@@ -35,7 +35,7 @@ export const TopBar = memo(function TopBar({
   className = '',
   translateY,
 }: TopBarProps) {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const { openDrawer } = useDrawer();
 
   const handleBack = () => {
@@ -54,11 +54,10 @@ export const TopBar = memo(function TopBar({
     }
   };
 
-  const iconColor = isDark ? '#F2F3F5' : '#17191D';
+  const iconColor = colors.iconPrimary;
 
   const topBarContent = (
     <View
-      style={{ backgroundColor: colors.background }}
       className={`w-full h-14 flex-row items-center justify-between px-4 bg-background-light dark:bg-background ${className}`}
     >
       {/* Left Area: Menu button + Title */}
@@ -94,7 +93,6 @@ export const TopBar = memo(function TopBar({
           }
         >
           <Text
-            style={{ color: colors.textPrimary }}
             className="text-xl font-bold tracking-tight text-textPrimary-light dark:text-textPrimary"
           >
             {title}

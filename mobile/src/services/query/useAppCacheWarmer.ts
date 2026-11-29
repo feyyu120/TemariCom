@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth';
 import { profileQueryKeys, profileService } from '@/features/profiles';
 import { chatQueryKeys } from '@/features/chat';
+import { notificationQueryKeys } from '@/features/notification';
 import { learningQueryKeys, learningApiService } from '@/features/learning';
 
 /**
@@ -34,6 +35,10 @@ export function useAppCacheWarmer() {
       if (prevUserIdRef.current !== null && newUserId === null) {
         queryClient.removeQueries({ queryKey: profileQueryKeys.all });
         queryClient.removeQueries({ queryKey: chatQueryKeys.all });
+        queryClient.removeQueries({ queryKey: notificationQueryKeys.all });
+        queryClient.removeQueries({ queryKey: ['learning', 'author-connection'] });
+      } else if (prevUserIdRef.current !== null && newUserId !== null) {
+        queryClient.invalidateQueries({ queryKey: ['learning', 'author-connection'] });
       }
       prevUserIdRef.current = newUserId;
     }

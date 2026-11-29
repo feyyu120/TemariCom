@@ -1,5 +1,6 @@
 import { apiClient } from '@/services/api/apiClient';
 import { ENDPOINTS } from '@/services/api/endpoints';
+import { normalizeConnectionStatus } from '@/features/profiles/services/profileService';
 import { uploadToPresignedUrl } from '@/services/storage/imageUploadService';
 import {
   LearningMaterial,
@@ -56,6 +57,7 @@ function mapBackendMaterial(item: any): LearningMaterial {
     isLikedByCaller: Boolean(item.is_liked_by_caller ?? item.isLikedByCaller),
     isBookmarkedByMe: Boolean(item.is_bookmarked_by_me ?? item.isBookmarkedByMe),
     isFollowingAuthor: Boolean(item.is_following_author ?? item.isFollowingAuthor),
+    connectionStatus: normalizeConnectionStatus(item.connection_status ?? item.connectionStatus),
     createdAt: item.created_at || item.createdAt || new Date().toISOString(),
     updatedAt: item.updated_at || item.updatedAt || new Date().toISOString(),
   };

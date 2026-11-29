@@ -15,11 +15,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
+import { useRouter } from 'expo-router';
 
 import { useTheme } from '@/theme';
 import { useAuth } from '@/features/auth';
 import { profileService } from '../services/profileService';
-import { profileQueryKeys } from '../hooks/useProfile';
+import { profileQueryKeys, useConnectionMutation } from '../hooks/useProfile';
 import { resolveAvatarUrl } from '../utils/avatarUrl';
 import { AcademicInfoCards } from './AcademicInfoCards';
 import ProfileSkeleton from './ProfileSkeleton';
@@ -47,6 +48,7 @@ export const PublicProfileModal = memo(function PublicProfileModal({
   onPostPress,
   onAuthRequired,
 }: PublicProfileModalProps) {
+  const router = useRouter();
   const { colors, isDark } = useTheme();
   const { user: currentUser, isAuthenticated } = useAuth();
 
@@ -54,6 +56,7 @@ export const PublicProfileModal = memo(function PublicProfileModal({
   const [isCreatingChat, setIsCreatingChat] = useState(false);
   const [activeConversation, setActiveConversation] = useState<Conversation | null>(null);
   const [isChatOpen, setIsChatOpen] = useState(false);
+  const connectionMutation = useConnectionMutation();
 
   // 1. Fetch real user profile from backend
   const {
@@ -84,6 +87,7 @@ export const PublicProfileModal = memo(function PublicProfileModal({
   const isRefreshing = isProfileRefetching || isPostsRefetching;
 
   const handleRefresh = async () => {
+    if (isRefreshing) return;
     await Promise.all([refetchProfile(), refetchPosts()]);
   };
 
@@ -151,6 +155,9 @@ export const PublicProfileModal = memo(function PublicProfileModal({
   const user = profileData?.user;
   const studentProfile = profileData?.student_profile;
   const socialCounts = profileData?.social_counts;
+  const connectionStatus = profileData?.connection_status ?? 'none';
+  const connectionsCount = Number(socialCounts?.connections_count ?? 0);
+  const isOwnViewedProfile = Boolean(currentUser?.id && userId && currentUser.id === userId);
 
   const rawAvatar = user?.avatar_url || user?.avatar_key;
   const resolvedAvatar = resolveAvatarUrl(rawAvatar);
@@ -160,6 +167,48 @@ export const PublicProfileModal = memo(function PublicProfileModal({
     (user?.username ? `@${user.username}` : user?.email ? user.email.split('@')[0] : 'Campus Student');
 
   const bioText = user?.bio || '';
+
+  const handleConnectionAction = async (
+    action: 'send' | 'accept' | 'decline' | 'cancel' | 'remove'
+  ) => {
+    if (!isAuthenticated || !currentUser?.id) {
+      if (onAuthRequired) {
+        onAuthRequired();
+      } else {
+        Alert.alert('Sign In Required', 'Please sign in to connect with campus students.');
+      }
+      return;
+    }
+    if (!userId || connectionMutation.isPending) return;
+
+    if (action === 'remove') {
+      Alert.alert(
+        'Remove Connection',
+        `Remove ${displayName} from your connections?`,
+        [
+          { text: 'Keep Friends', style: 'cancel' },
+          {
+            text: 'Remove',
+            style: 'destructive',
+            onPress: () => {
+              void connectionMutation
+                .mutateAsync({ action: 'remove', targetUserId: userId })
+                .catch((err: any) =>
+                  Alert.alert('Error', err?.message || 'Could not remove connection.')
+                );
+            },
+          },
+        ]
+      );
+      return;
+    }
+
+    try {
+      await connectionMutation.mutateAsync({ action, targetUserId: userId });
+    } catch (err: any) {
+      Alert.alert('Connection Update Failed', err?.message || 'Please try again.');
+    }
+  };
 
   const formatCount = (count?: number) => {
     if (!count) return '0';
@@ -257,67 +306,32 @@ export const PublicProfileModal = memo(function PublicProfileModal({
             </View>
           ) : (
             <>
-              {/* Profile Hero Section (Matches Reference Screenshot) */}
+              {/* Profile Hero Section */}
               <View className="items-center px-4 pt-4 pb-2">
-                {/* Followers, Centered Large Avatar, Following */}
-                <View className="w-full flex-row items-center justify-between px-6 mb-3">
-                  {/* Followers */}
-                  <View className="items-center min-w-[70px]">
-                    <Text
-                      style={{ color: colors.textPrimary }}
-                      className="text-2xl font-black tracking-tight"
-                    >
-                      {formatCount(socialCounts?.followers_count)}
-                    </Text>
-                    <Text
-                      style={{ color: colors.textSecondary }}
-                      className="text-xs font-medium mt-0.5"
-                    >
-                      Followers
-                    </Text>
-                  </View>
-
-                  {/* Centered Large Circular Avatar */}
-                  <View className="relative mx-2">
-                    <View
-                      style={{
-                        borderColor: colors.border,
-                        backgroundColor: colors.surfaceElevated,
-                      }}
-                      className="w-28 h-28 rounded-full border-2 overflow-hidden items-center justify-center shadow-sm"
-                    >
-                      {resolvedAvatar ? (
-                        <Image
-                          source={{ uri: resolvedAvatar }}
-                          style={{ width: '100%', height: '100%' }}
-                          contentFit="cover"
-                          transition={200}
-                        />
-                      ) : (
-                        <Text
-                          style={{ color: colors.textSecondary }}
-                          className="text-3xl font-extrabold"
-                        >
-                          {displayName.charAt(0).toUpperCase()}
-                        </Text>
-                      )}
-                    </View>
-                  </View>
-
-                  {/* Following */}
-                  <View className="items-center min-w-[70px]">
-                    <Text
-                      style={{ color: colors.textPrimary }}
-                      className="text-2xl font-black tracking-tight"
-                    >
-                      {formatCount(socialCounts?.following_count)}
-                    </Text>
-                    <Text
-                      style={{ color: colors.textSecondary }}
-                      className="text-xs font-medium mt-0.5"
-                    >
-                      Following
-                    </Text>
+                {/* Centered Large Circular Avatar */}
+                <View className="items-center justify-center mb-3">
+                  <View
+                    style={{
+                      borderColor: colors.border,
+                      backgroundColor: colors.surfaceElevated,
+                    }}
+                    className="w-28 h-28 rounded-full border-2 overflow-hidden items-center justify-center shadow-sm"
+                  >
+                    {resolvedAvatar ? (
+                      <Image
+                        source={{ uri: resolvedAvatar }}
+                        style={{ width: '100%', height: '100%' }}
+                        contentFit="cover"
+                        transition={200}
+                      />
+                    ) : (
+                      <Text
+                        style={{ color: colors.textSecondary }}
+                        className="text-3xl font-extrabold"
+                      >
+                        {displayName.charAt(0).toUpperCase()}
+                      </Text>
+                    )}
                   </View>
                 </View>
 
@@ -336,6 +350,140 @@ export const PublicProfileModal = memo(function PublicProfileModal({
                       color="#10B981"
                       style={{ marginLeft: 6 }}
                     />
+                  )}
+                </View>
+
+                {/* Mutual Connection Count & Action */}
+                <View className="flex-row items-center justify-center flex-wrap gap-2 mt-2.5">
+                  <Pressable
+                    onPress={() => {
+                      if (!userId || !isAuthenticated) return;
+                      onClose();
+                      router.push(`/connections?userId=${encodeURIComponent(userId)}&tab=connections` as any);
+                    }}
+                    style={{
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
+                    }}
+                    className="flex-row items-center px-3.5 py-1.5 rounded-full border active:opacity-75"
+                    accessibilityRole="button"
+                    accessibilityLabel={`${formatCount(connectionsCount)} ${connectionsCount === 1 ? 'Connection' : 'Connections'}`}
+                  >
+                    <Ionicons
+                      name="people-outline"
+                      size={14}
+                      color={colors.iconPrimary}
+                      style={{ marginRight: 6 }}
+                    />
+                    <Text
+                      style={{ color: colors.textPrimary }}
+                      className="text-xs font-extrabold mr-1"
+                    >
+                      {formatCount(connectionsCount)}
+                    </Text>
+                    <Text
+                      style={{ color: colors.textSecondary }}
+                      className="text-xs font-medium"
+                    >
+                      {connectionsCount === 1 ? 'Connection' : 'Connections'}
+                    </Text>
+                  </Pressable>
+
+                  {!isOwnViewedProfile && userId && (
+                    connectionStatus === 'pending_received' ? (
+                      <View className="flex-row items-center gap-2">
+                        <Pressable
+                          onPress={() => void handleConnectionAction('accept')}
+                          disabled={connectionMutation.isPending}
+                          style={{ backgroundColor: colors.active }}
+                          className="px-4 py-1.5 rounded-full active:opacity-80"
+                        >
+                          <Text style={{ color: colors.activeText }} className="text-xs font-bold">
+                            Accept
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => void handleConnectionAction('decline')}
+                          disabled={connectionMutation.isPending}
+                          style={{
+                            backgroundColor: colors.surface,
+                            borderColor: colors.border,
+                          }}
+                          className="px-3.5 py-1.5 rounded-full border active:opacity-75"
+                        >
+                          <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold">
+                            Decline
+                          </Text>
+                        </Pressable>
+                      </View>
+                    ) : (
+                      <Pressable
+                        onPress={() =>
+                          void handleConnectionAction(
+                            connectionStatus === 'connected'
+                              ? 'remove'
+                              : connectionStatus === 'pending_sent'
+                              ? 'cancel'
+                              : 'send'
+                          )
+                        }
+                        disabled={connectionMutation.isPending}
+                        style={{
+                          backgroundColor:
+                            connectionStatus === 'none'
+                              ? colors.active
+                              : colors.surfaceElevated,
+                          borderColor:
+                            connectionStatus === 'none' ? 'transparent' : colors.border,
+                        }}
+                        className="flex-row items-center px-4 py-1.5 rounded-full border active:opacity-80"
+                      >
+                        {connectionMutation.isPending ? (
+                          <ActivityIndicator
+                            size="small"
+                            color={
+                              connectionStatus === 'none'
+                                ? colors.activeText
+                                : colors.textPrimary
+                            }
+                          />
+                        ) : (
+                          <>
+                            <Ionicons
+                              name={
+                                connectionStatus === 'connected'
+                                  ? 'people'
+                                  : connectionStatus === 'pending_sent'
+                                  ? 'time-outline'
+                                  : 'person-add-outline'
+                              }
+                              size={14}
+                              color={
+                                connectionStatus === 'none'
+                                  ? colors.activeText
+                                  : colors.textPrimary
+                              }
+                              style={{ marginRight: 5 }}
+                            />
+                            <Text
+                              style={{
+                                color:
+                                  connectionStatus === 'none'
+                                    ? colors.activeText
+                                    : colors.textPrimary,
+                              }}
+                              className="text-xs font-bold"
+                            >
+                              {connectionStatus === 'connected'
+                                ? 'Friends'
+                                : connectionStatus === 'pending_sent'
+                                ? 'Requested'
+                                : 'Connect'}
+                            </Text>
+                          </>
+                        )}
+                      </Pressable>
+                    )
                   )}
                 </View>
 
@@ -410,7 +558,7 @@ export const PublicProfileModal = memo(function PublicProfileModal({
                       style={{ color: colors.textSecondary }}
                       className="text-xs font-medium mt-2 text-center"
                     >
-                      This student hasn't published any study materials yet.
+                      This student hasn&apos;t published any study materials yet.
                     </Text>
                   </View>
                 ) : (

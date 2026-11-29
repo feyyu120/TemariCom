@@ -1,12 +1,10 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Image, Share, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/context/AuthContext';
-import { profileQueryKeys } from '@/features/profiles';
 import { useTheme } from '@/theme';
 import { LearningMaterial } from '../types';
-import { learningApiService } from '../services/learningApiService';
+import { AuthorConnectionButton } from './AuthorConnectionButton';
 
 interface LearningMaterialCardProps {
   material: LearningMaterial;
@@ -16,6 +14,7 @@ interface LearningMaterialCardProps {
   onBookmarkPress?: () => void;
   onCommentsPress?: () => void;
   onSharePress?: () => void;
+  onAuthRequired?: () => void;
   commentsCount?: number;
 }
 
@@ -27,13 +26,11 @@ export function LearningMaterialCard({
   onBookmarkPress,
   onCommentsPress,
   onSharePress,
+  onAuthRequired,
   commentsCount,
 }: LearningMaterialCardProps) {
   const { colors, isDark } = useTheme();
   const { user } = useAuth();
-
-  const [isFollowing, setIsFollowing] = useState(Boolean(material.isFollowingAuthor));
-  const [isFollowLoading, setIsFollowLoading] = useState(false);
 
   const isVideo = material.postType === 'video';
   const isPdf = material.postType === 'pdf' || material.postType === 'document';
@@ -74,26 +71,9 @@ export function LearningMaterialCard({
     (material.author?.username?.trim() ? `@${material.author.username.trim()}` : '');
   const authorInitial = authorName ? authorName.replace(/^@/, '').charAt(0).toUpperCase() : 'U';
 
-  const queryClient = useQueryClient();
   const authorId = material.author?.id || material.userId;
   const isOwnPost = Boolean(user && user.id && (user.id === authorId || user.id === material.userId));
-  const showFollowButton = !isOwnPost && Boolean(authorId);
-
-  const handleFollowPress = async () => {
-    if (!authorId || isFollowLoading) return;
-    try {
-      setIsFollowLoading(true);
-      const nextState = !isFollowing;
-      setIsFollowing(nextState);
-      const res = await learningApiService.toggleFollowUser(authorId);
-      setIsFollowing(res.following);
-      queryClient.invalidateQueries({ queryKey: profileQueryKeys.me() });
-    } catch {
-      setIsFollowing(!isFollowing);
-    } finally {
-      setIsFollowLoading(false);
-    }
-  };
+  const showConnectButton = !isOwnPost && Boolean(authorId);
 
   const handleAuthorPress = () => {
     if (authorId && onAuthorPress) {
@@ -307,27 +287,15 @@ export function LearningMaterialCard({
             </View>
           </TouchableOpacity>
 
-          {/* Follow Button */}
-          {showFollowButton && (
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={handleFollowPress}
-              disabled={isFollowLoading}
-              style={{
-                backgroundColor: isFollowing ? colors.surfaceElevated : colors.active,
-                borderColor: isFollowing ? colors.border : 'transparent',
-              }}
-              className="px-3 py-1 rounded-full border items-center justify-center ml-2"
-            >
-              <Text
-                style={{
-                  color: isFollowing ? colors.textPrimary : colors.activeText,
-                }}
-                className="text-[11px] font-semibold"
-              >
-                {isFollowing ? 'Following' : 'Follow'}
-              </Text>
-            </TouchableOpacity>
+          {/* Mutual Connect / Friends Button */}
+          {showConnectButton && (
+            <AuthorConnectionButton
+              authorId={authorId}
+              authorName={authorName}
+              status={material.connectionStatus}
+              onAuthRequired={onAuthRequired}
+              compact
+            />
           )}
         </View>
 

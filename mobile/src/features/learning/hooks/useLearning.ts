@@ -1,5 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { profileQueryKeys } from '@/features/profiles/hooks/useProfile';
+import {
+  profileQueryKeys,
+  syncAuthorConnectionState,
+  syncConnectionCaches,
+} from '@/features/profiles/hooks/useProfile';
+import { profileService } from '@/features/profiles/services/profileService';
 import { learningApiService } from '@/features/learning/services/learningApiService';
 import { LearningMaterial, ListLearningMaterialsFilter } from '@/features/learning/types';
 
@@ -25,17 +30,32 @@ export const learningQueryKeys = {
     },
   ] as const,
   detail: (id: string) => [...learningQueryKeys.all, 'detail', id] as const,
+  authorConnection: (authorId: string) =>
+    [...learningQueryKeys.all, 'author-connection', authorId] as const,
 };
 
 /**
  * Hook to retrieve learning materials with TanStack Query caching.
  */
 export function useLearningMaterials(filter: ListLearningMaterialsFilter = {}) {
+  const queryClient = useQueryClient();
   const queryKey = learningQueryKeys.list(filter);
 
   const query = useQuery<LearningMaterial[]>({
     queryKey,
-    queryFn: () => learningApiService.getMaterials(filter),
+    queryFn: async () => {
+      const items = await learningApiService.getMaterials(filter);
+      items.forEach((m) => {
+        const authorId = m.author?.id || m.userId;
+        if (authorId && m.connectionStatus) {
+          queryClient.setQueryData(
+            learningQueryKeys.authorConnection(authorId),
+            m.connectionStatus
+          );
+        }
+      });
+      return items;
+    },
     staleTime: 60_000,
     gcTime: 10 * 60_000,
     refetchOnWindowFocus: false,
@@ -221,6 +241,55 @@ export function useCreateLearningMaterial() {
         queryKey: profileQueryKeys.me(),
         refetchType: 'all',
       });
+    },
+  });
+}
+
+/**
+ * Coordinates mutual connection actions (Connect / Cancel Request / Accept / Remove Friend)
+ * from material cards/modals and keeps learning feeds + profile caches synchronized.
+ */
+export function useMaterialConnectionAction() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (params: {
+      authorId: string;
+      action: 'send' | 'accept' | 'cancel' | 'remove';
+    }) => {
+      switch (params.action) {
+        case 'send':
+          return profileService.sendConnectionRequest(params.authorId);
+        case 'accept':
+          return profileService.acceptConnectionRequest(params.authorId);
+        case 'cancel':
+          return profileService.cancelConnectionRequest(params.authorId);
+        case 'remove':
+          return profileService.removeConnection(params.authorId);
+      }
+    },
+    onSuccess: (result) => {
+      syncConnectionCaches(queryClient, result);
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+    },
+    onError: async (err: any, vars) => {
+      const httpStatus = err?.status;
+      if (httpStatus !== 404 && httpStatus !== 409) {
+        return;
+      }
+
+      // Only reconcile the affected author's connection status on 404/409 race conflicts.
+      try {
+        const latest = await profileService.getConnectionStatus(vars.authorId);
+        syncAuthorConnectionState(
+          queryClient,
+          vars.authorId,
+          latest.status,
+          latest.connections_count
+        );
+      } catch {
+        queryClient.invalidateQueries({ queryKey: profileQueryKeys.user(vars.authorId) });
+      }
     },
   });
 }

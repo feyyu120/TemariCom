@@ -41,6 +41,14 @@ module.exports = {
           DEFAULT: "#6F7582",
           light: "#7F8794",
         },
+        iconPrimary: {
+          DEFAULT: "#E6E9EE",
+          light: "#1A1D24",
+        },
+        iconSecondary: {
+          DEFAULT: "#9DA3AF",
+          light: "#5A616D",
+        },
         // Interaction / Selected (Used across both modes)
         active: {
           DEFAULT: "#1D2B53", // Primary interaction accent

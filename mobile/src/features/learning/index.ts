@@ -6,6 +6,7 @@ export * from './components/LearningSearchBar';
 export * from './components/LearningCategoryPills';
 export * from './components/RecommendedCarousel';
 export * from './components/LearningMaterialCard';
+export * from './components/AuthorConnectionButton';
 export * from './components/LearningCardSkeleton';
 export * from './components/LearningDetailModal';
 export * from './components/LearningVideoPlayerModal';

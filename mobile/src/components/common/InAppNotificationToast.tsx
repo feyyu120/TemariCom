@@ -18,6 +18,8 @@ export type InAppToastType =
   | 'like'
   | 'comment'
   | 'follow'
+  | 'connection_request'
+  | 'connection_accepted'
   | 'system'
   | 'info'
   | 'success'
@@ -147,9 +149,16 @@ export const InAppNotificationToast: React.FC<InAppNotificationToastProps> = ({
           </View>
         );
       case 'follow':
+      case 'connection_request':
+        return (
+          <View style={[styles.badgeContainer, { backgroundColor: '#1D2B53' }]}>
+            <Ionicons name="person-add" size={9} color="#FFFFFF" />
+          </View>
+        );
+      case 'connection_accepted':
         return (
           <View style={[styles.badgeContainer, { backgroundColor: '#10B981' }]}>
-            <Ionicons name="person-add" size={9} color="#FFFFFF" />
+            <Ionicons name="people" size={9} color="#FFFFFF" />
           </View>
         );
       case 'chat':
