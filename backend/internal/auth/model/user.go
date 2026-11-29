@@ -28,7 +28,6 @@ const (
 )
 
 // User represents a user account in PostgreSQL.
-// PasswordHash is optional and used only when two-step verification is enabled.
 type User struct {
 	ID            uuid.UUID     `json:"id" db:"id"`
 	GoogleID      *string       `json:"google_id,omitempty" db:"google_id"`
@@ -39,7 +38,6 @@ type User struct {
 	AvatarKey     *string       `json:"avatar_key,omitempty" db:"avatar_key"`
 	Bio           *string       `json:"bio,omitempty" db:"bio"`
 	IsVerified    bool          `json:"is_verified" db:"is_verified"`
-	PasswordHash  *string       `json:"-" db:"password_hash"`
 	AccountStatus AccountStatus `json:"account_status" db:"account_status"`
 	LastLoginAt   *time.Time    `json:"last_login_at,omitempty" db:"last_login_at"`
 	LastLoginIP   *netip.Addr   `json:"last_login_ip,omitempty" db:"last_login_ip"`
@@ -61,12 +59,4 @@ type UserRole struct {
 	RoleID     uuid.UUID  `json:"role_id" db:"role_id"`
 	AssignedAt time.Time  `json:"assigned_at" db:"assigned_at"`
 	AssignedBy *uuid.UUID `json:"assigned_by,omitempty" db:"assigned_by"`
-}
-
-// UserSecurity stores optional two-step verification settings for a user.
-type UserSecurity struct {
-	UserID         uuid.UUID `json:"user_id" db:"user_id"`
-	TwoStepEnabled bool      `json:"two_step_enabled" db:"two_step_enabled"`
-	CreatedAt      time.Time `json:"created_at" db:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at" db:"updated_at"`
 }
