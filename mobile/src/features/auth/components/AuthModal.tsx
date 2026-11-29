@@ -1,13 +1,14 @@
 import React from 'react';
 import { Modal } from 'react-native';
 import { useRouter } from 'expo-router';
-import { GoogleLoginScreen } from '../screens/GoogleLoginScreen';
+import { GoogleLoginScreen } from '@/features/auth/screens/GoogleLoginScreen';
+import { AuthSessionResponse } from '@/features/auth/types';
 
 export interface AuthModalProps {
   visible: boolean;
-  initialStep?: any; // Kept optional for backward compatibility
+  initialStep?: string; // Kept optional for backward compatibility
   onClose: () => void;
-  onSuccess?: (session?: any, isRegistration?: boolean) => void;
+  onSuccess?: (session?: AuthSessionResponse, isRegistration?: boolean) => void;
 }
 
 export function AuthModal({
@@ -17,15 +18,17 @@ export function AuthModal({
 }: AuthModalProps) {
   const router = useRouter();
 
-  const handleAuthComplete = () => {
+  const handleAuthComplete = (session: AuthSessionResponse) => {
+    const needsProfileSetup = !session?.user?.username?.trim();
     onClose();
     if (onSuccess) {
-      onSuccess(undefined, true);
+      onSuccess(session, needsProfileSetup);
     }
-    // As requested: user chooses email, authenticates, and is directed to profile edit/setup page!
-    setTimeout(() => {
-      router.push('/(tabs)/profile?setup=true');
-    }, 150);
+    if (needsProfileSetup) {
+      setTimeout(() => {
+        router.push('/(tabs)/profile?setup=true');
+      }, 150);
+    }
   };
 
   return (
@@ -35,10 +38,12 @@ export function AuthModal({
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
-      <GoogleLoginScreen
-        onSuccess={handleAuthComplete}
-        onClose={onClose}
-      />
+      {visible ? (
+        <GoogleLoginScreen
+          onSuccess={handleAuthComplete}
+          onClose={onClose}
+        />
+      ) : null}
     </Modal>
   );
 }
