@@ -96,12 +96,12 @@ export const ProfileSettingsModal = memo(function ProfileSettingsModal({
     heading: 'Security & Access Control',
     icon: 'lock-closed-outline',
     description:
-      'Manage credential authentication, connected devices, and student account safety protocols.',
+      'Manage Google identity authentication, active sessions, and student account safety.',
     points: [
-      { label: 'Authentication Mode', value: 'Phone / Email OTP', status: 'Active' },
+      { label: 'Authentication Mode', value: 'Google OIDC + Opaque Session', status: 'Active' },
       { label: 'Active Sessions', value: 'Current Mobile Device', status: '1 Device' },
-      { label: 'Two-Factor Safety', value: 'SMS / Email Verification', status: 'Enabled' },
-      { label: 'Login Alerts', value: 'Instant Security Alerts', status: 'Active' },
+      { label: 'Identity Verification', value: 'Verified Google Account', status: 'Active' },
+      { label: 'Session Storage', value: 'Encrypted SecureStore', status: 'Protected' },
     ],
     footerNote:
       'Biometric authentication (fingerprint/face) and multi-device session revocation are scheduled for the next release.',
