@@ -128,6 +128,7 @@ type LearningMaterialResponse struct {
 	IsLikedByCaller   bool                   `json:"is_liked_by_caller"`
 	IsBookmarkedByMe  bool                   `json:"is_bookmarked_by_me"`
 	IsFollowingAuthor bool                   `json:"is_following_author"`
+	ConnectionStatus  string                 `json:"connection_status"`
 	CreatedAt         time.Time              `json:"created_at"`
 	UpdatedAt         time.Time              `json:"updated_at"`
 }
