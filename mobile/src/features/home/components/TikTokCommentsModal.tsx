@@ -4,7 +4,6 @@ import {
   Alert,
   FlatList,
   Keyboard,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -14,8 +13,9 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { UserAvatar } from '@/components/common/UserAvatar';
 import { VerificationBadge } from '@/components/common/VerificationBadge';
@@ -271,7 +271,7 @@ export const TikTokCommentsModal: React.FC<TikTokCommentsModalProps> = memo(
               hitSlop={10}
               className="items-center justify-start pt-1 pl-1 active:opacity-60"
             >
-              <Ionicons
+              <MaterialCommunityIcons
                 name={item.isLiked ? 'heart' : 'heart-outline'}
                 size={16}
                 color={item.isLiked ? '#EF4444' : colors.textSecondary}
@@ -300,10 +300,12 @@ export const TikTokCommentsModal: React.FC<TikTokCommentsModalProps> = memo(
         visible={visible}
         animationType="slide"
         transparent
+        statusBarTranslucent
+        navigationBarTranslucent
         onRequestClose={onClose}
       >
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          behavior="padding"
           style={styles.keyboardAvoidingView}
         >
           {/* Dimmed backdrop area (tappable to dismiss) */}

@@ -1,11 +1,13 @@
 import { ENV } from '@/config/env';
-import { tokenStorage } from './tokenStorage';
-import { ApiError, ApiResponse, RequestOptions } from './types';
+import { tokenStorage } from '@/services/api/tokenStorage';
+import { ApiError, ApiResponse, RequestOptions } from '@/services/api/types';
+
+const DEFAULT_TIMEOUT_MS = 15_000;
 
 // Module‑scoped state
 let baseUrl: string = ENV.API_BASE_URL.replace(/\/+$/, '');
 
-type UnauthorizedListener = () => void;
+type UnauthorizedListener = (failedToken?: string | null) => void;
 let unauthorizedListener: UnauthorizedListener | null = null;
 
 /**
@@ -92,6 +94,9 @@ export async function request<T = any>(
   const {
     params,
     requiresAuth = true,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    skipUnauthorizedHandler = false,
+    signal: externalSignal,
     headers: customHeaders = {},
     ...fetchOptions
   } = options;
@@ -126,19 +131,64 @@ export async function request<T = any>(
     delete headers['Content-Type'];
   }
 
-  // 3. Inject Bearer token if needed
+  // 3. Inject Bearer token if needed (preserve explicit Authorization header if provided)
+  let requestAuthToken: string | null = null;
   if (requiresAuth) {
-    const token = await tokenStorage.getSessionToken();
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
+    const existingAuthHeader = headers['Authorization'] || headers['authorization'];
+    if (existingAuthHeader && existingAuthHeader.startsWith('Bearer ')) {
+      requestAuthToken = existingAuthHeader.slice('Bearer '.length).trim();
+    } else {
+      let token: string | null = null;
+      try {
+        token = await tokenStorage.getSessionToken();
+      } catch {
+        token = null;
+      }
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+        requestAuthToken = token;
+      }
     }
   }
 
-  // 4. Execute fetch
-  try {
-    const response = await fetch(url, { ...fetchOptions, headers });
+  // 4. Attach AbortController timeout when no external signal is provided (or combine with external signal)
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  let didTimeout = false;
+  let requestSignal: AbortSignal | undefined = externalSignal ?? undefined;
+  let cleanupExternalAbort: (() => void) | undefined;
 
-    // 5. Parse response body
+  if (typeof AbortController !== 'undefined' && timeoutMs > 0) {
+    if (!externalSignal) {
+      const controller = new AbortController();
+      requestSignal = controller.signal;
+      timeoutId = setTimeout(() => {
+        didTimeout = true;
+        controller.abort();
+      }, timeoutMs);
+    } else if (!externalSignal.aborted) {
+      const controller = new AbortController();
+      requestSignal = controller.signal;
+      const onExternalAbort = () => controller.abort();
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+      cleanupExternalAbort = () => {
+        externalSignal.removeEventListener('abort', onExternalAbort);
+      };
+      timeoutId = setTimeout(() => {
+        didTimeout = true;
+        controller.abort();
+      }, timeoutMs);
+    }
+  }
+
+  // 5. Execute fetch
+  try {
+    const response = await fetch(url, {
+      ...fetchOptions,
+      headers,
+      signal: requestSignal,
+    });
+
+    // 6. Parse response body
     let rawData: any = null;
     const contentType = response.headers.get('content-type');
     if (contentType && contentType.includes('application/json')) {
@@ -148,10 +198,10 @@ export async function request<T = any>(
       rawData = text ? { message: text } : {};
     }
 
-    // 6. Handle HTTP errors
+    // 7. Handle HTTP errors
     if (!response.ok) {
-      if (response.status === 401 && requiresAuth) {
-        unauthorizedListener?.();
+      if (response.status === 401 && requiresAuth && !skipUnauthorizedHandler) {
+        unauthorizedListener?.(requestAuthToken);
       }
 
       const errorData = rawData as any;
@@ -187,7 +237,7 @@ export async function request<T = any>(
       throw new ApiError(userFacingMessage, response.status, errorData);
     }
 
-    // 7. Unwrap standard Go backend envelope
+    // 8. Unwrap standard Go backend envelope
     const payload =
       rawData && typeof rawData === 'object' && 'data' in rawData && rawData.data !== undefined
         ? rawData.data
@@ -208,11 +258,18 @@ export async function request<T = any>(
 
     let userMessage =
       'Unable to connect to server. Please check your internet connection and try again.';
-    if (error?.name === 'AbortError') {
+    if (didTimeout || (error?.name === 'AbortError' && !externalSignal?.aborted)) {
       userMessage = 'Connection timed out. Please try again.';
+    } else if (error?.name === 'AbortError') {
+      userMessage = 'Request was cancelled.';
     }
 
     throw new ApiError(userMessage, 0);
+  } finally {
+    if (timeoutId !== undefined) {
+      clearTimeout(timeoutId);
+    }
+    cleanupExternalAbort?.();
   }
 }
 

@@ -22,9 +22,9 @@ TemariCom's authentication architecture is migrating to a **mobile-first, fricti
 6. The mobile app passes the Google ID token to the TemariCom backend API (`POST /api/v1/auth/google`).
 7. The backend validates the ID token signature against Google's public certs (`https://www.googleapis.com/oauth2/v3/certs` / Google token info endpoint).
 8. **User Provisioning / Login:**
-   - If user exists by Google Subject ID or verified email: backend issues session tokens (access token + refresh token) and signs the user in immediately.
+   - If user exists by Google Subject ID or verified email: backend issues an opaque session token (`session_token`, stored as a SHA-256 hash in PostgreSQL) and signs the user in immediately.
    - If user does not exist: backend provisions a new user record with `account_status: 'active'`, role `student`, verified email, avatar, and full name from Google claims.
-9. Mobile client stores tokens securely (`expo-secure-store`), transitions to authenticated state, and directs the student to Home / Profile Setup.
+9. Mobile client stores the session token securely (`expo-secure-store`), transitions to authenticated state, and directs the student to Home / Profile Setup.
 
 ### Advantages
 
@@ -74,13 +74,13 @@ Institutions (universities, colleges, faculties, student unions, and campus busi
 |                                  BACKEND API (Go)                                     |
 |                                                                                       |
 |  Endpoints:                                                                           |
-|  - POST /api/v1/auth/google           -> Verifies Google OIDC token, issues JWT       |
+|  - POST /api/v1/auth/google           -> Verifies Google OIDC token, issues session   |
 |  - POST /api/v1/auth/institution/login-> Validates institutional accounts & roles     |
 |                                                                                       |
 |  Internal Services:                                                                   |
 |  - GoogleAuthService: verifies aud, iss, exp, email_verified against Google certs     |
 |  - User/Profile Repo: maps Google sub / email to User record                          |
-|  - SessionManager: creates and rotates TemariCom JWT access/refresh tokens            |
+|  - SessionRepo: creates & revokes opaque SHA-256 hashed session tokens in PostgreSQL  |
 +---------------------------------------------------------------------------------------+
 ```
 

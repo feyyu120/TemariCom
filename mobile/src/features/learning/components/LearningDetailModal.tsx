@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Alert,
   Image,
   Linking,
   Modal,
@@ -42,6 +43,7 @@ export function LearningDetailModal({
 
   const [isFollowing, setIsFollowing] = useState(Boolean(material?.isFollowingAuthor));
   const [isFollowLoading, setIsFollowLoading] = useState(false);
+  const [isImageViewerOpen, setIsImageViewerOpen] = useState(false);
 
   if (!material) return null;
 
@@ -59,10 +61,14 @@ export function LearningDetailModal({
         const canOpen = await Linking.canOpenURL(targetUrl);
         if (canOpen) {
           await Linking.openURL(targetUrl);
+        } else {
+          Alert.alert('Download', 'Could not open download link on this device.');
         }
       } catch {
-        // Fallback
+        Alert.alert('Download', 'Could not start download for this resource.');
       }
+    } else {
+      Alert.alert('Download', 'No downloadable file attached to this resource.');
     }
   };
 
@@ -102,13 +108,13 @@ export function LearningDetailModal({
   const getActionLabel = () => {
     if (isVideo) return 'Watch Lecture';
     if (isPdf) return 'Read Document';
-    return 'View Resource';
+    return 'Download';
   };
 
   const getActionIcon = () => {
     if (isVideo) return 'play';
     if (isPdf) return 'book-outline';
-    return 'eye-outline';
+    return 'download-outline';
   };
 
   return (
@@ -168,12 +174,20 @@ export function LearningDetailModal({
           className="flex-1"
         >
           {/* Media Header Preview */}
-          <View className="relative w-full h-56 bg-slate-900 justify-center items-center overflow-hidden">
+          <TouchableOpacity
+            activeOpacity={!isVideo && material.mediaUrl ? 0.85 : 1}
+            onPress={() => {
+              if (!isVideo && material.mediaUrl && material.mediaUrl.startsWith('http')) {
+                setIsImageViewerOpen(true);
+              }
+            }}
+            className="relative w-full h-64 bg-slate-900 justify-center items-center overflow-hidden"
+          >
             {material.mediaUrl && material.mediaUrl.startsWith('http') ? (
               <Image
                 source={{ uri: material.mediaUrl }}
-                className="absolute inset-0 w-full h-full"
-                resizeMode="cover"
+                className="w-full h-full"
+                resizeMode="contain"
               />
             ) : (
               <View
@@ -188,7 +202,7 @@ export function LearningDetailModal({
               </View>
             )}
 
-            <View className="absolute inset-0 bg-black/40" />
+            {isVideo && <View className="absolute inset-0 bg-black/40" />}
 
             {isVideo && (
               <TouchableOpacity
@@ -200,6 +214,14 @@ export function LearningDetailModal({
               </TouchableOpacity>
             )}
 
+            {/* In-app Full Image expansion badge */}
+            {!isVideo && material.mediaUrl && material.mediaUrl.startsWith('http') && (
+              <View className="absolute bottom-3 right-4 bg-black/75 px-2.5 py-1 rounded-md flex-row items-center border border-white/10">
+                <Ionicons name="scan-outline" size={13} color="#FFFFFF" style={{ marginRight: 4 }} />
+                <Text className="text-xs font-semibold text-white">Tap to view full</Text>
+              </View>
+            )}
+
             {material.pageCount && (
               <View className="absolute bottom-3 right-4 bg-black/80 px-2.5 py-1 rounded-md flex-row items-center">
                 <Ionicons name="reader-outline" size={14} color="#FFFFFF" style={{ marginRight: 4 }} />
@@ -208,7 +230,7 @@ export function LearningDetailModal({
                 </Text>
               </View>
             )}
-          </View>
+          </TouchableOpacity>
 
           {/* Details Content */}
           <View className="p-4">
@@ -437,6 +459,56 @@ export function LearningDetailModal({
           </View>
         </ScrollView>
       </SafeAreaView>
+
+      {/* Full-Screen In-App Image Viewer Modal */}
+      {Boolean(material.mediaUrl) && (
+        <Modal
+          visible={isImageViewerOpen}
+          transparent={false}
+          animationType="fade"
+          onRequestClose={() => setIsImageViewerOpen(false)}
+        >
+          <SafeAreaView
+            edges={['top', 'bottom']}
+            style={{ backgroundColor: '#000000', flex: 1, justifyContent: 'space-between' }}
+          >
+            {/* Top Close Bar */}
+            <View className="flex-row items-center justify-between px-4 py-3 z-10">
+              <Text numberOfLines={1} className="text-white text-sm font-semibold flex-1 mr-4">
+                {material.title}
+              </Text>
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={() => setIsImageViewerOpen(false)}
+                className="w-10 h-10 rounded-full bg-white/20 items-center justify-center"
+              >
+                <Ionicons name="close" size={24} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+
+            {/* In-App Full Image Display */}
+            <View className="flex-1 justify-center items-center px-2">
+              <Image
+                source={{ uri: material.mediaUrl }}
+                className="w-full h-full"
+                resizeMode="contain"
+              />
+            </View>
+
+            {/* Bottom Download CTA Bar */}
+            <View className="p-4 flex-row justify-center">
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={handleOpenResource}
+                className="flex-row items-center bg-white/15 px-6 py-3 rounded-full border border-white/25"
+              >
+                <Ionicons name="download-outline" size={18} color="#FFFFFF" style={{ marginRight: 8 }} />
+                <Text className="text-white text-sm font-bold">Download Image</Text>
+              </TouchableOpacity>
+            </View>
+          </SafeAreaView>
+        </Modal>
+      )}
     </Modal>
   );
 }

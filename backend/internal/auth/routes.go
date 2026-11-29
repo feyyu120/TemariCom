@@ -24,14 +24,21 @@ func RegisterRoutes(router fiber.Router, db *pgxpool.Pool, r2Storage *storage.R2
 		googleClientSecret = cfg.GoogleClientSecret
 	}
 
+	var avatarStorage service.AvatarStorage
+	if r2Storage != nil {
+		avatarStorage = r2Storage
+	}
+
 	// Service
-	authService := service.NewAuthService(
+	authService := service.NewAuthServiceWithOptions(
 		userRepo,
 		sessionRepo,
 		loginAttemptRepo,
-		r2Storage,
 		googleClientID,
 		googleClientSecret,
+		service.AuthServiceOptions{
+			AvatarStorage: avatarStorage,
+		},
 	)
 
 	// Handler
@@ -39,10 +46,7 @@ func RegisterRoutes(router fiber.Router, db *pgxpool.Pool, r2Storage *storage.R2
 
 	group := router.Group("/auth")
 
-	// Rate Limiting Middleware: protect auth endpoints from brute-force/abuse
-	group.Use(middleware.AuthRateLimiter())
-
-	// Health check
+	// Health check (unthrottled)
 	group.Get("/health", func(c fiber.Ctx) error {
 		return c.JSON(fiber.Map{
 			"module": "auth",
@@ -50,10 +54,10 @@ func RegisterRoutes(router fiber.Router, db *pgxpool.Pool, r2Storage *storage.R2
 		})
 	})
 
-	// Routes
-	group.Post("/google", authHandler.GoogleAuth)
-	group.Get("/me", authHandler.Me)
-	group.Post("/logout", authHandler.Logout)
+	// Strict login limiter on Google OIDC exchange, higher limiter on session checks & logout
+	group.Post("/google", middleware.AuthRateLimiter(), authHandler.GoogleAuth)
+	group.Get("/me", middleware.SessionEndpointRateLimiter(), authHandler.Me)
+	group.Post("/logout", middleware.SessionEndpointRateLimiter(), authHandler.Logout)
 
 	return authService
 }

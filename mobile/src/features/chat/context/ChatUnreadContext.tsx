@@ -42,18 +42,20 @@ export function ChatUnreadProvider({ children }: { children: React.ReactNode }) 
   const prevUserIdRef = useRef<string | null>(null);
 
   useEffect(() => {
-    const newUserId = user?.id ?? null;
+    const newUserId = user?.id ?? '';
 
     if (prevUserIdRef.current !== newUserId) {
-      if (prevUserIdRef.current !== null) {
-        // User actually changed — clear stale chat data immediately
+      // Only clear if AuthContext hasn't already switched chatSyncService to newUserId
+      if (prevUserIdRef.current !== null && chatSyncService.getCurrentUserId() !== newUserId) {
         chatSyncService.clearChatCache();
         chatWebSocketService.disconnect();
         if (__DEV__)
           console.log('[ChatUnreadContext] Account changed → chat cache cleared:', prevUserIdRef.current, '→', newUserId);
       }
 
-      chatSyncService.setCurrentUserId(newUserId ?? '');
+      if (chatSyncService.getCurrentUserId() !== newUserId) {
+        chatSyncService.setCurrentUserId(newUserId);
+      }
       prevUserIdRef.current = newUserId;
     }
   }, [user?.id]);
@@ -62,12 +64,13 @@ export function ChatUnreadProvider({ children }: { children: React.ReactNode }) 
   // 1. Reads SQLite first for 0ms instant display (scoped to this user)
   // 2. Automatically requests /api/v1/chat/conversations on app launch when authenticated
   // 3. Persists remote conversations to SQLite and updates TanStack Query & unread badge
-  const { data: conversations = [], refetch } = useQuery({
+  const { data: conversations = [] } = useQuery({
     queryKey: chatQueryKeys.conversations(),
     queryFn: () => chatSyncService.syncConversations(),
     enabled: isAuthenticated && !isAuthLoading && Boolean(user?.id),
     staleTime: 5 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
+    refetchOnMount: false,
   });
 
   useEffect(() => {

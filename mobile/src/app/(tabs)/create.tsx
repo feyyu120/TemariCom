@@ -1,8 +1,8 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
+  Keyboard,
   Platform,
   Pressable,
   ScrollView,
@@ -11,6 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import * as DocumentPicker from 'expo-document-picker';
@@ -22,7 +23,12 @@ import { ScreenContainer } from '@/components/common';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { LostFoundItem, PostItemModal } from '@/features/lostfound';
-import { CreateMaterialModal, learningApiService, PostType } from '@/features/learning';
+import {
+  CreateMaterialModal,
+  learningApiService,
+  PostType,
+  useCreateLearningMaterial,
+} from '@/features/learning';
 import { useInAppToast } from '@/context';
 import { useTheme } from '@/theme';
 
@@ -53,6 +59,7 @@ export default function CreateScreen() {
   const { colors, isDark } = useTheme();
   const { isAuthenticated } = useAuth();
   const { showSystemToast } = useInAppToast();
+  const createMaterialMutation = useCreateLearningMaterial();
 
   const [selectedMode, setSelectedMode] = useState<CreateMode>('posts');
   const [title, setTitle] = useState('');
@@ -60,6 +67,22 @@ export default function CreateScreen() {
   const [postType, setPostType] = useState<PostType>('pdf');
   const [selectedFile, setSelectedFile] = useState<SelectedFile | null>(null);
   const [isPublishing, setIsPublishing] = useState(false);
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      () => setIsKeyboardVisible(true)
+    );
+    const hideSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => setIsKeyboardVisible(false)
+    );
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   // Modals
   const [authModalVisible, setAuthModalVisible] = useState(false);
@@ -171,7 +194,7 @@ export default function CreateScreen() {
 
   const handleMaterialCreated = useCallback(
     async (payload: any) => {
-      await learningApiService.createMaterial(payload);
+      await createMaterialMutation.mutateAsync(payload);
       setCreateMaterialModalVisible(false);
       showSystemToast({
         title: 'Material Published',
@@ -179,7 +202,7 @@ export default function CreateScreen() {
       });
       router.replace('/(tabs)');
     },
-    [showSystemToast]
+    [createMaterialMutation, showSystemToast]
   );
 
   const handleItemCreated = useCallback(
@@ -264,7 +287,7 @@ export default function CreateScreen() {
         payload.media_size = mediaSize;
       }
 
-      await learningApiService.createMaterial(payload);
+      await createMaterialMutation.mutateAsync(payload);
 
       showSystemToast({
         title: selectedMode === 'notes' ? 'Note Published' : 'Post Published',
@@ -284,7 +307,16 @@ export default function CreateScreen() {
     } finally {
       setIsPublishing(false);
     }
-  }, [isAuthenticated, title, description, selectedMode, selectedFile, postType, showSystemToast]);
+  }, [
+    isAuthenticated,
+    title,
+    description,
+    selectedMode,
+    selectedFile,
+    postType,
+    createMaterialMutation,
+    showSystemToast,
+  ]);
 
   return (
     <ScreenContainer activeItem="Create">
@@ -347,15 +379,14 @@ export default function CreateScreen() {
         </View>
 
         {/* Content Area */}
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          className="flex-1"
+        <KeyboardAwareScrollView
+          className="flex-1 px-4 pt-3"
+          contentContainerStyle={{ paddingBottom: 60 }}
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          bottomOffset={20}
         >
-          <ScrollView
-            className="flex-1 px-4 pt-3"
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
             {/* Mode 1: Posts (Upload Files, Photos, or Videos) */}
             {selectedMode === 'posts' && (
               <View className="mb-4">
@@ -581,10 +612,10 @@ export default function CreateScreen() {
                 className="p-3.5 rounded-xl border text-sm"
               />
             </View>
-          </ScrollView>
-        </KeyboardAvoidingView>
+          </KeyboardAwareScrollView>
 
         {/* Bottom Horizontal Mode Selector */}
+        {!isKeyboardVisible && (
         <View
           style={{
             backgroundColor: isDark ? '#14171E' : '#FFFFFF',
@@ -634,6 +665,8 @@ export default function CreateScreen() {
             })}
           </ScrollView>
         </View>
+
+        )}
 
         {/* Modals */}
         <PostItemModal

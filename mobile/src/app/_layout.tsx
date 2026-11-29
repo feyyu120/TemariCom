@@ -17,6 +17,7 @@ import { ChatUnreadProvider } from "@/features/chat";
 import { QueryProvider } from "@/services/query";
 import { initDatabase } from "@/services/database";
 import { useAppCacheWarmer } from "@/services/query";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 
 // Keep native splash screen visible until fonts and layout are ready
 SplashScreen.preventAutoHideAsync().catch(() => {
@@ -120,6 +121,7 @@ export default function RootLayout() {
     <ThemeProvider initialMode="dark">
       <GestureHandlerRootView style={{ flex: 1 }}>
         <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+          <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
           <AuthProvider>
             <QueryProvider>
               <InAppToastProvider>
@@ -133,6 +135,7 @@ export default function RootLayout() {
               </InAppToastProvider>
             </QueryProvider>
           </AuthProvider>
+          </KeyboardProvider>
         </SafeAreaProvider>
       </GestureHandlerRootView>
     </ThemeProvider>
