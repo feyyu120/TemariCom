@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"bytes"
 	"errors"
 	"log"
 	"strings"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 )
+
+const maxAuthBodyBytes = 16 * 1024 // 16 KB max payload on auth endpoints
 
 type AuthHandler struct {
 	authService service.AuthService
@@ -26,13 +29,21 @@ func NewAuthHandler(authService service.AuthService) *AuthHandler {
 func (h *AuthHandler) GoogleAuth(c fiber.Ctx) error {
 	var req dto.GoogleAuthRequest
 
-	// 1. Parse JSON body
-	if err := c.Bind().Body(&req); err != nil {
+	// 1. Parse JSON body strictly (rejects oversized payloads, invalid UTF-8, duplicate keys, deep nesting, unknown fields)
+	if err := validator.DecodeStrictJSON(c.Body(), &req, maxAuthBodyBytes, validator.DefaultMaxJSONDepth); err != nil {
+		if errors.Is(err, validator.ErrPayloadTooLarge) {
+			return c.Status(fiber.StatusRequestEntityTooLarge).JSON(fiber.Map{
+				"success": false,
+				"error":   "Request payload exceeds maximum allowed size",
+			})
+		}
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 			"success": false,
 			"error":   "Invalid request body format",
 		})
 	}
+
+	req.Normalize()
 
 	// 2. Validate request payload
 	if valErrors := validator.ValidateStruct(req); len(valErrors) > 0 {
@@ -50,17 +61,38 @@ func (h *AuthHandler) GoogleAuth(c fiber.Ctx) error {
 	// 4. Authenticate via Google OIDC
 	authSession, err := h.authService.ContinueWithGoogle(c.Context(), req, ip, userAgent)
 	if err != nil {
-		if errors.Is(err, service.ErrInvalidGoogleToken) {
+		switch {
+		case errors.Is(err, service.ErrGoogleClientNotConfigured):
+			log.Printf("[AuthHandler.GoogleAuth] Google OAuth client is not configured")
+			return c.Status(fiber.StatusServiceUnavailable).JSON(fiber.Map{
+				"success": false,
+				"error":   "Google authentication is currently unavailable.",
+			})
+
+		case errors.Is(err, service.ErrInvalidGoogleToken):
 			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
 				"success": false,
 				"error":   "Google authentication token is invalid or expired. Please sign in again.",
 			})
-		}
 
-		if errors.Is(err, service.ErrGoogleEmailUnverified) {
+		case errors.Is(err, service.ErrGoogleEmailUnverified):
 			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
 				"success": false,
 				"error":   "Google email address is not verified.",
+			})
+
+		case errors.Is(err, service.ErrAccountSuspended),
+			errors.Is(err, service.ErrAccountBanned),
+			errors.Is(err, service.ErrAccountDeactivated):
+			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
+				"success": false,
+				"error":   err.Error(),
+			})
+
+		case errors.Is(err, service.ErrGoogleAccountMismatch):
+			return c.Status(fiber.StatusConflict).JSON(fiber.Map{
+				"success": false,
+				"error":   "This email address is already linked to a different Google account.",
 			})
 		}
 
@@ -95,12 +127,23 @@ func (h *AuthHandler) Me(c fiber.Ctx) error {
 
 	user, err := h.authService.ValidateSession(c.Context(), token)
 	if err != nil {
-		if errors.Is(err, repository.ErrSessionNotFound) {
+		if errors.Is(err, repository.ErrSessionNotFound) ||
+			errors.Is(err, repository.ErrUserNotFound) {
 			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
 				"success": false,
 				"error":   "Session has expired or was revoked",
 			})
 		}
+
+		if errors.Is(err, service.ErrAccountSuspended) ||
+			errors.Is(err, service.ErrAccountBanned) ||
+			errors.Is(err, service.ErrAccountDeactivated) {
+			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
+				"success": false,
+				"error":   err.Error(),
+			})
+		}
+
 		log.Printf("[AuthHandler.Me] Error validating session: %v", err)
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"success": false,
@@ -122,13 +165,28 @@ func (h *AuthHandler) Logout(c fiber.Ctx) error {
 		token = strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer "))
 	}
 
-	if token == "" {
-		var body struct {
-			SessionToken string `json:"session_token"`
+	if token == "" && len(bytes.TrimSpace(c.Body())) > 0 {
+		var body dto.LogoutRequest
+		if err := validator.DecodeStrictJSON(c.Body(), &body, maxAuthBodyBytes, validator.DefaultMaxJSONDepth); err != nil {
+			if errors.Is(err, validator.ErrPayloadTooLarge) {
+				return c.Status(fiber.StatusRequestEntityTooLarge).JSON(fiber.Map{
+					"success": false,
+					"error":   "Request payload exceeds maximum allowed size",
+				})
+			}
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+				"success": false,
+				"error":   "Invalid request body format",
+			})
 		}
-		if err := c.Bind().Body(&body); err == nil && body.SessionToken != "" {
-			token = strings.TrimSpace(body.SessionToken)
+		if valErrors := validator.ValidateStruct(body); len(valErrors) > 0 {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+				"success":           false,
+				"error":             "Validation failed",
+				"validation_errors": valErrors,
+			})
 		}
+		token = strings.TrimSpace(body.SessionToken)
 	}
 
 	if token == "" {
