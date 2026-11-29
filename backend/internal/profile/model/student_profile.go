@@ -47,17 +47,41 @@ type UserProfileSummary struct {
 	IsVerified bool      `json:"is_verified"`
 }
 
-// SocialCounts represents follower and following metrics
+// ConnectionStatus describes the bidirectional relationship between viewer and profile owner.
+type ConnectionStatus string
+
+const (
+	ConnectionStatusNone            ConnectionStatus = "none"
+	ConnectionStatusPendingSent     ConnectionStatus = "pending_sent"
+	ConnectionStatusPendingReceived ConnectionStatus = "pending_received"
+	ConnectionStatusConnected       ConnectionStatus = "connected"
+)
+
+// Connection represents a mutual LinkedIn-style connection or invitation row.
+type Connection struct {
+	ID          uuid.UUID  `json:"id"`
+	RequesterID uuid.UUID  `json:"requester_id"`
+	RecipientID uuid.UUID  `json:"recipient_id"`
+	Status      string     `json:"status"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	AcceptedAt  *time.Time `json:"accepted_at,omitempty"`
+}
+
+// SocialCounts represents social graph metrics (connections plus legacy follow counts).
 type SocialCounts struct {
-	FollowersCount int64 `json:"followers_count"`
-	FollowingCount int64 `json:"following_count"`
+	FollowersCount       int64 `json:"followers_count"`
+	FollowingCount       int64 `json:"following_count"`
+	ConnectionsCount     int64 `json:"connections_count"`
+	PendingRequestsCount int64 `json:"pending_requests_count,omitempty"`
 }
 
 // FullStudentProfileResponse is the aggregated response for the Profile screen
 type FullStudentProfileResponse struct {
-	User           UserProfileSummary `json:"user"`
-	StudentProfile *StudentProfile    `json:"student_profile,omitempty"`
-	SocialCounts   SocialCounts       `json:"social_counts"`
-	IsFollowing    bool               `json:"is_following"`
-	IsOwnProfile   bool               `json:"is_own_profile"`
+	User             UserProfileSummary `json:"user"`
+	StudentProfile   *StudentProfile    `json:"student_profile,omitempty"`
+	SocialCounts     SocialCounts       `json:"social_counts"`
+	IsFollowing      bool               `json:"is_following"`
+	ConnectionStatus ConnectionStatus   `json:"connection_status"`
+	IsOwnProfile     bool               `json:"is_own_profile"`
 }
