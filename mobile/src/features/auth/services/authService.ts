@@ -4,7 +4,7 @@ import {
   AuthSessionResponse,
   GoogleAuthRequest,
   User,
-} from '../types';
+} from '@/features/auth/types';
 
 export interface LogoutResult {
   serverRevoked: boolean;
@@ -35,12 +35,19 @@ export const authService = {
   },
 
   /**
-   * Validate currently active session token
+   * Validate currently active session token (or an explicit token override)
    * GET /api/v1/auth/me
    */
-  async getMe(): Promise<User> {
+  async getMe(options?: {
+    token?: string;
+    skipUnauthorizedHandler?: boolean;
+    timeoutMs?: number;
+  }): Promise<User> {
     const response = await apiClient.get<User>(ENDPOINTS.AUTH.ME, {
       requiresAuth: true,
+      headers: options?.token ? { Authorization: `Bearer ${options.token}` } : undefined,
+      skipUnauthorizedHandler: options?.skipUnauthorizedHandler,
+      timeoutMs: options?.timeoutMs,
     });
     return response.data;
   },
