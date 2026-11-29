@@ -23,7 +23,12 @@ import { ScreenContainer } from '@/components/common';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { LostFoundItem, PostItemModal } from '@/features/lostfound';
-import { CreateMaterialModal, learningApiService, PostType } from '@/features/learning';
+import {
+  CreateMaterialModal,
+  learningApiService,
+  PostType,
+  useCreateLearningMaterial,
+} from '@/features/learning';
 import { useInAppToast } from '@/context';
 import { useTheme } from '@/theme';
 
@@ -54,6 +59,7 @@ export default function CreateScreen() {
   const { colors, isDark } = useTheme();
   const { isAuthenticated } = useAuth();
   const { showSystemToast } = useInAppToast();
+  const createMaterialMutation = useCreateLearningMaterial();
 
   const [selectedMode, setSelectedMode] = useState<CreateMode>('posts');
   const [title, setTitle] = useState('');
@@ -188,7 +194,7 @@ export default function CreateScreen() {
 
   const handleMaterialCreated = useCallback(
     async (payload: any) => {
-      await learningApiService.createMaterial(payload);
+      await createMaterialMutation.mutateAsync(payload);
       setCreateMaterialModalVisible(false);
       showSystemToast({
         title: 'Material Published',
@@ -196,7 +202,7 @@ export default function CreateScreen() {
       });
       router.replace('/(tabs)');
     },
-    [showSystemToast]
+    [createMaterialMutation, showSystemToast]
   );
 
   const handleItemCreated = useCallback(
@@ -281,7 +287,7 @@ export default function CreateScreen() {
         payload.media_size = mediaSize;
       }
 
-      await learningApiService.createMaterial(payload);
+      await createMaterialMutation.mutateAsync(payload);
 
       showSystemToast({
         title: selectedMode === 'notes' ? 'Note Published' : 'Post Published',
@@ -301,7 +307,16 @@ export default function CreateScreen() {
     } finally {
       setIsPublishing(false);
     }
-  }, [isAuthenticated, title, description, selectedMode, selectedFile, postType, showSystemToast]);
+  }, [
+    isAuthenticated,
+    title,
+    description,
+    selectedMode,
+    selectedFile,
+    postType,
+    createMaterialMutation,
+    showSystemToast,
+  ]);
 
   return (
     <ScreenContainer activeItem="Create">
