@@ -4,6 +4,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { Platform } from 'react-native';
@@ -12,13 +13,20 @@ import { setUnauthorizedHandler, tokenStorage } from '@/services/api';
 import { queryClient } from '@/services/query/queryClient';
 import { profileQueryKeys, profileService } from '@/features/profiles';
 import { chatQueryKeys, chatSyncService } from '@/features/chat';
-import { authService } from '../services/authService';
+import { chatWebSocketService } from '@/features/chat/services/chatWebSocketService';
+import { tutorQueryKeys } from '@/features/tutor/hooks/useTutor';
+import { lostFoundQueryKeys } from '@/features/lostfound/hooks/useLostFoundQuery';
+import { learningQueryKeys } from '@/features/learning/hooks/useLearning';
+import { authService } from '@/features/auth/services/authService';
 import {
   AuthSessionResponse,
   GoogleAuthRequest,
   StoredAccount,
   User,
-} from '../types';
+} from '@/features/auth/types';
+
+const MAX_ACCOUNTS = 5;
+const SESSION_VALIDATION_TIMEOUT_MS = 8_000;
 
 export interface AuthContextValue {
   user: User | null;
@@ -31,7 +39,7 @@ export interface AuthContextValue {
   loginWithGoogle: (params: string | GoogleAuthRequest) => Promise<AuthSessionResponse>;
   switchAccount: (userId: string) => Promise<void>;
   removeAccount: (userId: string) => Promise<void>;
-  signOut: () => Promise<any>;
+  signOut: () => Promise<void>;
   signOutAll: () => Promise<void>;
   restoreSession: () => Promise<void>;
   updateUser: (updatedUser: Partial<User>) => Promise<void>;
@@ -43,6 +51,175 @@ export interface AuthProviderProps {
   children: React.ReactNode;
 }
 
+function isUserScopedLearningQuery(queryKey: readonly unknown[]): boolean {
+  const third = queryKey[2];
+  if (third === 'saved' || third === 'my_posts') {
+    return true;
+  }
+  if (third && typeof third === 'object') {
+    const filter = third as {
+      userId?: string;
+      bookmarkedOnly?: boolean;
+      likedOnly?: boolean;
+    };
+    return (
+      (Boolean(filter.userId) && filter.userId !== 'all') ||
+      Boolean(filter.bookmarkedOnly) ||
+      Boolean(filter.likedOnly)
+    );
+  }
+  return false;
+}
+
+function clearUserScopedCaches(): void {
+  chatWebSocketService.disconnect();
+  queryClient.removeQueries({ queryKey: profileQueryKeys.all });
+  queryClient.removeQueries({ queryKey: chatQueryKeys.all });
+  queryClient.removeQueries({ queryKey: tutorQueryKeys.myProfile() });
+  queryClient.removeQueries({ queryKey: ['tutor', 'my-requests'] });
+  queryClient.removeQueries({ queryKey: lostFoundQueryKeys.saved() });
+  queryClient.removeQueries({
+    queryKey: learningQueryKeys.lists(),
+    predicate: (query) => isUserScopedLearningQuery(query.queryKey),
+  });
+}
+
+function invalidatePublicLearningFeed(): void {
+  queryClient.invalidateQueries({
+    queryKey: learningQueryKeys.lists(),
+    predicate: (query) => !isUserScopedLearningQuery(query.queryKey),
+  });
+}
+
+async function signOutGoogleSdk(): Promise<void> {
+  if (Platform.OS !== 'web') {
+    await GoogleSignin.signOut().catch(() => {});
+  }
+}
+
+function isInvalidAccountStatus(status?: string | null): boolean {
+  if (!status) return false;
+  const normalized = status.trim().toLowerCase();
+  return normalized === 'suspended' || normalized === 'banned' || normalized === 'deleted';
+}
+
+async function resolveRestoredSessionState(
+  shouldAbort: () => boolean
+): Promise<{
+  accounts: StoredAccount[];
+  activeAccount: StoredAccount | null;
+  shouldClearCaches: boolean;
+} | null> {
+  try {
+    if (Platform.OS === 'web' && !__DEV__) {
+      return { accounts: [], activeAccount: null, shouldClearCaches: false };
+    }
+
+    let storedAccounts = await tokenStorage.getAccounts<User>();
+    let activeId = await tokenStorage.getActiveAccountId();
+
+    // Legacy migration: If accounts array is empty, check legacy single token/user storage
+    if (storedAccounts.length === 0) {
+      const legacyToken = await tokenStorage.getSessionToken();
+      const legacyUser = await tokenStorage.getUserData<User>();
+      if (legacyToken && legacyUser && legacyUser.id) {
+        const migratedAccount: StoredAccount = {
+          user: legacyUser,
+          sessionToken: legacyToken,
+          addedAt: Date.now(),
+        };
+        await tokenStorage.saveAccount(migratedAccount, true);
+        storedAccounts = [migratedAccount];
+        activeId = legacyUser.id;
+      }
+    }
+
+    if (shouldAbort()) return null;
+
+    if (storedAccounts.length === 0) {
+      return { accounts: [], activeAccount: null, shouldClearCaches: false };
+    }
+
+    const initialActive =
+      storedAccounts.find((acc) => acc.user.id === activeId) || storedAccounts[0];
+    const candidates = [
+      initialActive,
+      ...storedAccounts.filter((acc) => acc.user.id !== initialActive.user.id),
+    ];
+
+    let resolvedAccount: StoredAccount | null = null;
+    let removedAny = false;
+
+    for (const candidate of candidates) {
+      if (shouldAbort()) return null;
+      try {
+        const freshUser = await authService.getMe({
+          token: candidate.sessionToken,
+          skipUnauthorizedHandler: true,
+          timeoutMs: SESSION_VALIDATION_TIMEOUT_MS,
+        });
+
+        if (shouldAbort()) return null;
+
+        if (!freshUser || !freshUser.id || isInvalidAccountStatus(freshUser.account_status)) {
+          await tokenStorage.removeAccount<User>(candidate.user.id);
+          removedAny = true;
+          continue;
+        }
+
+        const mergedUser: User = { ...candidate.user, ...freshUser };
+        const reconciledAccount: StoredAccount = {
+          ...candidate,
+          user: mergedUser,
+        };
+        await tokenStorage.saveAccount<User>(reconciledAccount, true);
+        resolvedAccount = reconciledAccount;
+        break;
+      } catch (err: any) {
+        if (shouldAbort()) return null;
+
+        const status = typeof err?.status === 'number' ? err.status : 0;
+        if (status === 401 || status === 403) {
+          await tokenStorage.removeAccount<User>(candidate.user.id);
+          removedAny = true;
+          continue;
+        }
+
+        // Network error, timeout, or transient 5xx: preserve cached session offline
+        await tokenStorage.switchActiveAccount<User>(candidate.user.id);
+        resolvedAccount = candidate;
+        break;
+      }
+    }
+
+    if (shouldAbort()) return null;
+
+    const latestAccounts = await tokenStorage.getAccounts<User>();
+    if (shouldAbort()) return null;
+
+    if (resolvedAccount) {
+      return {
+        accounts: latestAccounts,
+        activeAccount: resolvedAccount,
+        shouldClearCaches: removedAny,
+      };
+    }
+
+    await signOutGoogleSdk();
+    return {
+      accounts: [],
+      activeAccount: null,
+      shouldClearCaches: true,
+    };
+  } catch (err) {
+    if (__DEV__) {
+      console.error('[restoreSession] Failed to restore sessions from SecureStore:', err);
+    }
+    if (shouldAbort()) return null;
+    return { accounts: [], activeAccount: null, shouldClearCaches: false };
+  }
+}
+
 export function AuthProvider({ children }: AuthProviderProps) {
   const [user, setUser] = useState<User | null>(null);
   const [sessionToken, setSessionToken] = useState<string | null>(null);
@@ -50,81 +227,136 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [activeAccountId, setActiveAccountId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
+  const userRef = useRef<User | null>(null);
+  const sessionTokenRef = useRef<string | null>(null);
+  const accountsRef = useRef<StoredAccount[]>([]);
+  const activeAccountIdRef = useRef<string | null>(null);
+  const authEpochRef = useRef<number>(0);
+  const handlingUnauthorizedTokensRef = useRef<Set<string>>(new Set());
+
+  const applySessionState = useCallback(
+    (
+      nextAccounts: StoredAccount[],
+      activeAccount: StoredAccount | null
+    ) => {
+      const nextActiveId = activeAccount?.user.id ?? null;
+      const nextToken = activeAccount?.sessionToken ?? null;
+      const nextUser = activeAccount?.user ?? null;
+
+      // Keep chatSyncService scoped BEFORE React re-renders queries for the new user
+      if (chatSyncService.getCurrentUserId() !== (nextActiveId ?? '')) {
+        chatSyncService.setCurrentUserId(nextActiveId ?? '');
+      }
+
+      accountsRef.current = nextAccounts;
+      activeAccountIdRef.current = nextActiveId;
+      sessionTokenRef.current = nextToken;
+      userRef.current = nextUser;
+
+      setAccounts(nextAccounts);
+      setActiveAccountId(nextActiveId);
+      setSessionToken(nextToken);
+      setUser(nextUser);
+    },
+    []
+  );
+
   /**
-   * Restores and validates existing session(s) from secure device storage on app launch
+   * Restores and validates existing session(s) from secure device storage
    */
   const restoreSession = useCallback(async () => {
+    const startEpoch = authEpochRef.current;
+    setIsLoading(true);
     try {
-      setIsLoading(true);
-      let storedAccounts = await tokenStorage.getAccounts<User>();
-      let activeId = await tokenStorage.getActiveAccountId();
-
-      // Legacy migration: If accounts array is empty, check legacy single token/user storage
-      if (storedAccounts.length === 0) {
-        const legacyToken = await tokenStorage.getSessionToken();
-        const legacyUser = await tokenStorage.getUserData<User>();
-        if (legacyToken && legacyUser && legacyUser.id) {
-          const migratedAccount: StoredAccount = {
-            user: legacyUser,
-            sessionToken: legacyToken,
-            addedAt: Date.now(),
-          };
-          await tokenStorage.saveAccount(migratedAccount, true);
-          storedAccounts = [migratedAccount];
-          activeId = legacyUser.id;
+      const result = await resolveRestoredSessionState(
+        () => authEpochRef.current !== startEpoch
+      );
+      if (authEpochRef.current !== startEpoch) return;
+      if (result) {
+        if (result.shouldClearCaches) {
+          clearUserScopedCaches();
         }
+        applySessionState(result.accounts, result.activeAccount);
       }
-
-      setAccounts(storedAccounts);
-
-      if (storedAccounts.length > 0) {
-        const currentActive =
-          storedAccounts.find((acc) => acc.user.id === activeId) ||
-          storedAccounts[0];
-
-        setActiveAccountId(currentActive.user.id);
-        setSessionToken(currentActive.sessionToken);
-        setUser(currentActive.user);
-
-        await tokenStorage.setSessionToken(currentActive.sessionToken);
-        await tokenStorage.setUserData(currentActive.user);
-      } else {
-        setActiveAccountId(null);
-        setSessionToken(null);
-        setUser(null);
-      }
-    } catch (err) {
-      console.error('[restoreSession] Failed to restore sessions from SecureStore:', err);
-      setActiveAccountId(null);
-      setSessionToken(null);
-      setUser(null);
     } finally {
-      setIsLoading(false);
+      if (authEpochRef.current === startEpoch) {
+        setIsLoading(false);
+      }
     }
-  }, []);
+  }, [applySessionState]);
 
   useEffect(() => {
-    restoreSession();
-  }, [restoreSession]);
+    let cancelled = false;
+    const startEpoch = authEpochRef.current;
+
+    void resolveRestoredSessionState(
+      () => cancelled || authEpochRef.current !== startEpoch
+    ).then((result) => {
+      if (cancelled || authEpochRef.current !== startEpoch) return;
+      if (result) {
+        if (result.shouldClearCaches) {
+          clearUserScopedCaches();
+        }
+        applySessionState(result.accounts, result.activeAccount);
+      }
+      setIsLoading(false);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [applySessionState]);
 
   /**
-   * Handle unrecoverable 401 Unauthorized responses from API client
+   * Handle unrecoverable 401 Unauthorized responses from API client.
+   * Matches the failing Bearer token to its owning account so a stale request from a
+   * previous account never logs out the newly switched active account.
    */
-  const handleUnauthorized = useCallback(async () => {
-    if (!activeAccountId) return;
-    console.warn('[AuthContext] 401 received. Active session expired or revoked.');
-    const { remaining, newActive } = await tokenStorage.removeAccount<User>(activeAccountId);
-    setAccounts(remaining);
-    if (newActive) {
-      setActiveAccountId(newActive.user.id);
-      setUser(newActive.user);
-      setSessionToken(newActive.sessionToken);
-    } else {
-      setActiveAccountId(null);
-      setUser(null);
-      setSessionToken(null);
-    }
-  }, [activeAccountId]);
+  const handleUnauthorized = useCallback(
+    async (failedToken?: string | null) => {
+      if (!failedToken) return;
+      if (handlingUnauthorizedTokensRef.current.has(failedToken)) return;
+
+      const targetAccount = accountsRef.current.find(
+        (acc) => acc.sessionToken === failedToken
+      );
+      if (!targetAccount) {
+        return;
+      }
+
+      handlingUnauthorizedTokensRef.current.add(failedToken);
+      authEpochRef.current += 1;
+
+      try {
+        if (__DEV__) {
+          console.warn('[AuthContext] 401 received. Removing unauthorized session.');
+        }
+
+        const wasActive = targetAccount.user.id === activeAccountIdRef.current;
+        const { remaining, newActive } = await tokenStorage.removeAccount<User>(
+          targetAccount.user.id
+        );
+
+        if (wasActive) {
+          clearUserScopedCaches();
+          if (newActive) {
+            applySessionState(remaining, newActive);
+            invalidatePublicLearningFeed();
+          } else {
+            await signOutGoogleSdk();
+            applySessionState([], null);
+            invalidatePublicLearningFeed();
+          }
+        } else {
+          accountsRef.current = remaining;
+          setAccounts(remaining);
+        }
+      } finally {
+        handlingUnauthorizedTokensRef.current.delete(failedToken);
+      }
+    },
+    [applySessionState]
+  );
 
   useEffect(() => {
     setUnauthorizedHandler(handleUnauthorized);
@@ -134,155 +366,224 @@ export function AuthProvider({ children }: AuthProviderProps) {
   /**
    * Log in or register with Google OpenID Connect ID token
    */
-  const loginWithGoogle = async (params: string | GoogleAuthRequest): Promise<AuthSessionResponse> => {
-    const res = await authService.loginWithGoogle(params);
+  const loginWithGoogle = useCallback(
+    async (params: string | GoogleAuthRequest): Promise<AuthSessionResponse> => {
+      authEpochRef.current += 1;
+      const existingAccounts = await tokenStorage.getAccounts<User>();
+      const res = await authService.loginWithGoogle(params);
 
-    if (res.session_token && res.user) {
-      const newAccount: StoredAccount = {
-        user: res.user,
-        sessionToken: res.session_token,
-        addedAt: Date.now(),
-      };
+      if (res.session_token && res.user) {
+        const isExistingAccount = existingAccounts.some(
+          (acc) => acc.user.id === res.user.id
+        );
+        if (!isExistingAccount && existingAccounts.length >= MAX_ACCOUNTS) {
+          await authService.logout(res.session_token).catch(() => {});
+          throw new Error(
+            `Maximum limit of ${MAX_ACCOUNTS} connected accounts reached. Please remove an existing account before adding another.`
+          );
+        }
 
-      await tokenStorage.saveAccount(newAccount, true);
-      const updatedAccounts = await tokenStorage.getAccounts<User>();
+        const isSwitchingUser =
+          activeAccountIdRef.current !== null && activeAccountIdRef.current !== res.user.id;
+        const wasLoggedOut = activeAccountIdRef.current === null;
 
-      setAccounts(updatedAccounts);
-      setActiveAccountId(res.user.id);
-      setSessionToken(res.session_token);
-      setUser(res.user);
-    }
+        const newAccount: StoredAccount = {
+          user: res.user,
+          sessionToken: res.session_token,
+          addedAt: Date.now(),
+        };
 
-    return res;
-  };
+        await tokenStorage.saveAccount(newAccount, true);
+        const updatedAccounts = await tokenStorage.getAccounts<User>();
+
+        if (isSwitchingUser) {
+          clearUserScopedCaches();
+        }
+
+        applySessionState(updatedAccounts, newAccount);
+        if (isSwitchingUser || wasLoggedOut) {
+          invalidatePublicLearningFeed();
+        }
+      }
+
+      return res;
+    },
+    [applySessionState]
+  );
 
   /**
    * Switch the active account to another connected account
    */
-  const switchAccount = async (userId: string) => {
-    if (userId === activeAccountId) return;
+  const switchAccount = useCallback(
+    async (userId: string) => {
+      if (userId === activeAccountIdRef.current) return;
+      authEpochRef.current += 1;
 
-    const switched = await tokenStorage.switchActiveAccount<User>(userId);
-    if (switched) {
-      setActiveAccountId(switched.user.id);
-      setUser(switched.user);
-      setSessionToken(switched.sessionToken);
+      const switched = await tokenStorage.switchActiveAccount<User>(userId);
+      if (!switched) return;
 
-      // Invalidate previous user's specific profile and chat queries
-      queryClient.removeQueries({ queryKey: profileQueryKeys.all });
-      queryClient.removeQueries({ queryKey: chatQueryKeys.all });
+      // Clear previous user's caches before activating the next user
+      clearUserScopedCaches();
 
-      // Fetch profile/me for switched account and update query cache
+      const latestAccounts = await tokenStorage.getAccounts<User>();
+      applySessionState(latestAccounts, switched);
+      invalidatePublicLearningFeed();
+
+      // Deduplicated /profile/me fetch (shared with useAppCacheWarmer & useMyProfile)
       try {
-        const profile = await profileService.getMyProfile();
-        if (profile) {
-          queryClient.setQueryData(profileQueryKeys.me(), profile);
-          if (profile.user) {
-            setUser((prev) => (prev ? { ...prev, ...profile.user } : null));
-          }
+        const profile = await queryClient.fetchQuery({
+          queryKey: profileQueryKeys.me(),
+          queryFn: () => profileService.getMyProfile(),
+          staleTime: 10 * 60 * 1000,
+        });
+        if (
+          activeAccountIdRef.current === switched.user.id &&
+          profile?.user?.id === switched.user.id
+        ) {
+          const mergedUser: User = { ...switched.user, ...profile.user };
+          const updatedAccount: StoredAccount = {
+            ...switched,
+            user: mergedUser,
+          };
+          const nextAccounts = accountsRef.current.map((acc) =>
+            acc.user.id === switched.user.id ? updatedAccount : acc
+          );
+          applySessionState(nextAccounts, updatedAccount);
+          await tokenStorage.saveAccount<User>(updatedAccount, true);
         }
       } catch (err) {
         if (__DEV__) console.warn('[AuthContext] Failed to fetch profile on switch:', err);
       }
-
-      // Pre-warm conversations for the newly switched user
-      queryClient.prefetchQuery({
-        queryKey: chatQueryKeys.conversations(),
-        queryFn: () => chatSyncService.syncConversations(),
-        staleTime: 5 * 60 * 1000,
-      });
-    }
-  };
+    },
+    [applySessionState]
+  );
 
   /**
    * Remove a specific account from storage
    */
-  const removeAccount = async (userId: string) => {
-    const { remaining, newActive } = await tokenStorage.removeAccount<User>(userId);
-    setAccounts(remaining);
-    if (newActive) {
-      setActiveAccountId(newActive.user.id);
-      setUser(newActive.user);
-      setSessionToken(newActive.sessionToken);
-    } else {
-      setActiveAccountId(null);
-      setUser(null);
-      setSessionToken(null);
-    }
-  };
+  const removeAccount = useCallback(
+    async (userId: string) => {
+      authEpochRef.current += 1;
+      const wasActive = userId === activeAccountIdRef.current;
+
+      const { remaining, newActive } = await tokenStorage.removeAccount<User>(userId);
+
+      if (wasActive) {
+        clearUserScopedCaches();
+        if (newActive) {
+          applySessionState(remaining, newActive);
+          invalidatePublicLearningFeed();
+        } else {
+          await signOutGoogleSdk();
+          applySessionState([], null);
+          invalidatePublicLearningFeed();
+        }
+      } else {
+        accountsRef.current = remaining;
+        setAccounts(remaining);
+      }
+    },
+    [applySessionState]
+  );
 
   /**
    * Sign out current active account
    */
-  const signOut = async () => {
-    const currentToken = sessionToken;
-    const currentUserId = user?.id;
+  const signOut = useCallback(async () => {
+    authEpochRef.current += 1;
+    const currentToken = sessionTokenRef.current;
+    const currentUserId = userRef.current?.id;
 
     if (currentToken) {
       try {
         await authService.logout(currentToken);
       } catch (err) {
-        console.warn('[signOut] Server revocation warning:', err);
+        if (__DEV__) {
+          console.warn('[signOut] Server revocation warning:', err);
+        }
       }
     }
 
     if (currentUserId) {
       await removeAccount(currentUserId);
     } else {
-      if (Platform.OS !== 'web') {
-      await GoogleSignin.signOut().catch(() => {});
+      clearUserScopedCaches();
+      await signOutGoogleSdk();
+      await tokenStorage.clearAll();
+      applySessionState([], null);
+      invalidatePublicLearningFeed();
     }
-    await tokenStorage.clearAll();
-      setAccounts([]);
-      setActiveAccountId(null);
-      setUser(null);
-      setSessionToken(null);
-    }
-  };
+  }, [applySessionState, removeAccount]);
 
   /**
    * Sign out and clear all accounts
    */
-  const signOutAll = async () => {
-    for (const acc of accounts) {
+  const signOutAll = useCallback(async () => {
+    authEpochRef.current += 1;
+    const currentAccounts = [...accountsRef.current];
+    for (const acc of currentAccounts) {
       try {
         await authService.logout(acc.sessionToken);
-      } catch (e) {
+      } catch {
         // Continue clearing others
       }
     }
-    if (Platform.OS !== 'web') {
-      await GoogleSignin.signOut().catch(() => {});
-    }
+    clearUserScopedCaches();
+    await signOutGoogleSdk();
     await tokenStorage.clearAll();
-    setAccounts([]);
-    setActiveAccountId(null);
-    setUser(null);
-    setSessionToken(null);
-  };
+    applySessionState([], null);
+    invalidatePublicLearningFeed();
+  }, [applySessionState]);
 
   /**
-   * Update current user in context and SecureStore
+   * Update current user in context and persist to both USER_DATA_KEY and ACCOUNTS_KEY
    */
-  const updateUser = async (updatedFields: Partial<User>) => {
-    if (!user) return;
-    const updatedUser = { ...user, ...updatedFields };
-    setUser(updatedUser);
-    await tokenStorage.setUserData(updatedUser);
+  const updateUser = useCallback(
+    async (updatedFields: Partial<User>) => {
+      const currentUser = userRef.current;
+      if (!currentUser) return;
+      if ('id' in updatedFields && (!updatedFields.id || updatedFields.id !== currentUser.id)) {
+        return;
+      }
 
-    setAccounts((prev) =>
-      prev.map((acc) =>
-        acc.user.id === user.id ? { ...acc, user: updatedUser } : acc
-      )
-    );
-  };
+      const updatedUser: User = { ...currentUser, ...updatedFields, id: currentUser.id };
+      const existingAccount = accountsRef.current.find(
+        (acc) => acc.user.id === currentUser.id
+      );
+      const activeToken = existingAccount?.sessionToken || sessionTokenRef.current;
+
+      const updatedAccount: StoredAccount = {
+        user: updatedUser,
+        sessionToken: activeToken || '',
+        addedAt: existingAccount?.addedAt ?? Date.now(),
+      };
+
+      const nextAccounts = existingAccount
+        ? accountsRef.current.map((acc) =>
+            acc.user.id === currentUser.id ? updatedAccount : acc
+          )
+        : accountsRef.current;
+
+      userRef.current = updatedUser;
+      accountsRef.current = nextAccounts;
+      setUser(updatedUser);
+      setAccounts(nextAccounts);
+
+      if (activeToken) {
+        await tokenStorage.saveAccount<User>(updatedAccount, true);
+      } else {
+        await tokenStorage.setUserData(updatedUser);
+      }
+    },
+    []
+  );
 
   const isAuthenticated = useMemo(() => {
     return Boolean(sessionToken && user);
   }, [sessionToken, user]);
 
   const canAddAccount = useMemo(() => {
-    return accounts.length < 5;
+    return accounts.length < MAX_ACCOUNTS;
   }, [accounts.length]);
 
   const value = useMemo<AuthContextValue>(
@@ -310,6 +611,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
       isAuthenticated,
       isLoading,
       canAddAccount,
+      loginWithGoogle,
+      switchAccount,
+      removeAccount,
+      signOut,
+      signOutAll,
+      restoreSession,
+      updateUser,
     ]
   );
 
