@@ -20,7 +20,7 @@ export function useMyProfile() {
     queryKey: profileQueryKeys.me(),
     queryFn: async () => {
       const profile = await profileService.getMyProfile();
-      if (profile?.user) {
+      if (profile?.user?.id && profile.user.id === user?.id) {
         updateUser(profile.user);
       }
       return profile;
@@ -44,7 +44,7 @@ export function useUpdateProfile() {
     mutationFn: (data: UpdateProfileInput) => profileService.updateProfile(data),
     onSuccess: (updated) => {
       queryClient.setQueryData(profileQueryKeys.me(), updated);
-      if (updated?.user) {
+      if (updated?.user?.id) {
         updateUser(updated.user);
       }
     },
