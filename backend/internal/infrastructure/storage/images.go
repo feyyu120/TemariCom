@@ -15,6 +15,7 @@ import (
 
 var (
 	ErrInvalidContentType = errors.New("invalid or unsupported image content type")
+	ErrStorageUnavailable = errors.New("r2 storage client is not configured")
 )
 
 // AllowedImageTypes maps permitted MIME types to standard file extensions
@@ -30,37 +31,37 @@ var AllowedImageTypes = map[string]string{
 
 // AllowedLearningMediaTypes maps permitted learning material content types to file extensions.
 var AllowedLearningMediaTypes = map[string]string{
-	"application/pdf":                                                        "pdf",
-	"application/msword":                                                     "doc",
+	"application/pdf":    "pdf",
+	"application/msword": "doc",
 	"application/vnd.openxmlformats-officedocument.wordprocessingml.document":   "docx",
-	"application/vnd.ms-powerpoint":                                          "ppt",
+	"application/vnd.ms-powerpoint":                                             "ppt",
 	"application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
-	"application/vnd.ms-excel":                                               "xls",
-	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":        "xlsx",
-	"text/plain":                                                             "txt",
-	"text/markdown":                                                          "md",
-	"image/jpeg":                                                             "jpg",
-	"image/jpg":                                                              "jpg",
-	"image/png":                                                              "png",
-	"image/webp":                                                             "webp",
-	"image/gif":                                                              "gif",
-	"image/heic":                                                             "heic",
-	"image/heif":                                                             "heif",
-	"image/pjpeg":                                                            "jpg",
-	"image/x-png":                                                            "png",
-	"image/bmp":                                                              "bmp",
-	"video/mp4":                                                              "mp4",
-	"video/webm":                                                             "webm",
-	"video/quicktime":                                                        "mov",
-	"video/3gpp":                                                             "3gp",
-	"video/x-msvideo":                                                        "avi",
-	"video/x-matroska":                                                       "mkv",
-	"audio/mpeg":                                                             "mp3",
-	"audio/mp3":                                                              "mp3",
-	"audio/mp4":                                                              "m4a",
-	"audio/wav":                                                              "wav",
-	"application/zip":                                                        "zip",
-	"application/x-zip-compressed":                                           "zip",
+	"application/vnd.ms-excel":                                                  "xls",
+	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":         "xlsx",
+	"text/plain":                   "txt",
+	"text/markdown":                "md",
+	"image/jpeg":                   "jpg",
+	"image/jpg":                    "jpg",
+	"image/png":                    "png",
+	"image/webp":                   "webp",
+	"image/gif":                    "gif",
+	"image/heic":                   "heic",
+	"image/heif":                   "heif",
+	"image/pjpeg":                  "jpg",
+	"image/x-png":                  "png",
+	"image/bmp":                    "bmp",
+	"video/mp4":                    "mp4",
+	"video/webm":                   "webm",
+	"video/quicktime":              "mov",
+	"video/3gpp":                   "3gp",
+	"video/x-msvideo":              "avi",
+	"video/x-matroska":             "mkv",
+	"audio/mpeg":                   "mp3",
+	"audio/mp3":                    "mp3",
+	"audio/mp4":                    "m4a",
+	"audio/wav":                    "wav",
+	"application/zip":              "zip",
+	"application/x-zip-compressed": "zip",
 }
 
 // AllowedPostMediaTypes maps permitted MIME types for feed posts (photos, videos, pdfs).
@@ -78,27 +79,50 @@ var AllowedPostMediaTypes = map[string]string{
 	"application/pdf": "pdf",
 }
 
+// ImageExtensionForContentType normalizes a MIME content type (stripping parameters)
+// and returns its canonical extension if present in AllowedImageTypes.
+func ImageExtensionForContentType(contentType string) (string, bool) {
+	clean := strings.ToLower(strings.TrimSpace(contentType))
+	if idx := strings.Index(clean, ";"); idx != -1 {
+		clean = strings.TrimSpace(clean[:idx])
+	}
+	ext, ok := AllowedImageTypes[clean]
+	return ext, ok
+}
+
+func sanitizeImageExtension(extension string) string {
+	extension = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(extension, ".")))
+	if extension == "jpeg" {
+		extension = "jpg"
+	}
+	for _, r := range extension {
+		if (r < 'a' || r > 'z') && (r < '0' || r > '9') {
+			return "jpg"
+		}
+	}
+	if extension == "" {
+		return "jpg"
+	}
+	return extension
+}
+
 // GenerateAvatarKey creates a collision-resistant, user-scoped storage key.
 // Stored directly in PostgreSQL (e.g. avatars/{userID}/{unixNano}.{ext}) instead of raw domain URLs.
 func (r *R2Client) GenerateAvatarKey(
 	userID string,
 	extension string,
 ) string {
-	extension = strings.ToLower(strings.TrimPrefix(extension, "."))
-
-	if extension == "jpeg" {
-		extension = "jpg"
+	safeUserID := strings.Trim(path.Clean("/"+strings.TrimSpace(userID)), "/")
+	if safeUserID == "" || safeUserID == "." {
+		safeUserID = "unknown"
 	}
-
-	if extension == "" {
-		extension = "jpg"
-	}
+	ext := sanitizeImageExtension(extension)
 
 	return fmt.Sprintf(
 		"avatars/%s/%d.%s",
-		userID,
+		safeUserID,
 		time.Now().UnixNano(),
-		extension,
+		ext,
 	)
 }
 
@@ -281,12 +305,12 @@ func (r *R2Client) GenerateLearningUploadURL(
 // ensuring only the storage key (e.g. avatars/123/456.jpg) is persisted in PostgreSQL.
 func (r *R2Client) ExtractKey(keyOrURL string) string {
 	trimmed := strings.TrimSpace(keyOrURL)
-	if trimmed == "" {
-		return ""
+	if trimmed == "" || r == nil {
+		return trimmed
 	}
 
 	baseURL := strings.TrimRight(r.MediaBaseURL, "/")
-	if strings.HasPrefix(trimmed, baseURL) {
+	if baseURL != "" && strings.HasPrefix(trimmed, baseURL) {
 		trimmed = strings.TrimPrefix(trimmed, baseURL)
 		trimmed = strings.TrimPrefix(trimmed, "/")
 	}
@@ -310,7 +334,7 @@ func (r *R2Client) DeleteObject(ctx context.Context, key string) error {
 // UploadObject streams an image directly to Cloudflare R2 without requiring client presigned PUTs.
 func (r *R2Client) UploadObject(ctx context.Context, key string, contentType string, body io.Reader, size int64) error {
 	if r == nil || r.Client == nil {
-		return nil
+		return ErrStorageUnavailable
 	}
 	cleanKey := r.ExtractKey(key)
 	_, err := r.Client.PutObject(ctx, &s3.PutObjectInput{
