@@ -8,7 +8,6 @@ export const ENDPOINTS = {
     GOOGLE: '/auth/google',
     ME: '/auth/me',
     LOGOUT: '/auth/logout',
-    SESSIONS: '/auth/sessions',
   },
   PROFILE: {
     HEALTH: '/profile/health',
