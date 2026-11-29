@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { learningApiService } from '../services/learningApiService';
-import { LearningMaterial, ListLearningMaterialsFilter } from '../types';
+import { profileQueryKeys } from '@/features/profiles/hooks/useProfile';
+import { learningApiService } from '@/features/learning/services/learningApiService';
+import { LearningMaterial, ListLearningMaterialsFilter } from '@/features/learning/types';
 
 export const learningQueryKeys = {
   all: ['learning'] as const,
@@ -198,7 +199,28 @@ export function useCreateLearningMaterial() {
   return useMutation({
     mutationFn: (payload: any) => learningApiService.createMaterial(payload),
     onSuccess: () => {
+      // Refresh active learning feeds
       queryClient.invalidateQueries({ queryKey: learningQueryKeys.lists() });
+      // Ensure user's profile posts list refreshes even if ProfileScreen is inactive/unmounted
+      queryClient.invalidateQueries({
+        queryKey: learningQueryKeys.lists(),
+        predicate: (query) => {
+          const third = query.queryKey[2];
+          return Boolean(
+            third &&
+              typeof third === 'object' &&
+              'userId' in third &&
+              (third as { userId?: string }).userId &&
+              (third as { userId?: string }).userId !== 'all'
+          );
+        },
+        refetchType: 'all',
+      });
+      // Refresh /profile/me right after posting so ProfileScreen shows latest stats/data immediately
+      queryClient.invalidateQueries({
+        queryKey: profileQueryKeys.me(),
+        refetchType: 'all',
+      });
     },
   });
 }

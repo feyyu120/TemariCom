@@ -7,7 +7,7 @@ export interface ApiErrorResponse {
   error?: string;
   message?: string;
   details?: Record<string, string[]>;
-  validation_errors?: Array<{ field: string; message: string }>;
+  validation_errors?: { field: string; message: string }[];
 }
 
 export interface ApiError extends Error {
@@ -42,4 +42,6 @@ ApiError.prototype.name = 'ApiError';
 export interface RequestOptions extends RequestInit {
   params?: Record<string, string | number | boolean | undefined>;
   requiresAuth?: boolean;
+  timeoutMs?: number;
+  skipUnauthorizedHandler?: boolean;
 }

@@ -34,8 +34,8 @@ The project is structured as a **modular monolith** with a high-performance **Go
 ## Features & Modules Overview
 
 ### 1. Authentication & Profile
-- **Email Verification Flow**: User registration sends an OTP verification code via Brevo Email API.
-- **Session-Based Authentication**: Secure token verification via Bearer headers and cookies.
+- **Google OIDC Sign-In**: Frictionless student sign-in and auto-provisioning via Google OpenID Connect (`POST /api/v1/auth/google`).
+- **Opaque Session Authentication**: Secure random session tokens (SHA-256 hashed in PostgreSQL) verified via `Authorization: Bearer` headers.
 - **Academic Profiles**: Tracks full name, university/institution, department, study level, bio, and avatar.
 - **User Following Network**: Follow/unfollow other students with synchronized follower and following counts.
 - **Avatar Uploads**: Direct-to-storage avatar uploads using Cloudflare R2 presigned URLs.
@@ -78,7 +78,7 @@ The project is structured as a **modular monolith** with a high-performance **Go
 | **Backend REST API** | Go 1.24, Fiber v3 (`github.com/gofiber/fiber/v3`), `pgx/v5` connection pool, `go-playground/validator/v10` |
 | **Database** | PostgreSQL 15+ (Neon Cloud / Local Postgres) with raw SQL migrations |
 | **Object Storage** | Cloudflare R2 (S3-compatible API via AWS SDK for Go v2) |
-| **Transactional Email**| Brevo (Sendinblue) REST API for OTP verification codes |
+| **Authentication** | Google OpenID Connect (OIDC) + PostgreSQL opaque sessions |
 | **Architecture** | Modular Monolith with clean internal domain separation |
 
 ---
@@ -102,9 +102,9 @@ The project is structured as a **modular monolith** with a high-performance **Go
          |                                   |                                   |
          v                                   v                                   v
 +-----------------+                 +-----------------+                 +-----------------+
-|   PostgreSQL    |                 |  Cloudflare R2  |                 |      Brevo      |
-|  (Neon / Local) |                 | (S3-Compatible) |                 |  (Email API)    |
-| Schema Migrations                 | Presigned Uploads                 | OTP Verifications
+|   PostgreSQL    |                 |  Cloudflare R2  |                 |  Google OAuth2  |
+|  (Neon / Local) |                 | (S3-Compatible) |                 | (OIDC / Tokens) |
+| Schema Migrations                 | Presigned Uploads                 | Identity Verify
 +-----------------+                 +-----------------+                 +-----------------+
 ```
 
@@ -143,12 +143,10 @@ Ensure you have the following installed on your machine:
    R2_BUCKET_NAME="temaricom"
    R2_PUBLIC_DOMAIN="https://pub-your-id.r2.dev"
 
-   # Email Service (Brevo / Sendinblue)
-   BREVO_API_KEY="your_brevo_api_key"
-   BREVO_SENDER_EMAIL="contact@temaricom.com"
-   BREVO_SENDER_NAME="TemariCom"
+   # Google OIDC Authentication
+   GOOGLE_CLIENT_ID="your_web_client_id.apps.googleusercontent.com"
+   GOOGLE_CLIENT_SECRET="your_web_client_secret"
    ```
-   > **Note**: If `BREVO_API_KEY` is not provided, the backend automatically logs the 6-digit OTP verification codes directly to the console during registration.
 
 3. Download Go module dependencies:
    ```bash
@@ -246,7 +244,7 @@ psql "$DB_URL" -f migrations/009_user_follows.up.sql
 
 | Module / Feature | Status | Implementation Details |
 | :--- | :---: | :--- |
-| **Auth & Registration** | **Completed** | Email OTP verification (Brevo), bcrypt password hashing, session tokens. |
+| **Auth & Registration** | **Completed** | Google OIDC verification, auto-provisioning, SHA-256 hashed opaque session tokens. |
 | **Student Profiles** | **Completed** | Full profile CRUD, institution/department linking, avatar upload via Cloudflare R2 presigned URLs. |
 | **Followers System** | **Completed** | Bidirectional follow/unfollow with real PostgreSQL triggers and follower counts. |
 | **Learning Materials** | **Completed** | Upload PDFs, documents, images, videos to R2; filtering by subject/level; search. |
@@ -268,10 +266,9 @@ psql "$DB_URL" -f migrations/009_user_follows.up.sql
 All API routes are prefixed with `/api/v1`.
 
 ### Authentication & Profiles
-- `POST /api/v1/auth/register` - Register a new student account
-- `POST /api/v1/auth/verify-code` - Verify 6-digit email OTP
-- `POST /api/v1/auth/login` - Authenticate and obtain session token
-- `POST /api/v1/auth/logout` - Invalidate current session
+- `POST /api/v1/auth/google` - Verify Google OIDC ID token (or PKCE code) and create opaque session
+- `GET  /api/v1/auth/me` - Validate active opaque session and return current user
+- `POST /api/v1/auth/logout` - Revoke current opaque session
 - `GET  /api/v1/profile/me` - Get current authenticated user profile
 - `PATCH /api/v1/profile/me` - Update profile bio, academic department, level
 - `POST /api/v1/profile/avatar/presign` - Request presigned R2 upload URL for avatar
@@ -313,9 +310,8 @@ All API routes are prefixed with `/api/v1`.
 | :--- | :---: | :--- | :--- |
 | `PORT` | No | Port on which the Fiber HTTP server listens | `3000` |
 | `DB_URL` | **Yes** | PostgreSQL connection string | - |
-| `BREVO_API_KEY` | No | Brevo API key for sending verification emails | `""` *(logs to console if missing)* |
-| `BREVO_SENDER_EMAIL` | No | Sender email address for OTP emails | `contact@temaricom.com` |
-| `BREVO_SENDER_NAME` | No | Sender name for OTP emails | `TemariCom` |
+| `GOOGLE_CLIENT_ID` | **Yes** | Google OAuth Web Client ID for ID token `aud` verification | - |
+| `GOOGLE_CLIENT_SECRET` | No | Google OAuth Web Client Secret (for PKCE code exchange) | - |
 | `R2_ACCOUNT_ID` | **Yes** | Cloudflare account ID for R2 storage | - |
 | `R2_ACCESS_KEY` | **Yes** | Cloudflare R2 S3 access key ID | - |
 | `R2_SECRET_KEY` | **Yes** | Cloudflare R2 S3 secret access key | - |
@@ -327,6 +323,7 @@ All API routes are prefixed with `/api/v1`.
 | Variable | Required | Description | Default |
 | :--- | :---: | :--- | :--- |
 | `EXPO_PUBLIC_API_URL` | **Yes** | Base REST endpoint for the mobile app | `http://localhost:3000/api/v1` |
+| `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` | **Yes** | Google OAuth Web Client ID for native Google Sign-In | - |
 
 ---
 
@@ -341,11 +338,10 @@ TemariCom/
 │   ├── config/
 │   │   └── config.go                    # Environment loading (.env)
 │   ├── internal/
-│   │   ├── auth/                        # Registration, login, sessions, OTP verification
+│   │   ├── auth/                        # Google OIDC authentication and opaque sessions
 │   │   ├── chat/                        # Messaging, conversations, sync
 │   │   ├── infrastructure/
 │   │   │   ├── database/                # pgx connection pool
-│   │   │   ├── email/                   # Brevo transactional email sender
 │   │   │   └── storage/                 # Cloudflare R2 S3 client & presigning
 │   │   ├── institution/                 # Universities, campus services, departments
 │   │   ├── learning/                    # Learning materials, comments, likes, upload
@@ -360,7 +356,7 @@ TemariCom/
 │   │   │   └── _layout.tsx              # Root navigation stack & providers
 │   │   ├── components/                  # Shared UI components (TopBar, SideBar, Modals)
 │   │   ├── features/                    # Domain-driven feature packages
-│   │   │   ├── auth/                    # Login, Register, OTP verification screens
+│   │   │   ├── auth/                    # Google Sign-In screen, auth modal, and FAQ help modal
 │   │   │   ├── home/                    # Home feed post cards & comments modal
 │   │   │   ├── learning/                # Resource browsing, category filters, upload modal
 │   │   │   ├── lostfound/               # Lost item cards & reporting forms

@@ -8,7 +8,7 @@ import { ChatMessage, Conversation, WSTypingPayload } from '../types';
 
 export function useConversations() {
   const queryClient = useQueryClient();
-  const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
+  const { isAuthenticated, isLoading: isAuthLoading, user } = useAuth();
   const [typingUsers, setTypingUsers] = useState<Record<string, string>>({}); // convID -> typing username
 
   const {
@@ -16,13 +16,13 @@ export function useConversations() {
     isLoading,
     isRefetching,
     error: queryError,
-    refetch,
   } = useQuery({
     queryKey: chatQueryKeys.conversations(),
     queryFn: () => chatSyncService.syncConversations(),
-    enabled: isAuthenticated && !isAuthLoading,
+    enabled: isAuthenticated && !isAuthLoading && Boolean(user?.id),
     staleTime: 5 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
+    refetchOnMount: false,
   });
 
   // Real-time WebSocket lifecycle (typing indicators)

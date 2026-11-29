@@ -11,12 +11,12 @@ import (
 	"TemariCom/internal/auth"
 	"TemariCom/internal/chat"
 	"TemariCom/internal/infrastructure/database"
-	"TemariCom/internal/infrastructure/email"
 	"TemariCom/internal/infrastructure/storage"
 	"TemariCom/internal/institution"
 	"TemariCom/internal/learning"
 	"TemariCom/internal/lostfound"
 	"TemariCom/internal/middleware"
+	"TemariCom/internal/middleware/validator"
 	"TemariCom/internal/profile"
 	"TemariCom/internal/tutor"
 
@@ -28,17 +28,46 @@ import (
 )
 
 func main() {
-	app := fiber.New()
 	cfg := config.Load()
+	if err := cfg.Validate(); err != nil {
+		log.Fatalf("Invalid startup configuration: %v", err)
+	}
+
+	fiberCfg := fiber.Config{
+		ReadTimeout:  15 * time.Second,
+		WriteTimeout: 30 * time.Second,
+		IdleTimeout:  60 * time.Second,
+		BodyLimit:    55 * 1024 * 1024, // Supports up to 50MB learning uploads; auth endpoints enforce 16KB limit
+		JSONDecoder:  validator.FiberStrictJSONDecoder,
+	}
+
+	if len(cfg.TrustedProxies) > 0 || cfg.TrustPrivateProxies {
+		fiberCfg.TrustProxy = true
+		fiberCfg.TrustProxyConfig = fiber.TrustProxyConfig{
+			Proxies:   cfg.TrustedProxies,
+			Loopback:  cfg.TrustPrivateProxies,
+			Private:   cfg.TrustPrivateProxies,
+			LinkLocal: cfg.TrustPrivateProxies,
+		}
+		fiberCfg.ProxyHeader = cfg.ProxyHeader
+		fiberCfg.EnableIPValidation = true
+	}
+
+	app := fiber.New(fiberCfg)
 
 	// 1. Recover Middleware (Safety shield against unhandled panics)
 	app.Use(recover.New(recover.Config{
-		EnableStackTrace: true,
+		EnableStackTrace: !cfg.IsProduction(),
 	}))
 
-	// 2. CORS for mobile clients and Expo Go
+	// 2. CORS: explicit allowlist in production; configurable fallback only in non-production
+	allowedOrigins := cfg.CORSAllowedOrigins
+	if len(allowedOrigins) == 0 {
+		allowedOrigins = []string{"*"}
+		log.Println("[Warning] CORS_ALLOWED_ORIGINS not set in non-production mode; allowing all origins")
+	}
 	app.Use(cors.New(cors.Config{
-		AllowOrigins: []string{"*"},
+		AllowOrigins: allowedOrigins,
 		AllowHeaders: []string{"Origin", "Content-Type", "Accept", "Authorization", "User-Agent"},
 		AllowMethods: []string{"GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"},
 	}))
@@ -50,19 +79,7 @@ func main() {
 	}
 	defer db.Close()
 
-	// 4. Initialize Brevo Transactional Email Service (Optional: for platform notifications)
-	var _ email.EmailService
-	if cfg.BrevoAPIKey != "" {
-		svc, err := email.NewBrevoEmailService(cfg.BrevoAPIKey, cfg.BrevoSenderEmail, cfg.BrevoSenderName)
-		if err != nil {
-			log.Printf("[Warning] Failed to initialize Brevo email service: %v", err)
-		} else {
-			_ = svc
-			log.Printf("Brevo email service initialized successfully (Sender: %s <%s>)", cfg.BrevoSenderName, cfg.BrevoSenderEmail)
-		}
-	}
-
-	// 5. Initialize Cloudflare R2 Storage Client
+	// 4. Initialize Cloudflare R2 Storage Client
 	var r2Storage *storage.R2Client
 	if cfg.R2AccountID != "" && cfg.R2AccessKeyID != "" && cfg.R2SecretAccessKey != "" {
 		r2, err := storage.NewR2Client(storage.R2Config{
@@ -81,15 +98,15 @@ func main() {
 		log.Println("[Warning] R2 credentials not fully configured. Cloud storage disabled.")
 	}
 
-	// 6. API v1 Route Group
-	api := app.Group("/api/v1")
-	api.Use(logger.New())
+	// 5. API v1 Route Group
 	app.Use(compress.New(compress.Config{
 		Level: compress.LevelBestSpeed,
 	}))
-	api.Use(middleware.TimeoutMiddleware(time.Second * 15)) // Adequate time for external email delivery, network latency & DB operations
+	api := app.Group("/api/v1")
+	api.Use(logger.New())
+	api.Use(middleware.TimeoutMiddleware(time.Second * 15)) // Adequate time for outbound Google OIDC verification, network latency & DB operations
 
-	// registering to other packages
+	// Register module routes
 	authSvc := auth.RegisterRoutes(api, db, r2Storage, cfg)
 	profile.RegisterRoutes(api, db, authSvc, r2Storage)
 	chat.RegisterRoutes(app, api, db, authSvc, r2Storage)
@@ -98,13 +115,19 @@ func main() {
 	learning.RegisterRoutes(api, db, authSvc, r2Storage)
 	tutor.RegisterRoutes(api, db, authSvc, r2Storage)
 
-	// Start pprof profiling server on port 6060
-	go func() {
-		log.Println("pprof server listening on http://localhost:6060/debug/pprof/")
-		if err := http.ListenAndServe(":6060", nil); err != nil && err != http.ErrServerClosed {
-			log.Printf("[Warning] pprof server failed: %v", err)
-		}
-	}()
+	// Start pprof profiling server strictly when explicitly enabled and bound to localhost
+	if cfg.EnablePprof && !cfg.IsProduction() {
+		go func() {
+			pprofSrv := &http.Server{
+				Addr:              "127.0.0.1:6060",
+				ReadHeaderTimeout: 5 * time.Second,
+			}
+			log.Println("pprof server listening on http://127.0.0.1:6060/debug/pprof/")
+			if err := pprofSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+				log.Printf("[Warning] pprof server failed: %v", err)
+			}
+		}()
+	}
 
 	port := cfg.Port
 	log.Printf("TemariCom backend starting on port %s...", port)

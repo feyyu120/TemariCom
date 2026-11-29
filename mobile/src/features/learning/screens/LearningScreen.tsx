@@ -12,6 +12,7 @@ import { ScreenContainer } from '@/components/common';
 import { TopBar } from '@/components/navigation/TopBar';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { useAuth } from '@/features/auth';
+import { PublicProfileModal } from '@/features/profiles';
 import {
   Announcement,
   AnnouncementsCarousel,
@@ -70,6 +71,21 @@ export function LearningScreen() {
   const [activeCommentMaterialId, setActiveCommentMaterialId] = useState<string | null>(null);
   const [activeCommentMaterialTitle, setActiveCommentMaterialTitle] = useState<string>('');
   const [activeCommentCount, setActiveCommentCount] = useState<number>(0);
+
+  // Public Profile Modal state
+  const [selectedAuthorId, setSelectedAuthorId] = useState<string | null>(null);
+  const [isPublicProfileVisible, setIsPublicProfileVisible] = useState(false);
+
+  const handleAuthorPress = (authorId: string) => {
+    if (user && user.id && user.id === authorId) {
+      // Own profile -> navigate to own Profile tab
+      router.push('/(tabs)/profile');
+      return;
+    }
+    // Other student's profile -> show PublicProfileModal with real data
+    setSelectedAuthorId(authorId);
+    setIsPublicProfileVisible(true);
+  };
 
   const handlePlayVideo = (material: LearningMaterial) => {
     const streamUrl = material.mediaUrl || material.externalUrl || '';
@@ -153,7 +169,7 @@ export function LearningScreen() {
     await createMaterialMutation.mutateAsync(payload);
   };
 
-  const showCardSkeletons = isFetching || (isLoading && materials.length === 0);
+  const showCardSkeletons = isLoading && materials.length === 0;
 
   return (
     <ScreenContainer activeItem="Home">
@@ -218,6 +234,7 @@ export function LearningScreen() {
               material={item}
               commentsCount={item.commentCount}
               onPress={() => handleOpenDetail(item)}
+              onAuthorPress={handleAuthorPress}
               onLikePress={() => handleToggleLike(item.id)}
               onBookmarkPress={() => handleToggleBookmark(item.id)}
               onCommentsPress={() => {
@@ -345,8 +362,6 @@ export function LearningScreen() {
                 prev ? { ...prev, commentCount: (prev.commentCount || 0) + 1 } : prev
               );
             }
-            queryClient.invalidateQueries({ queryKey: learningQueryKeys.all });
-            refetch();
           }}
         />
 
@@ -356,6 +371,21 @@ export function LearningScreen() {
           onClose={() => setIsCreateModalVisible(false)}
           onSubmit={handleCreateSubmit}
           isLoading={createMaterialMutation.isPending}
+        />
+
+        {/* Public Poster Profile Modal */}
+        <PublicProfileModal
+          visible={isPublicProfileVisible}
+          userId={selectedAuthorId}
+          onClose={() => {
+            setIsPublicProfileVisible(false);
+            setSelectedAuthorId(null);
+          }}
+          onPostPress={(material) => {
+            setSelectedMaterial(material);
+            setIsDetailModalVisible(true);
+          }}
+          onAuthRequired={() => setIsAuthModalOpen(true)}
         />
       </SafeAreaView>
     </ScreenContainer>

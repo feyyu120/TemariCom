@@ -3,16 +3,14 @@ import { Image } from 'expo-image';
 import {
   ActivityIndicator,
   Keyboard,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
-  ScrollView,
   Text,
   TextInput,
-  TouchableWithoutFeedback,
   View,
 } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -70,29 +68,6 @@ export const EditProfileModal = memo(function EditProfileModal({
   const [portfolioUrl, setPortfolioUrl] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  // Dynamic keyboard height offset
-  const [keyboardBottomPadding, setKeyboardBottomPadding] = useState(0);
-
-  useEffect(() => {
-    const showSub = Keyboard.addListener(
-      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
-      (e) => {
-        setKeyboardBottomPadding(e.endCoordinates.height);
-      }
-    );
-    const hideSub = Keyboard.addListener(
-      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
-      () => {
-        setKeyboardBottomPadding(0);
-      }
-    );
-
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, []);
 
   useEffect(() => {
     if (initialProfile) {
@@ -207,6 +182,7 @@ export const EditProfileModal = memo(function EditProfileModal({
       transparent={false}
       onRequestClose={onClose}
       statusBarTranslucent
+      navigationBarTranslucent
     >
       <View
         style={{
@@ -215,78 +191,73 @@ export const EditProfileModal = memo(function EditProfileModal({
           paddingTop: Math.max(insets.top, 16),
         }}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={{ flex: 1 }}
-          keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top : 0}
+        {/* Header */}
+        <View
+          style={{
+            borderBottomColor: colors.border,
+            borderBottomWidth: 1,
+            backgroundColor: colors.surface,
+          }}
+          className="flex-row items-center justify-between px-4 pb-3 pt-1"
         >
-          {/* Header */}
-          <View
-            style={{
-              borderBottomColor: colors.border,
-              borderBottomWidth: 1,
-              backgroundColor: colors.surface,
-            }}
-            className="flex-row items-center justify-between px-4 pb-3 pt-1"
+          <Pressable
+            onPress={onClose}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            className="p-1 active:opacity-60"
+            accessibilityRole="button"
+            accessibilityLabel="Close"
           >
+            <Ionicons
+              name="close"
+              size={24}
+              color={colors.iconPrimary}
+            />
+          </Pressable>
+
+          <Text
+            style={{ color: colors.textPrimary }}
+            className="text-base font-bold"
+          >
+            {isSetupMode ? 'Profile Setup' : 'Edit Profile'}
+          </Text>
+
+          {isSetupMode ? (
             <Pressable
               onPress={onClose}
               hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-              className="p-1 active:opacity-60"
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-            >
-              <Ionicons
-                name="close"
-                size={24}
-                color={colors.iconPrimary}
-              />
-            </Pressable>
-
-            <Text
-              style={{ color: colors.textPrimary }}
-              className="text-base font-bold"
-            >
-              {isSetupMode ? 'Profile Setup' : 'Edit Profile'}
-            </Text>
-
-            {isSetupMode ? (
-              <Pressable
-                onPress={onClose}
-                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                className="py-1.5 px-3 rounded-full active:opacity-70"
-                style={{
-                  backgroundColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.07)',
-                  borderColor: colors.border,
-                  borderWidth: 1,
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Skip profile setup"
-              >
-                <Text
-                  style={{ color: colors.textPrimary }}
-                  className="text-xs font-bold"
-                >
-                  Skip Now
-                </Text>
-              </Pressable>
-            ) : (
-              <View style={{ width: 28 }} />
-            )}
-          </View>
-
-          {/* Form ScrollView */}
-          <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
-            <ScrollView
-              ref={scrollViewRef}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-              automaticallyAdjustKeyboardInsets={true}
-              contentContainerStyle={{
-                padding: 20,
-                paddingBottom: Math.max(keyboardBottomPadding, insets.bottom) + 80,
+              className="py-1.5 px-3 rounded-full active:opacity-70"
+              style={{
+                backgroundColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.07)',
+                borderColor: colors.border,
+                borderWidth: 1,
               }}
+              accessibilityRole="button"
+              accessibilityLabel="Skip profile setup"
             >
+              <Text
+                style={{ color: colors.textPrimary }}
+                className="text-xs font-bold"
+              >
+                Skip Now
+              </Text>
+            </Pressable>
+          ) : (
+            <View style={{ width: 28 }} />
+          )}
+        </View>
+
+        {/* Form ScrollView */}
+        <KeyboardAwareScrollView
+          ref={scrollViewRef}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
+          bottomOffset={20}
+          contentContainerStyle={{
+            padding: 20,
+            paddingBottom: Math.max(insets.bottom, 24) + 40,
+          }}
+        >
               {/* Error banner */}
               {errorMessage && (
                 <View
@@ -710,14 +681,11 @@ export const EditProfileModal = memo(function EditProfileModal({
                   </Text>
                 </Pressable>
               )}
-            </ScrollView>
-          </TouchableWithoutFeedback>
-        </KeyboardAvoidingView>
+        </KeyboardAwareScrollView>
       </View>
     </Modal>
   );
 });
 
 export default EditProfileModal;
-
 

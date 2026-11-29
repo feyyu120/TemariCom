@@ -67,12 +67,15 @@ export interface LearningMaterial {
   bookmarkCount: number;
   shareCount?: number;
   commentCount?: number;
+  repostCount?: number;
+  viewCount?: number;
   rating?: number;
   reviewCount?: number;
   tags: string[];
   author: AuthorInfo;
   isLikedByCaller?: boolean;
   isBookmarkedByMe?: boolean;
+  isRepostedByCaller?: boolean;
   isFollowingAuthor?: boolean;
   createdAt: string;
   updatedAt: string;

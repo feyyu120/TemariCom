@@ -3,7 +3,6 @@ import {
   Modal,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   View,
 } from 'react-native';
@@ -13,7 +12,7 @@ import { useTheme } from '@/theme';
 
 export interface AuthHelpModalProps {
   visible: boolean;
-  type: 'register' | 'login';
+  type?: 'register' | 'login';
   onClose: () => void;
 }
 
@@ -23,69 +22,47 @@ interface FAQItem {
   icon: keyof typeof Ionicons.glyphMap;
 }
 
+const AUTH_FAQS: FAQItem[] = [
+  {
+    question: '1. How do I sign in or register?',
+    answer:
+      'Tap "Continue with Google" to pick your personal or university Google account.\nNew student accounts are created automatically with your Google profile.',
+    icon: 'logo-google',
+  },
+  {
+    question: '2. Can I use multiple Google accounts?',
+    answer:
+      'Yes! Each time you tap "Continue with Google", the account chooser lets you pick or add a different Google account.\nYou can also manage connected accounts in Profile Settings.',
+    icon: 'people-outline',
+  },
+  {
+    question: '3. What happens after signing in?',
+    answer:
+      'You will be directed to Profile Setup where you can choose your username, campus, department, and phone number.\nYou can also update these details anytime later in your profile.',
+    icon: 'sparkles-outline',
+  },
+  {
+    question: '4. How do institutions or campus partners sign in?',
+    answer:
+      'Tap "Login as Institution" below the Google button to access the Institution Portal using your verified campus or organizational email.',
+    icon: 'business-outline',
+  },
+  {
+    question: '5. Is TemariCom free and secure?',
+    answer:
+      'Yes! TemariCom is 100% free for students across Ethiopia. Your identity is verified through Google OpenID Connect and your session token is stored securely on your device.',
+    icon: 'shield-checkmark-outline',
+  },
+];
+
 export const AuthHelpModal: React.FC<AuthHelpModalProps> = ({
   visible,
-  type,
   onClose,
 }) => {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
 
-  const registerFAQs: FAQItem[] = [
-    {
-      question: '1. How can I register?',
-      answer:
-        'Enter your valid email address (personal or university email).\nWe will send a 6-digit verification code to confirm your email.',
-      icon: 'person-add-outline',
-    },
-    {
-      question: '2. How can I get my OTP code?',
-      answer:
-        'We will send the 6-digit verification code directly to your email.\nPlease check your Inbox (and your Spam or Promotions folder if not found within a few seconds).',
-      icon: 'mail-outline',
-    },
-    {
-      question: '3. What happens after email verification?',
-      answer:
-        'You will be redirected to the Profile Setup screen where you can choose your username, campus, department, and phone number.\nYou can also skip setup and complete it anytime later in your profile!',
-      icon: 'sparkles-outline',
-    },
-    {
-      question: '4. Is registration completely free?',
-      answer:
-        'Yes! TemariCom is 100% free for all university students, tutors, and academic communities across Ethiopia.',
-      icon: 'shield-checkmark-outline',
-    },
-  ];
-
-  const loginFAQs: FAQItem[] = [
-    {
-      question: '1. How can I sign in?',
-      answer:
-        'Enter your registered email address, username, or phone number (if you have already added your phone in your profile).',
-      icon: 'log-in-outline',
-    },
-    {
-      question: '2. How can I get my login OTP code?',
-      answer:
-        '• If you have an active session on another device, we will send an in-app verification code to your TemariCom app.\n• If you do not have an active session, we will send the verification code directly to your email.',
-      icon: 'key-outline',
-    },
-    {
-      question: '3. What if I do not receive the code?',
-      answer:
-        'Make sure your email address was typed correctly and check your Spam folder.\nYou can request a new code once the 60-second resend countdown expires.',
-      icon: 'refresh-outline',
-    },
-    {
-      question: '4. Is Two-Step Verification available?',
-      answer:
-        'Yes! You can enable Two-Step Verification with a custom password inside your Account & Security settings at any time.',
-      icon: 'lock-closed-outline',
-    },
-  ];
-
-  const faqs = type === 'register' ? registerFAQs : loginFAQs;
-  const title = type === 'register' ? 'Registration FAQ' : 'Sign In FAQ';
+  const faqs = AUTH_FAQS;
+  const title = 'Sign In Help & FAQ';
   const iconColor = colors.iconPrimary;
 
   return (

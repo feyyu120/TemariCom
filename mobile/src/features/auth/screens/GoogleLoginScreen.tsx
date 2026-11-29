@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -21,17 +22,33 @@ import {
 } from '@react-native-google-signin/google-signin';
 
 import { useTheme } from '@/theme';
-import { useAuth } from '../context/AuthContext';
-import { AuthHelpModal } from '../components/AuthHelpModal';
+import { useAuth } from '@/features/auth/context/AuthContext';
+import { AuthHelpModal } from '@/features/auth/components/AuthHelpModal';
+import { AuthSessionResponse } from '@/features/auth/types';
 
 export interface GoogleLoginScreenProps {
-  onSuccess: () => void;
+  onSuccess: (session: AuthSessionResponse) => void;
   onClose?: () => void;
+}
+
+function resolveGoogleClientConfig(): { webClientId: string | null; iosClientId?: string } {
+  const webClientId = (
+    process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ||
+    process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID ||
+    ''
+  ).trim();
+  const iosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID?.trim() || undefined;
+
+  return {
+    webClientId: webClientId || null,
+    iosClientId,
+  };
 }
 
 export function GoogleLoginScreen({ onSuccess, onClose }: GoogleLoginScreenProps) {
   const { colors, isDark } = useTheme();
   const { loginWithGoogle } = useAuth();
+  const { webClientId, iosClientId } = resolveGoogleClientConfig();
 
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -45,22 +62,41 @@ export function GoogleLoginScreen({ onSuccess, onClose }: GoogleLoginScreenProps
 
   // Initialize native Google Sign-In once on mount
   useEffect(() => {
-    const webClientId =
-      process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ||
-      process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID ||
-      '1098099719874-nrl0qntmgcjkogqs0b17d0oh3horo8tj.apps.googleusercontent.com';
+    if (!webClientId) {
+      if (!__DEV__) {
+        throw new Error(
+          '[Security Error] EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID (or EXPO_PUBLIC_GOOGLE_CLIENT_ID) is required in production builds.'
+        );
+      }
+      console.warn(
+        '[GoogleLoginScreen] Missing EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID (or EXPO_PUBLIC_GOOGLE_CLIENT_ID).'
+      );
+      return;
+    }
 
     GoogleSignin.configure({
       webClientId,
+      ...(iosClientId ? { iosClientId } : {}),
       scopes: ['email', 'profile'],
-      offlineAccess: true,
-      forceCodeForRefreshToken: true,
     });
-  }, []);
+  }, [webClientId, iosClientId]);
 
   const handleContinueWithGoogle = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     setErrorMessage(null);
+
+    if (!webClientId) {
+      if (!__DEV__) {
+        throw new Error(
+          '[Security Error] EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID (or EXPO_PUBLIC_GOOGLE_CLIENT_ID) is required in production builds.'
+        );
+      }
+      setErrorMessage(
+        'Google Sign-In is not configured. Set EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in your environment.'
+      );
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -71,24 +107,23 @@ export function GoogleLoginScreen({ onSuccess, onClose }: GoogleLoginScreenProps
       }
 
       await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+      // Reset local Google SDK session so Google Play Services always displays the full account chooser sheet
+      // (allowing selecting a second account or adding another account, rather than auto-selecting the cached session)
+      await GoogleSignin.signOut().catch(() => {});
       const response = await GoogleSignin.signIn();
 
       if (isSuccessResponse(response)) {
         const idToken = response.data.idToken;
-        const serverAuthCode = response.data.serverAuthCode;
 
-        if (!idToken && !serverAuthCode) {
+        if (!idToken) {
           throw new Error('Google did not return an identity token. Please try again.');
         }
 
-        // Send token to backend for verification and session creation
-        await loginWithGoogle({
-          id_token: idToken || undefined,
-          code: serverAuthCode || undefined,
-        });
+        // Send verified Google OIDC ID token to backend for verification and session creation
+        const session = await loginWithGoogle({ id_token: idToken });
 
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-        onSuccess();
+        onSuccess(session);
       } else {
         // User cancelled the native sign-in dialog
         setLoading(false);
@@ -113,7 +148,10 @@ export function GoogleLoginScreen({ onSuccess, onClose }: GoogleLoginScreenProps
         }
       }
 
-      console.error('[GoogleLoginScreen] Sign-in error:', err);
+      if (__DEV__) {
+        const safeMessage = err instanceof Error ? err.message : 'Unknown error';
+        console.error('[GoogleLoginScreen] Sign-in error:', safeMessage);
+      }
       setErrorMessage(
         err?.message || 'Could not complete Google authentication. Please try again.'
       );
@@ -182,7 +220,7 @@ export function GoogleLoginScreen({ onSuccess, onClose }: GoogleLoginScreenProps
         </Text>
 
         {/* Error Feedback Banner */}
-        {errorMessage ? (
+        {errorMessage || (!webClientId && __DEV__) ? (
           <View
             style={{
               backgroundColor: isDark ? 'rgba(239, 68, 68, 0.12)' : '#FEE2E2',
@@ -192,7 +230,8 @@ export function GoogleLoginScreen({ onSuccess, onClose }: GoogleLoginScreenProps
           >
             <Ionicons name="alert-circle" size={20} color="#EF4444" style={{ marginRight: 8 }} />
             <Text className="text-xs text-red-600 dark:text-red-400 flex-1 font-medium">
-              {errorMessage}
+              {errorMessage ||
+                'Google Sign-In is not configured. Set EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID.'}
             </Text>
           </View>
         ) : null}
@@ -224,7 +263,7 @@ export function GoogleLoginScreen({ onSuccess, onClose }: GoogleLoginScreenProps
             <View className="flex-row items-center justify-center">
               {/* Real 4-color Google Icon */}
               <Image
-                source={require('../../../../assets/icons/google.png')}
+                source={require('@assets/icons/google.png')}
                 style={{ width: 22, height: 22, marginRight: 12 }}
                 resizeMode="contain"
               />
@@ -284,88 +323,98 @@ export function GoogleLoginScreen({ onSuccess, onClose }: GoogleLoginScreenProps
         visible={institutionModalVisible}
         animationType="slide"
         presentationStyle="pageSheet"
+        statusBarTranslucent
+        navigationBarTranslucent
         onRequestClose={() => setInstitutionModalVisible(false)}
       >
         <SafeAreaView
-          edges={['top', 'bottom']}
+          edges={['top', 'left', 'right']}
           style={{ backgroundColor: colors.background }}
-          className="flex-1 px-6 py-4 justify-between"
+          className="flex-1"
         >
-          <View>
-            <View className="flex-row items-center justify-between mb-6">
-              <Text style={{ color: colors.textPrimary }} className="text-xl font-bold">
-                Institution Portal
-              </Text>
-              <Pressable
-                onPress={() => setInstitutionModalVisible(false)}
-                className="w-9 h-9 rounded-full items-center justify-center active:opacity-60"
-              >
-                <Ionicons name="close" size={22} color={colors.iconPrimary} />
-              </Pressable>
-            </View>
+          <KeyboardAwareScrollView
+            className="flex-1 px-6 py-4"
+            contentContainerStyle={{ flexGrow: 1, justifyContent: 'space-between', paddingBottom: 40 }}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            bottomOffset={20}
+          >
+              <View>
+                <View className="flex-row items-center justify-between mb-6">
+                  <Text style={{ color: colors.textPrimary }} className="text-xl font-bold">
+                    Institution Portal
+                  </Text>
+                  <Pressable
+                    onPress={() => setInstitutionModalVisible(false)}
+                    className="w-9 h-9 rounded-full items-center justify-center active:opacity-60"
+                  >
+                    <Ionicons name="close" size={22} color={colors.iconPrimary} />
+                  </Pressable>
+                </View>
 
-            <Text style={{ color: colors.textSecondary }} className="text-sm mb-6 leading-relaxed">
-              Sign in with your verified campus domain (e.g. <Text className="font-semibold text-blue-500">@aau.edu.et</Text>) for administrative and departmental access.
-            </Text>
-
-            <View className="mb-4">
-              <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold mb-2">
-                CAMPUS EMAIL
-              </Text>
-              <TextInput
-                value={instEmail}
-                onChangeText={setInstEmail}
-                placeholder="admin@aau.edu.et"
-                placeholderTextColor={colors.textSecondary}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                style={{
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                  color: colors.textPrimary,
-                }}
-                className="w-full h-12 rounded-xl border px-3 text-sm"
-              />
-            </View>
-
-            <View className="mb-6">
-              <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold mb-2">
-                CREDENTIAL OR SSO PASSCODE
-              </Text>
-              <TextInput
-                value={instPassword}
-                onChangeText={setInstPassword}
-                placeholder="••••••••••••"
-                placeholderTextColor={colors.textSecondary}
-                secureTextEntry
-                style={{
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                  color: colors.textPrimary,
-                }}
-                className="w-full h-12 rounded-xl border px-3 text-sm"
-              />
-            </View>
-
-            <Pressable
-              onPress={handleInstitutionSubmit}
-              disabled={instSubmitting}
-              style={{ backgroundColor: colors.active }}
-              className="w-full h-12 rounded-xl items-center justify-center active:opacity-80"
-            >
-              {instSubmitting ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <Text className="text-white font-bold text-sm">
-                  Sign In as Institution
+                <Text style={{ color: colors.textSecondary }} className="text-sm mb-6 leading-relaxed">
+                  Sign in with your verified campus domain (e.g. <Text className="font-semibold text-blue-500">@aau.edu.et</Text>) for administrative and departmental access.
                 </Text>
-              )}
-            </Pressable>
-          </View>
 
-          <Text style={{ color: colors.textSecondary }} className="text-xs text-center leading-relaxed">
-            Need institutional verification for your campus department? Contact <Text className="font-semibold">support@temaricom.com</Text>
-          </Text>
+                <View className="mb-4">
+                  <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold mb-2">
+                    CAMPUS EMAIL
+                  </Text>
+                  <TextInput
+                    value={instEmail}
+                    onChangeText={setInstEmail}
+                    placeholder="admin@aau.edu.et"
+                    placeholderTextColor={colors.textSecondary}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    style={{
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
+                      color: colors.textPrimary,
+                    }}
+                    className="w-full h-12 rounded-xl border px-3 text-sm"
+                  />
+                </View>
+
+                <View className="mb-6">
+                  <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold mb-2">
+                    CREDENTIAL OR SSO PASSCODE
+                  </Text>
+                  <TextInput
+                    value={instPassword}
+                    onChangeText={setInstPassword}
+                    placeholder="••••••••••••"
+                    placeholderTextColor={colors.textSecondary}
+                    secureTextEntry
+                    style={{
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
+                      color: colors.textPrimary,
+                    }}
+                    className="w-full h-12 rounded-xl border px-3 text-sm"
+                  />
+                </View>
+
+                <Pressable
+                  onPress={handleInstitutionSubmit}
+                  disabled={instSubmitting}
+                  style={{ backgroundColor: colors.active }}
+                  className="w-full h-12 rounded-xl items-center justify-center active:opacity-80"
+                >
+                  {instSubmitting ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text className="text-white font-bold text-sm">
+                      Sign In as Institution
+                    </Text>
+                  )}
+                </Pressable>
+              </View>
+
+              <Text style={{ color: colors.textSecondary }} className="text-xs text-center leading-relaxed mt-6">
+                Need institutional verification for your campus department? Contact <Text className="font-semibold">support@temaricom.com</Text>
+              </Text>
+            </KeyboardAwareScrollView>
         </SafeAreaView>
       </Modal>
 

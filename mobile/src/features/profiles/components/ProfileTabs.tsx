@@ -1,28 +1,28 @@
-﻿import React, { memo } from 'react';
+import React, { memo } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme';
 
-export type ProfileTab = 'posts' | 'reposts' | 'saved';
+export type ProfileTab = 'posts' | 'saved';
 
 interface ProfileTabsProps {
   activeTab: ProfileTab;
   onTabChange: (tab: ProfileTab) => void;
   postsCount?: number;
-  repostsCount?: number;
   savedCount?: number;
 }
 
 export const ProfileTabs = memo(function ProfileTabs({
   activeTab,
   onTabChange,
+  postsCount,
+  savedCount,
 }: ProfileTabsProps) {
   const { colors } = useTheme();
 
-  const tabs: { key: ProfileTab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-    { key: 'posts', label: 'Posts', icon: 'document-text-outline' },
-    { key: 'reposts', label: 'Reposts', icon: 'repeat-outline' },
-    { key: 'saved', label: 'Saved', icon: 'bookmark-outline' },
+  const tabs: { key: ProfileTab; label: string; icon: keyof typeof Ionicons.glyphMap; count?: number }[] = [
+    { key: 'posts', label: 'Posts', icon: 'document-text-outline', count: postsCount },
+    { key: 'saved', label: 'Saved', icon: 'bookmark-outline', count: savedCount },
   ];
 
   return (
@@ -58,6 +58,7 @@ export const ProfileTabs = memo(function ProfileTabs({
               className="text-sm"
             >
               {tab.label}
+              {typeof tab.count === 'number' ? ` (${tab.count})` : ''}
             </Text>
 
             {/* Active Indicator Underline */}
