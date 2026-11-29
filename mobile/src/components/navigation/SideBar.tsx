@@ -19,6 +19,8 @@ import { AuthModal } from '@/features/auth/components/AuthModal';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { PremiumModal } from '@/components/common/PremiumModal';
 import { VerificationBadge } from '@/components/common/VerificationBadge';
+import { useQueryClient } from '@tanstack/react-query';
+import { profileQueryKeys } from '@/features/profiles/hooks/useProfile';
 import { profileService } from '@/features/profiles/services/profileService';
 import { resolveAvatarUrl } from '@/features/profiles/utils/avatarUrl';
 import { useTheme } from '@/theme';
@@ -106,6 +108,7 @@ export const SideBar = memo(function SideBar({
     updateUser,
   } = useAuth();
 
+  const queryClient = useQueryClient();
   const [imageError, setImageError] = useState(false);
   const hasSyncedProfileRef = useRef<string | null>(null);
 
@@ -119,10 +122,14 @@ export const SideBar = memo(function SideBar({
       hasSyncedProfileRef.current !== activeAccountId
     ) {
       hasSyncedProfileRef.current = activeAccountId;
-      profileService
-        .getMyProfile()
+      queryClient
+        .fetchQuery({
+          queryKey: profileQueryKeys.me(),
+          queryFn: () => profileService.getMyProfile(),
+          staleTime: 10 * 60 * 1000,
+        })
         .then((data) => {
-          if (data?.user) {
+          if (data?.user?.id && data.user.id === activeAccountId) {
             updateUser(data.user);
           }
         })
@@ -130,7 +137,7 @@ export const SideBar = memo(function SideBar({
           hasSyncedProfileRef.current = null;
         });
     }
-  }, [visible, isAuthenticated, activeAccountId, user?.avatar_url, updateUser]);
+  }, [visible, isAuthenticated, activeAccountId, user?.avatar_url, updateUser, queryClient]);
 
   // Telegram-style account switch dropdown state
   const [accountDropdownOpen, setAccountDropdownOpen] = useState(false);
