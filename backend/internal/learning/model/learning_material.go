@@ -98,6 +98,7 @@ type LearningMaterialDetail struct {
 	IsLikedByCaller   bool       `json:"is_liked_by_caller"`
 	IsBookmarkedByMe  bool       `json:"is_bookmarked_by_me"`
 	IsFollowingAuthor bool       `json:"is_following_author"`
+	ConnectionStatus  string     `json:"connection_status"`
 }
 
 // LearningComment represents a comment or reply on a learning material.
