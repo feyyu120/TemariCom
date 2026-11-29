@@ -157,7 +157,8 @@ func (r *learningRepository) GetByID(ctx context.Context, id uuid.UUID, callerID
 			ELSE FALSE END AS is_bookmarked_by_me,
 			CASE WHEN $2::uuid IS NOT NULL THEN
 				EXISTS(SELECT 1 FROM user_follows uf WHERE uf.follower_id = $2::uuid AND uf.following_id = m.user_id)
-			ELSE FALSE END AS is_following_author
+			ELSE FALSE END AS is_following_author,
+			` + connectionStatusSQL("$2::uuid") + `
 		FROM learning_materials m
 		JOIN users u ON m.user_id = u.id
 		LEFT JOIN institutions inst ON m.institution_id = inst.id
@@ -206,6 +207,7 @@ func (r *learningRepository) GetByID(ctx context.Context, id uuid.UUID, callerID
 		&detail.IsLikedByCaller,
 		&detail.IsBookmarkedByMe,
 		&detail.IsFollowingAuthor,
+		&detail.ConnectionStatus,
 	)
 
 	if err != nil {
@@ -415,7 +417,8 @@ func (r *learningRepository) List(
 			ELSE FALSE END AS is_bookmarked_by_me,
 			CASE WHEN $%d::uuid IS NOT NULL THEN
 				EXISTS(SELECT 1 FROM user_follows uf WHERE uf.follower_id = $%d::uuid AND uf.following_id = m.user_id)
-			ELSE FALSE END AS is_following_author
+			ELSE FALSE END AS is_following_author,
+			%s
 		FROM learning_materials m
 		JOIN users u ON m.user_id = u.id
 		LEFT JOIN institutions inst ON m.institution_id = inst.id
@@ -423,7 +426,7 @@ func (r *learningRepository) List(
 		%s
 		%s
 		LIMIT $%d OFFSET $%d
-	`, callerParamIdx, callerParamIdx, callerParamIdx, callerParamIdx, callerParamIdx, callerParamIdx, whereClause, orderByClause, limitParamIdx, offsetParamIdx)
+	`, callerParamIdx, callerParamIdx, callerParamIdx, callerParamIdx, callerParamIdx, callerParamIdx, connectionStatusSQL(fmt.Sprintf("$%d::uuid", callerParamIdx)), whereClause, orderByClause, limitParamIdx, offsetParamIdx)
 
 	rows, err := r.db.Query(ctx, selectQuery, selectArgs...)
 	if err != nil {
@@ -474,6 +477,7 @@ func (r *learningRepository) List(
 			&detail.IsLikedByCaller,
 			&detail.IsBookmarkedByMe,
 			&detail.IsFollowingAuthor,
+			&detail.ConnectionStatus,
 		); err != nil {
 			return nil, 0, fmt.Errorf("scan learning material: %w", err)
 		}
@@ -835,4 +839,21 @@ func (r *learningRepository) ToggleCommentLike(ctx context.Context, commentID uu
 	}
 
 	return active, totalCount, nil
+}
+
+func connectionStatusSQL(callerExpr string) string {
+	return fmt.Sprintf(`
+			CASE WHEN %[1]s IS NOT NULL AND %[1]s <> m.user_id THEN
+				COALESCE((
+					SELECT CASE
+						WHEN c.status = 'accepted' THEN 'connected'
+						WHEN c.requester_id = %[1]s THEN 'pending_sent'
+						ELSE 'pending_received'
+					END
+					FROM connections c
+					WHERE LEAST(c.requester_id, c.recipient_id) = LEAST(%[1]s, m.user_id)
+					  AND GREATEST(c.requester_id, c.recipient_id) = GREATEST(%[1]s, m.user_id)
+					LIMIT 1
+				), 'none')
+			ELSE 'none' END AS connection_status`, callerExpr)
 }
