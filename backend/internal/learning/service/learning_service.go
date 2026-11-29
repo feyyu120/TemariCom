@@ -466,6 +466,9 @@ func (s *learningService) enrichDetail(detail *model.LearningMaterialDetail) {
 	if detail == nil {
 		return
 	}
+	if detail.ConnectionStatus == "" {
+		detail.ConnectionStatus = "none"
+	}
 	if detail.PostType == model.PostTypeLink && detail.ExternalURL != nil {
 		detail.MediaURL = *detail.ExternalURL
 	} else if detail.MediaKey != nil && *detail.MediaKey != "" {
