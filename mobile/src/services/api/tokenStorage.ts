@@ -12,18 +12,22 @@ export interface StoredAccount<T = any> {
   addedAt: number;
 }
 
-// Commented out to enable browser testing and cross-testing with mobile during development
 function assertStoragePlatform(): void {
-  // if (Platform.OS === 'web' && !__DEV__) {
-  //   throw new Error(
-  //     '[tokenStorage] Web session persistence is available only in development builds.'
-  //   );
-  // }
+  if (Platform.OS === 'web' && !__DEV__) {
+    throw new Error(
+      '[tokenStorage] Web session persistence is available only in development builds.'
+    );
+  }
 }
 
 // Web localStorage enables signing up and logging in on browser during development to test chat
 function getStoredItem(key: string): Promise<string | null> {
   if (Platform.OS === 'web') {
+    if (!__DEV__) {
+      return Promise.reject(
+        new Error('[tokenStorage] Web session persistence is disabled in production builds.')
+      );
+    }
     if (typeof localStorage === 'undefined') {
       return Promise.resolve(null);
     }
@@ -39,6 +43,11 @@ function getStoredItem(key: string): Promise<string | null> {
 
 function setStoredItem(key: string, value: string): Promise<void> {
   if (Platform.OS === 'web') {
+    if (!__DEV__) {
+      return Promise.reject(
+        new Error('[tokenStorage] Web session persistence is disabled in production builds.')
+      );
+    }
     if (typeof localStorage === 'undefined') {
       return Promise.resolve();
     }
@@ -57,6 +66,11 @@ function setStoredItem(key: string, value: string): Promise<void> {
 
 function deleteStoredItem(key: string): Promise<void> {
   if (Platform.OS === 'web') {
+    if (!__DEV__) {
+      return Promise.reject(
+        new Error('[tokenStorage] Web session persistence is disabled in production builds.')
+      );
+    }
     if (typeof localStorage === 'undefined') {
       return Promise.resolve();
     }
