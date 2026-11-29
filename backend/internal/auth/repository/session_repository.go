@@ -70,7 +70,7 @@ func (r *pgxSessionRepository) Create(ctx context.Context, session *model.Sessio
 	return nil
 }
 
-// GetByTokenHash looks up an active session by its SHA-256 token hash.
+// GetByTokenHash looks up an active (non-revoked) session by its SHA-256 token hash.
 func (r *pgxSessionRepository) GetByTokenHash(ctx context.Context, tokenHash string) (*model.Session, error) {
 	query := `
 		SELECT 
@@ -104,7 +104,7 @@ func (r *pgxSessionRepository) GetByTokenHash(ctx context.Context, tokenHash str
 	return &session, nil
 }
 
-// GetActiveSessionsForUser returns all active sessions for a user.
+// GetActiveSessionsForUser returns all active (non-revoked) sessions for a user.
 func (r *pgxSessionRepository) GetActiveSessionsForUser(ctx context.Context, userID uuid.UUID) ([]model.Session, error) {
 	query := `
 		SELECT 
