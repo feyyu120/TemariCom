@@ -5,6 +5,9 @@ import (
 	"log"
 	"net/http"
 	_ "net/http/pprof"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"TemariCom/config"
@@ -17,6 +20,7 @@ import (
 	"TemariCom/internal/lostfound"
 	"TemariCom/internal/middleware"
 	"TemariCom/internal/middleware/validator"
+	"TemariCom/internal/notification"
 	"TemariCom/internal/profile"
 	"TemariCom/internal/tutor"
 
@@ -108,7 +112,9 @@ func main() {
 
 	// Register module routes
 	authSvc := auth.RegisterRoutes(api, db, r2Storage, cfg)
-	profile.RegisterRoutes(api, db, authSvc, r2Storage)
+	notifSvc, shutdownNotifHub := notification.RegisterRoutes(app, api, db, authSvc, r2Storage)
+	defer shutdownNotifHub()
+	profile.RegisterRoutes(api, db, authSvc, r2Storage, notifSvc)
 	chat.RegisterRoutes(app, api, db, authSvc, r2Storage)
 	lostfound.RegisterRoutes(api, db, authSvc, r2Storage)
 	institution.RegisterRoutes(api, db, authSvc, r2Storage)
@@ -131,5 +137,18 @@ func main() {
 
 	port := cfg.Port
 	log.Printf("TemariCom backend starting on port %s...", port)
-	log.Fatal(app.Listen(":"+port, fiber.ListenConfig{DisableStartupMessage: true}))
+
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(sigCh)
+	go func() {
+		<-sigCh
+		log.Println("Shutdown signal received; draining notification hub and HTTP server...")
+		shutdownNotifHub()
+		_ = app.ShutdownWithTimeout(5 * time.Second)
+	}()
+
+	if err := app.Listen(":"+port, fiber.ListenConfig{DisableStartupMessage: true}); err != nil {
+		log.Fatal(err)
+	}
 }
