@@ -54,4 +54,3 @@ type LostFoundItemDetail struct {
 	ImageURL *string      `json:"image_url,omitempty"`
 	Reporter ReporterInfo `json:"reporter"`
 }
-
