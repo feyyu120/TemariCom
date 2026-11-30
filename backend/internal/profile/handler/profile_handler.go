@@ -8,10 +8,10 @@ import (
 
 	authRepo "TemariCom/internal/auth/repository"
 	authService "TemariCom/internal/auth/service"
+	"TemariCom/internal/middleware/validator"
 	"TemariCom/internal/profile/dto"
 	"TemariCom/internal/profile/repository"
 	"TemariCom/internal/profile/service"
-	"TemariCom/internal/middleware/validator"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
@@ -358,7 +358,6 @@ func (h *ProfileHandler) UploadAvatar(c fiber.Ctx) error {
 		"data":    res,
 	})
 }
-
 
 // ToggleFollow godoc
 // POST /api/v1/profile/:id/follow
