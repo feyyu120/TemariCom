@@ -40,10 +40,20 @@ export function LearningVideoPlayerModal({
   });
 
   useEffect(() => {
-    if (visible && player) {
+    if (!player) return;
+    const playingSub = player.addListener('playingChange', ({ isPlaying: playing }) => {
+      setIsPlaying(playing);
+    });
+    return () => {
+      playingSub.remove();
+    };
+  }, [player]);
+
+  useEffect(() => {
+    if (!player) return;
+    if (visible) {
       player.play();
-      setIsPlaying(true);
-    } else if (!visible && player) {
+    } else {
       player.pause();
     }
   }, [visible, player]);
@@ -52,21 +62,19 @@ export function LearningVideoPlayerModal({
     if (!player) return;
     if (isPlaying) {
       player.pause();
-      setIsPlaying(false);
     } else {
       player.play();
-      setIsPlaying(true);
     }
   };
 
   const handleReplay10 = () => {
     if (!player) return;
-    player.currentTime = Math.max(0, player.currentTime - 10);
+    player.seekBy(-10);
   };
 
   const handleForward10 = () => {
     if (!player) return;
-    player.currentTime = Math.min(player.duration, player.currentTime + 10);
+    player.seekBy(10);
   };
 
   const handleClose = () => {

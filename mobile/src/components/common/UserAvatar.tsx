@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { View } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
@@ -28,17 +28,14 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
   className = '',
 }) => {
   const { isDark } = useTheme();
-  const [imageError, setImageError] = useState(false);
-
-  useEffect(() => {
-    setImageError(false);
-  }, [url]);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
   const calculatedIconSize = iconSize || Math.round(size * 0.52);
   const defaultBg = backgroundColor || (isDark ? '#1F2430' : '#E5E8EF');
   const defaultIconColor = iconColor || (isDark ? '#9CA3AF' : '#6B7280');
 
   const resolvedUrl = resolveAvatarUrl(url);
+  const imageError = Boolean(resolvedUrl && failedUrl === resolvedUrl);
   const hasValidImage = Boolean(resolvedUrl && !imageError);
 
   return (
@@ -59,7 +56,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
           style={{ width: size, height: size, borderRadius: size / 2 }}
           contentFit="cover"
           transition={100}
-          onError={() => setImageError(true)}
+          onError={() => setFailedUrl(resolvedUrl ?? null)}
         />
       ) : (
         <Ionicons

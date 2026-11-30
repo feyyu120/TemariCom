@@ -68,9 +68,15 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
   const [selectedActionMessage, setSelectedActionMessage] = useState<ChatMessage | null>(null);
   const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);
   const [editingMessage, setEditingMessage] = useState<ChatMessage | null>(null);
-  const [forwardedMessage, setForwardedMessage] = useState<ChatMessage | null>(null);
+  const [clearedForwardId, setClearedForwardId] = useState<string | null>(null);
+  const [resolvedConvMap, setResolvedConvMap] = useState<Record<string, string>>({});
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+
+  const forwardedMessage =
+    isVisible && initialForwardMessage && initialForwardMessage.id !== clearedForwardId
+      ? initialForwardMessage
+      : null;
 
   useEffect(() => {
     const showSub = Keyboard.addListener(
@@ -89,7 +95,9 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
 
   const flatListRef = useRef<FlatList>(null);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const conversationId = conversation?.id;
+  const rawConversationId = conversation?.id;
+  const conversationId =
+    (rawConversationId && resolvedConvMap[rawConversationId]) || rawConversationId;
   const isPendingConversation = Boolean(conversationId && conversationId.startsWith('pending-'));
 
   const isMyMessage = useCallback(
@@ -99,7 +107,7 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
       if (currentUser?.id && msg.sender_id === currentUser.id) return true;
       return false;
     },
-    [currentUser?.id]
+    [currentUser]
   );
 
   const messagesQueryKey = (conversationId && !isPendingConversation)
@@ -149,15 +157,23 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
     };
   }, []);
 
-  // Handle initial forwarded message attachment
-  useEffect(() => {
-    if (isVisible && initialForwardMessage) {
-      setForwardedMessage(initialForwardMessage);
-    }
-  }, [isVisible, initialForwardMessage]);
-
-  // Mark conversation as read once if unread
+  // Mark conversation as read once if unread and reset refs on close
   const readSentRef = useRef<string | null>(null);
+
+  const handleCloseModal = useCallback(() => {
+    if (typingTimeoutRef.current) {
+      clearTimeout(typingTimeoutRef.current);
+      typingTimeoutRef.current = null;
+    }
+    readSentRef.current = null;
+    setInputText('');
+    setSelectedActionMessage(null);
+    setReplyingTo(null);
+    setEditingMessage(null);
+    setClearedForwardId(null);
+    setHighlightedMessageId(null);
+    onClose();
+  }, [onClose]);
 
   useEffect(() => {
     if (isVisible && conversationId && !isPendingConversation) {
@@ -172,14 +188,8 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
         typingTimeoutRef.current = null;
       }
       readSentRef.current = null;
-      setInputText('');
-      setSelectedActionMessage(null);
-      setReplyingTo(null);
-      setEditingMessage(null);
-      setForwardedMessage(null);
-      setHighlightedMessageId(null);
     }
-  }, [isVisible, conversationId, conversation?.unread_count, onConversationRead]);
+  }, [isVisible, conversationId, isPendingConversation, conversation?.unread_count, onConversationRead]);
 
   // Real-time WebSocket subscriptions
   useEffect(() => {
@@ -339,7 +349,7 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
   };
 
   const handleForward = (msg: ChatMessage) => {
-    onClose();
+    handleCloseModal();
     setTimeout(() => {
       onForwardMessage?.(msg);
     }, 150);
@@ -565,8 +575,8 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
 
     if (!messageContent || !conversation?.id) return;
 
-    let targetConvId = conversation.id;
-    if (targetConvId.startsWith('pending-')) {
+    let targetConvId = conversationId;
+    if (targetConvId?.startsWith('pending-')) {
       const peerId = conversation.peer?.id;
       if (!peerId) return;
 
@@ -575,7 +585,10 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
         const createdConv = await chatApiService.createDirectConversation(peerId);
         if (createdConv?.id) {
           targetConvId = createdConv.id;
-          conversation.id = createdConv.id;
+          const pendingKey = targetConvId ? rawConversationId : undefined;
+          if (pendingKey) {
+            setResolvedConvMap((prev) => ({ ...prev, [pendingKey]: createdConv.id }));
+          }
         }
       } catch (err: any) {
         setIsSending(false);
@@ -583,6 +596,8 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
         return;
       }
     }
+
+    if (!targetConvId) return;
 
     setIsSending(true);
     setInputText('');
@@ -592,7 +607,7 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
 
     // Reset interaction banners
     setReplyingTo(null);
-    setForwardedMessage(null);
+    setClearedForwardId(currentForward?.id ?? null);
     onClearInitialForward?.();
 
     chatWebSocketService.sendTyping(targetConvId, false);
@@ -731,7 +746,7 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
       visible={isVisible}
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={handleCloseModal}
       animationType="slide"
     >
       <SafeAreaView edges={['top', 'left', 'right']} className="flex-1 bg-background-light dark:bg-background">
@@ -743,7 +758,7 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
           <View className="flex-row items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-[#1E2026] bg-background-light dark:bg-background">
             <View className="flex-row items-center flex-1">
               <TouchableOpacity
-                onPress={onClose}
+                onPress={handleCloseModal}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 className="w-9 h-9 rounded-full items-center justify-center mr-2 active:bg-gray-100 dark:active:bg-gray-800"
               >
@@ -1187,7 +1202,7 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
               </View>
               <TouchableOpacity
                 onPress={() => {
-                  setForwardedMessage(null);
+                  setClearedForwardId(forwardedMessage?.id ?? null);
                   onClearInitialForward?.();
                 }}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}

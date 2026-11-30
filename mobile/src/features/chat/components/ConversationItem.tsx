@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,17 +21,14 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
   onPress,
 }) => {
   const { isDark } = useTheme();
-  const [imageError, setImageError] = useState(false);
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
 
   const title = conversation.peer?.full_name || conversation.title || conversation.peer?.username || 'Chat';
   const rawAvatar = conversation.peer?.avatar_url || (conversation.peer as any)?.avatar_key || conversation.avatar_url || (conversation as any)?.avatar_key;
   const avatarUrl = resolveAvatarUrl(rawAvatar);
+  const imageError = Boolean(avatarUrl && failedAvatarUrl === avatarUrl);
   const isOnline = conversation.peer?.is_online;
   const timestamp = formatChatTimestamp(conversation.last_message_at);
-
-  useEffect(() => {
-    setImageError(false);
-  }, [avatarUrl]);
 
   return (
     <TouchableOpacity
@@ -49,7 +46,7 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
               contentFit="cover"
               transition={150}
               cachePolicy="memory-disk"
-              onError={() => setImageError(true)}
+              onError={() => setFailedAvatarUrl(avatarUrl ?? null)}
             />
           ) : conversation.type === 'group' ? (
             <Ionicons

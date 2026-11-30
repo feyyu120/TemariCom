@@ -1,4 +1,4 @@
-import React, { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import {
   FlatList,
@@ -71,14 +71,25 @@ export default function ChatScreen() {
     }
   }, [setActiveConversationId, markConversationRead]);
 
+  const handledOpenIdRef = useRef<string | null>(null);
+
   // Auto-open conversation if navigated here with openId (e.g. from in-app toast click)
   useEffect(() => {
-    if (openId && conversations.length > 0) {
-      const target = conversations.find((c) => c.id === openId);
-      if (target) {
-        handleOpenConversation(target);
-      }
+    if (!openId) {
+      handledOpenIdRef.current = null;
+      return;
     }
+    if (conversations.length === 0 || handledOpenIdRef.current === openId) {
+      return;
+    }
+    const target = conversations.find((c) => c.id === openId);
+    if (!target) return;
+
+    handledOpenIdRef.current = openId;
+    const timer = setTimeout(() => {
+      handleOpenConversation(target);
+    }, 0);
+    return () => clearTimeout(timer);
   }, [openId, conversations, handleOpenConversation]);
 
   const handleSelectSearchedUser = useCallback(

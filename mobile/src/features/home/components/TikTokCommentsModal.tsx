@@ -35,7 +35,7 @@ interface TikTokCommentsModalProps {
 }
 
 export const TikTokCommentsModal: React.FC<TikTokCommentsModalProps> = memo(
-  ({
+  function TikTokCommentsModal({
     visible,
     onClose,
     postId,
@@ -43,7 +43,7 @@ export const TikTokCommentsModal: React.FC<TikTokCommentsModalProps> = memo(
     totalCommentsCount = 0,
     onCommentAdded,
     onAuthRequired,
-  }) => {
+  }) {
     const { colors, isDark } = useTheme();
     const insets = useSafeAreaInsets();
     const { height: screenHeight } = useWindowDimensions();
