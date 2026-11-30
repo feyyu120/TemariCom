@@ -144,4 +144,3 @@ func ToDepartmentResponse(d model.Department) DepartmentResponse {
 		UpdatedAt:     d.UpdatedAt,
 	}
 }
-
