@@ -48,6 +48,10 @@ jobs:
         if: github.event_name == 'push' || steps.filter.outputs.mobile == 'true'
         run: npm ci
 
+      - name: Generate Expo TypeScript types
+        if: github.event_name == 'push' || steps.filter.outputs.mobile == 'true'
+        run: npx expo customize tsconfig.json
+
       - name: TypeScript type check
         if: github.event_name == 'push' || steps.filter.outputs.mobile == 'true'
         run: npx tsc --noEmit
