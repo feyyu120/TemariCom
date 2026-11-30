@@ -103,4 +103,3 @@ type TutorRequest struct {
 	Student           AuthorInfo    `json:"student"`
 	TutorHeadline     string        `json:"tutor_headline,omitempty"`
 }
-
