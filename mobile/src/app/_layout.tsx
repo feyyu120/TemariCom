@@ -74,8 +74,8 @@ function RootStack({ onLayout }: { onLayout: () => void }) {
       >
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="tutor" />
-        <Stack.Screen name="campus" />
-        <Stack.Screen name="lostfound" />
+        <Stack.Screen name="campus" options={{ animation: "none" }} />
+        <Stack.Screen name="lostfound" options={{ animation: "none" }} />
         <Stack.Screen name="notifications" />
         <Stack.Screen name="connections" />
       </Stack>

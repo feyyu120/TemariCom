@@ -13,7 +13,7 @@ export const AcademicInfoCards = memo(function AcademicInfoCards({
   profile,
   onCardPress,
 }: AcademicInfoCardsProps) {
-  const { colors, isDark } = useTheme();
+  const { colors, shadows } = useTheme();
 
   // Institution & Department (pending institution module)
   const hasInstitution = Boolean(profile?.institution_name || profile?.institution_id);
@@ -58,12 +58,12 @@ export const AcademicInfoCards = memo(function AcademicInfoCards({
       {/* 1. University Card */}
       <Pressable
         onPress={() => onCardPress?.('institution')}
-        style={{
-          borderColor: colors.border,
-          borderStyle: hasInstitution ? 'solid' : 'dashed',
-          borderWidth: 1,
-          backgroundColor: colors.surface,
-        }}
+        style={[
+          shadows.card,
+          {
+            backgroundColor: colors.surface,
+          },
+        ]}
         className="flex-1 items-center justify-center py-3.5 px-1 mx-1 rounded-2xl active:opacity-75"
         accessibilityRole="button"
         accessibilityLabel="University card"
@@ -93,12 +93,12 @@ export const AcademicInfoCards = memo(function AcademicInfoCards({
       {/* 2. Department Card */}
       <Pressable
         onPress={() => onCardPress?.('department')}
-        style={{
-          borderColor: colors.border,
-          borderStyle: hasDepartment ? 'solid' : 'dashed',
-          borderWidth: 1,
-          backgroundColor: colors.surface,
-        }}
+        style={[
+          shadows.card,
+          {
+            backgroundColor: colors.surface,
+          },
+        ]}
         className="flex-1 items-center justify-center py-3.5 px-1 mx-1 rounded-2xl active:opacity-75"
         accessibilityRole="button"
         accessibilityLabel="Department card"
@@ -128,12 +128,12 @@ export const AcademicInfoCards = memo(function AcademicInfoCards({
       {/* 3. Study Level Card */}
       <Pressable
         onPress={() => onCardPress?.('study_level')}
-        style={{
-          borderColor: colors.border,
-          borderStyle: hasStudyLevel ? 'solid' : 'dashed',
-          borderWidth: 1,
-          backgroundColor: colors.surface,
-        }}
+        style={[
+          shadows.card,
+          {
+            backgroundColor: colors.surface,
+          },
+        ]}
         className="flex-1 items-center justify-center py-3.5 px-1 mx-1 rounded-2xl active:opacity-75"
         accessibilityRole="button"
         accessibilityLabel="Study level card"
@@ -163,12 +163,12 @@ export const AcademicInfoCards = memo(function AcademicInfoCards({
       {/* 4. Portfolio Card */}
       <Pressable
         onPress={handlePortfolioPress}
-        style={{
-          borderColor: colors.border,
-          borderStyle: hasPortfolio ? 'solid' : 'dashed',
-          borderWidth: 1,
-          backgroundColor: colors.surface,
-        }}
+        style={[
+          shadows.card,
+          {
+            backgroundColor: colors.surface,
+          },
+        ]}
         className="flex-1 items-center justify-center py-3.5 px-1 mx-1 rounded-2xl active:opacity-75"
         accessibilityRole="button"
         accessibilityLabel="Portfolio card"

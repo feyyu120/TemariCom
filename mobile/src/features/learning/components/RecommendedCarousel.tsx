@@ -14,7 +14,7 @@ export function RecommendedCarousel({
   onSelectCourse,
   onPersonalizePress,
 }: RecommendedCarouselProps) {
-  const { colors } = useTheme();
+  const { colors, shadows } = useTheme();
 
   return (
     <View className="py-2 mb-2">
@@ -55,12 +55,14 @@ export function RecommendedCarousel({
               key={course.id}
               activeOpacity={0.8}
               onPress={() => onSelectCourse(course)}
-              style={{
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                width: 170,
-              }}
-              className="p-3.5 rounded-2xl border justify-between shadow-xs"
+              style={[
+                shadows.card,
+                {
+                  backgroundColor: colors.surface,
+                  width: 170,
+                },
+              ]}
+              className="p-3.5 rounded-2xl justify-between"
             >
               <View className="flex-row items-center justify-between mb-3">
                 <View

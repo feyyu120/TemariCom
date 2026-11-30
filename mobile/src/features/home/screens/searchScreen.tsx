@@ -16,7 +16,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { VerificationBadge } from '@/components/common/VerificationBadge';
 import { useTheme } from '@/theme';
-import { LearningMaterial, learningApiService } from '@/features/learning';
+import {
+  getMaterialMediaPresentation,
+  LearningMaterial,
+  learningApiService,
+} from '@/features/learning';
 
 export interface SearchScreenProps {
   visible: boolean;
@@ -379,6 +383,7 @@ export const SearchScreen = memo(function SearchScreen({
                 renderItem={({ item: mat }) => {
                   const authorName = mat.author?.fullName || mat.author?.username || 'Student';
                   const campusInfo = mat.institutionName || mat.departmentName || mat.subject || 'Campus Material';
+                  const { hasAttachedFile, isVideo, badgeLabel } = getMaterialMediaPresentation(mat);
 
                   return (
                     <Pressable
@@ -432,7 +437,7 @@ export const SearchScreen = memo(function SearchScreen({
                                 <VerificationBadge size={13} className="ml-0.5" />
                               )}
                               <Text className="text-[11px] text-textTertiary-light dark:text-textTertiary ml-1.5">
-                                · {mat.materialCategory || mat.postType}
+                                · {badgeLabel}
                               </Text>
                             </View>
 
@@ -448,11 +453,11 @@ export const SearchScreen = memo(function SearchScreen({
                           </View>
                         </View>
 
-                        {/* Right: Thumbnail image if present, or YouTube-style tap arrow */}
-                        {mat.thumbnailUrl || mat.mediaUrl ? (
+                        {/* Right: Thumbnail image/icon if attached, or clean tap arrow */}
+                        {hasAttachedFile ? (
                           <View className="w-14 h-14 rounded-lg bg-surfaceElevated-light dark:bg-surfaceElevated overflow-hidden items-center justify-center border border-border-light dark:border-border">
                             <Ionicons
-                              name={mat.postType === 'video' ? 'videocam-outline' : 'document-text-outline'}
+                              name={isVideo ? 'videocam-outline' : 'document-text-outline'}
                               size={22}
                               color={placeholderColor}
                             />

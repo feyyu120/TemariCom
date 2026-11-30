@@ -25,12 +25,12 @@ export const AnnouncementsCarousel: React.FC<AnnouncementsCarouselProps> = ({
   onAnnouncementPress,
   onSeeAllPress,
 }) => {
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, shadows } = useTheme();
   const scrollRef = useRef<any>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
 
   const windowWidth = Dimensions.get('window').width;
-  const CARD_WIDTH = Math.min(windowWidth - 32, 420);
+  const CARD_WIDTH = windowWidth - 32;
   const GAP = 12;
 
   const handleNext = useCallback(() => {
@@ -57,9 +57,9 @@ export const AnnouncementsCarousel: React.FC<AnnouncementsCarouselProps> = ({
   }
 
   return (
-    <View className="mb-4">
+    <View className="mb-2">
       {/* Section Header: Announcements & See all > */}
-      <View className="flex-row items-center justify-between px-4 mb-3">
+      <View className="flex-row items-center justify-between px-4 mb-1">
         <Text
           style={{ color: colors.textPrimary }}
           className="text-base font-bold tracking-tight text-textPrimary-light dark:text-textPrimary"
@@ -96,17 +96,19 @@ export const AnnouncementsCarousel: React.FC<AnnouncementsCarouselProps> = ({
           snapToInterval={CARD_WIDTH + GAP}
           decelerationRate="fast"
           onMomentumScrollEnd={handleScrollEnd}
-          contentContainerStyle={{ paddingHorizontal: 16, gap: GAP }}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 8, gap: GAP }}
         >
           {announcements.map((ann) => (
             <View
               key={ann.id}
-              style={{
-                width: CARD_WIDTH,
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-              }}
-              className="min-h-[175px] p-4 justify-between rounded-2xl border bg-surface-light dark:bg-surface border-border-light dark:border-border"
+              style={[
+                shadows.card,
+                {
+                  width: CARD_WIDTH,
+                  backgroundColor: colors.surface,
+                },
+              ]}
+              className="min-h-[175px] p-4 justify-between rounded-2xl bg-surface-light dark:bg-surface"
             >
               <View>
                 {/* Card Top: OFFICIAL Badge + Date */}
@@ -196,14 +198,16 @@ export const AnnouncementsCarousel: React.FC<AnnouncementsCarouselProps> = ({
                 onPress={() => onAnnouncementPress?.(ann)}
                 accessibilityRole="button"
                 accessibilityLabel={`${ann.actionText || 'View Details'} for ${ann.title}`}
-                style={{
-                  backgroundColor: isDark ? '#18202D' : '#F1F5F9',
-                  borderColor: colors.border,
-                }}
-                className="w-full py-2.5 mt-4 rounded-xl items-center justify-center border active:opacity-75"
+                style={[
+                  shadows.card,
+                  {
+                    backgroundColor: colors.active,
+                  },
+                ]}
+                className="w-full py-2.5 mt-4 rounded-xl items-center justify-center active:opacity-75"
               >
                 <Text
-                  style={{ color: colors.textPrimary }}
+                  style={{ color: colors.activeText }}
                   className="text-xs font-semibold"
                 >
                   {ann.actionText || 'View Details'}

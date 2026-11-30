@@ -229,7 +229,7 @@ export default function ProfileScreen() {
         <View className="flex-row items-center justify-between px-5 pt-3 pb-2">
           <Text
             style={{ color: colors.textPrimary }}
-            className="text-3xl font-extrabold tracking-tight"
+            className="text-xl font-bold tracking-tight"
           >
             Profile
           </Text>

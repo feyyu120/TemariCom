@@ -22,7 +22,7 @@ export function Badge({
       case 'unread':
         return {
           container: 'bg-unread', // Red only (#E53935)
-          text: 'text-active-text font-bold',
+          text: 'text-white font-bold',
         };
       case 'verification':
         return {
@@ -31,8 +31,8 @@ export function Badge({
         };
       case 'active':
         return {
-          container: 'bg-active',
-          text: 'text-active-text font-semibold',
+          container: 'bg-active-light dark:bg-active',
+          text: 'text-active-text-light dark:text-active-text font-semibold',
         };
       case 'neutral':
       default:

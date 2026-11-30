@@ -63,7 +63,7 @@ export const LostFoundCard = memo(function LostFoundCard({
   onToggleSave,
   onPress,
 }: LostFoundCardProps) {
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, shadows } = useTheme();
   const isLost = item.type === 'lost';
   const isResolved = item.status === 'resolved';
   const displayImage = resolveMediaUrl(item.image_url || item.image_key);
@@ -83,13 +83,13 @@ export const LostFoundCard = memo(function LostFoundCard({
     <Pressable
       onPress={() => onPress?.(item)}
       style={({ pressed }) => [
+        shadows.card,
         {
           backgroundColor: colors.surface,
-          borderColor: colors.border,
           opacity: pressed ? 0.92 : 1,
         },
       ]}
-      className="border rounded-2xl p-3.5 mb-3 flex-row items-start shadow-xs"
+      className="rounded-2xl p-3.5 mb-3 flex-row items-start"
     >
       {/* 1. Item Image / Icon Thumbnail */}
       <View
@@ -117,13 +117,13 @@ export const LostFoundCard = memo(function LostFoundCard({
               style={{
                 backgroundColor: isLost
                   ? 'rgba(229,57,53,0.12)'
-                  : isDark ? 'rgba(29,43,83,0.35)' : 'rgba(29,43,83,0.1)',
+                  : colors.active,
               }}
               className="px-1.5 py-0.5 rounded mt-1"
             >
               <Text
                 style={{
-                  color: isLost ? colors.danger : isDark ? '#829BE3' : colors.active,
+                  color: isLost ? colors.danger : colors.activeText,
                 }}
                 className="text-[10px] font-bold uppercase tracking-wider"
               >
@@ -146,7 +146,7 @@ export const LostFoundCard = memo(function LostFoundCard({
                     ? isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)'
                     : isLost
                     ? 'rgba(229,57,53,0.12)'
-                    : isDark ? 'rgba(29,43,83,0.35)' : 'rgba(29,43,83,0.1)',
+                    : colors.active,
                 }}
                 className="px-2 py-0.5 rounded-full"
               >
@@ -156,7 +156,7 @@ export const LostFoundCard = memo(function LostFoundCard({
                       ? colors.textTertiary
                       : isLost
                       ? colors.danger
-                      : isDark ? '#829BE3' : colors.active,
+                      : colors.activeText,
                   }}
                   className="text-xs font-bold uppercase tracking-wider"
                 >
@@ -194,7 +194,7 @@ export const LostFoundCard = memo(function LostFoundCard({
             <Ionicons
               name={isSaved ? 'bookmark' : 'bookmark-outline'}
               size={18}
-              color={isSaved ? colors.active : colors.iconSecondary}
+              color={isSaved ? colors.activeText : colors.iconSecondary}
             />
           </Pressable>
         </View>

@@ -7,8 +7,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import { TouchableOpacity } from 'react-native';
 import { ScreenContainer } from '@/components/common';
 import { useTheme } from '@/theme';
 
@@ -31,29 +29,8 @@ export default function CampusScreen() {
         className="flex-1 bg-background-light dark:bg-background"
       >
         {/* Top Header */}
-        <View
-          style={{ borderBottomColor: colors.border }}
-          className="w-full h-14 flex-row items-center px-4 border-b"
-        >
-          <TouchableOpacity
-            onPress={() => {
-              if (router.canGoBack()) {
-                router.back();
-              } else {
-                router.navigate('/');
-              }
-            }}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            className="mr-3 p-1 rounded-full active:opacity-60"
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-          >
-            <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
-          </TouchableOpacity>
-          <Text
-            style={{ color: colors.textPrimary }}
-            className="text-xl font-bold tracking-tight text-textPrimary-light dark:text-textPrimary"
-          >
+        <View className="flex-row items-center justify-between px-5 pt-3 pb-2">
+          <Text className="text-xl font-bold tracking-tight text-textPrimary-light dark:text-textPrimary">
             Campus
           </Text>
         </View>
@@ -72,8 +49,8 @@ export default function CampusScreen() {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={onRefresh}
-              tintColor={isDark ? '#F2F3F5' : '#17191D'}
-              colors={['#1D2B53', '#3B82F6']}
+              tintColor={colors.iconPrimary}
+              colors={[colors.active, '#3B82F6']}
             />
           }
         >

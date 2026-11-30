@@ -35,7 +35,7 @@ const CATEGORIES: { key: MarketplaceCategory; label: string; icon: keyof typeof 
 export default function MarketplaceScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, shadows } = useTheme();
   const { showSystemToast } = useInAppToast();
 
   const [items, setItems] = useState<MarketplaceItem[]>(MOCK_MARKETPLACE_ITEMS);
@@ -142,7 +142,7 @@ export default function MarketplaceScreen() {
         <View className="flex-row items-center justify-between px-5 pt-3 pb-2">
           <Text
             style={{ color: colors.textPrimary }}
-            className="text-3xl font-extrabold tracking-tight text-textPrimary-light dark:text-textPrimary"
+            className="text-xl font-bold tracking-tight text-textPrimary-light dark:text-textPrimary"
           >
             Marketplace
           </Text>
@@ -281,35 +281,39 @@ export default function MarketplaceScreen() {
         </Modal>
 
         {/* 3. Search Bar Input */}
-        <View className="px-4 pt-1 pb-2">
+        <View className="px-5 py-2">
           <View
-            style={{
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-            }}
-            className="flex-row items-center px-3.5 py-2.5 rounded-2xl border shadow-xs"
+            style={[
+              shadows.card,
+              {
+                backgroundColor: colors.surface,
+              },
+            ]}
+            className="flex-row items-center rounded-full px-4 h-11"
           >
             <Ionicons
-              name="search-outline"
+              name="search"
               size={18}
-              color={colors.textSecondary}
+              color={colors.iconSecondary}
               style={{ marginRight: 8 }}
             />
             <TextInput
               value={searchQuery}
               onChangeText={setSearchQuery}
-              placeholder="Search textbooks, calculators, dorm items..."
-              placeholderTextColor={colors.textSecondary}
+              placeholder="Search items"
+              placeholderTextColor={colors.textTertiary}
               style={{ color: colors.textPrimary }}
-              className="flex-1 text-sm p-0 font-medium"
+              className="flex-1 text-sm py-0"
               returnKeyType="search"
+              autoCapitalize="none"
+              autoCorrect={false}
             />
             {searchQuery.length > 0 && (
               <TouchableOpacity
                 onPress={() => setSearchQuery('')}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
-                <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
+                <Ionicons name="close-circle" size={18} color={colors.iconSecondary} />
               </TouchableOpacity>
             )}
           </View>
@@ -360,16 +364,6 @@ export default function MarketplaceScreen() {
               );
             })}
           </ScrollView>
-        </View>
-
-        {/* Results Count Header */}
-        <View className="flex-row items-center justify-between px-5 py-2">
-          <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold">
-            {filteredItems.length} {filteredItems.length === 1 ? 'item' : 'items'} available
-          </Text>
-          <Text style={{ color: colors.activeText }} className="text-xs font-medium">
-            Campus Pickups Only
-          </Text>
         </View>
 
         {/* 2-Column Marketplace Grid */}

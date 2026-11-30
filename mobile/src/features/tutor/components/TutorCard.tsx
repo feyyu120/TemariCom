@@ -12,7 +12,7 @@ interface TutorCardProps {
 }
 
 export function TutorCard({ tutor, onPress, onBookPress, onViewProfilePress }: TutorCardProps) {
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, shadows } = useTheme();
 
   const authorName = tutor.author?.fullName || 'Tutor';
   const headline = tutor.headline || 'Instructor & Academic Tutor';
@@ -85,11 +85,13 @@ export function TutorCard({ tutor, onPress, onBookPress, onViewProfilePress }: T
     <TouchableOpacity
       activeOpacity={0.9}
       onPress={onPress}
-      style={{
-        backgroundColor: colors.surface,
-        borderColor: colors.border,
-      }}
-      className="mx-4 mb-4 p-4 rounded-2xl border shadow-xs"
+      style={[
+        shadows.card,
+        {
+          backgroundColor: colors.surface,
+        },
+      ]}
+      className="mx-4 mb-4 p-4 rounded-2xl"
     >
       {/* Top Row: Avatar + Name & Specialty */}
       <View className="flex-row items-center">
