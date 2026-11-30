@@ -223,7 +223,30 @@ func (s *profileService) ToggleFollow(ctx context.Context, followerID uuid.UUID,
 	if followerID == followingID {
 		return false, 0, errors.New("cannot follow yourself")
 	}
-	return s.repo.ToggleFollow(ctx, followerID, followingID)
+
+	status, err := s.repo.GetConnectionStatus(ctx, followerID, followingID)
+	if err != nil {
+		return false, 0, err
+	}
+
+	var res *repository.ConnectionMutationResult
+	switch status {
+	case model.ConnectionStatusConnected:
+		res, err = s.repo.RemoveConnection(ctx, followerID, followingID)
+	case model.ConnectionStatusPendingSent:
+		res, err = s.repo.CancelConnectionRequest(ctx, followerID, followingID)
+	case model.ConnectionStatusPendingReceived:
+		res, err = s.repo.AcceptConnectionRequest(ctx, followerID, followingID)
+	default:
+		res, err = s.repo.SendConnectionRequest(ctx, followerID, followingID)
+	}
+	if err != nil {
+		return false, 0, err
+	}
+
+	_ = s.finishConnectionMutation(res)
+	following := res.Status == model.ConnectionStatusConnected || res.Status == model.ConnectionStatusPendingSent
+	return following, res.TargetConnectionsCnt, nil
 }
 
 func (s *profileService) IsFollowing(ctx context.Context, followerID uuid.UUID, followingID uuid.UUID) (bool, error) {
