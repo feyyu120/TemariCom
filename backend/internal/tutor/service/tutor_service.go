@@ -541,4 +541,3 @@ func (s *tutorService) trimStringPtr(ptr *string) *string {
 	}
 	return &t
 }
-
