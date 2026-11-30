@@ -154,7 +154,7 @@ export const ItemDetailModal = memo(function ItemDetailModal({
                   ? isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)'
                   : isLost
                   ? 'rgba(229,57,53,0.12)'
-                  : isDark ? 'rgba(29,43,83,0.35)' : 'rgba(29,43,83,0.1)',
+                  : colors.active,
               }}
               className="px-2.5 py-0.5 rounded-full"
             >
@@ -164,7 +164,7 @@ export const ItemDetailModal = memo(function ItemDetailModal({
                     ? colors.textTertiary
                     : isLost
                     ? colors.danger
-                    : isDark ? '#829BE3' : colors.active,
+                    : colors.activeText,
                 }}
                 className="text-sm font-bold uppercase tracking-wider"
               >
@@ -185,7 +185,7 @@ export const ItemDetailModal = memo(function ItemDetailModal({
               <Ionicons
                 name={isSaved ? 'bookmark' : 'bookmark-outline'}
                 size={21}
-                color={isSaved ? colors.active : colors.iconSecondary}
+                color={isSaved ? colors.activeText : colors.iconSecondary}
               />
             </Pressable>
 

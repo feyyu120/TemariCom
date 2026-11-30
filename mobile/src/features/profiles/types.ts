@@ -38,9 +38,19 @@ export interface UserProfileSummary {
   is_verified: boolean;
 }
 
+export type ConnectionStatus =
+  | 'none'
+  | 'pending_sent'
+  | 'pending_received'
+  | 'connected';
+
+export type ConnectionRequestDirection = 'incoming' | 'outgoing';
+
 export interface SocialCounts {
   followers_count: number;
   following_count: number;
+  connections_count: number;
+  pending_requests_count?: number;
 }
 
 export interface FullProfileResponse {
@@ -48,7 +58,50 @@ export interface FullProfileResponse {
   student_profile?: StudentProfile | null;
   social_counts: SocialCounts;
   is_following: boolean;
+  connection_status: ConnectionStatus;
   is_own_profile: boolean;
+}
+
+export interface ConnectionActionResponse {
+  target_user_id: string;
+  status: ConnectionStatus;
+  connection_id?: string | null;
+  connections_count: number;
+  my_connections_count: number;
+}
+
+export interface ConnectionStatusResponse {
+  target_user_id: string;
+  status: ConnectionStatus;
+  connections_count: number;
+  is_connected: boolean;
+}
+
+export interface ConnectionUserItem {
+  connection_id: string;
+  user_id: string;
+  username?: string | null;
+  full_name?: string | null;
+  avatar_key?: string | null;
+  avatar_url?: string | null;
+  bio?: string | null;
+  is_verified: boolean;
+  institution_name?: string | null;
+  department_name?: string | null;
+  study_level?: string | null;
+  academic_year?: number | null;
+  status: string;
+  direction?: 'incoming' | 'outgoing' | 'connected';
+  created_at: string;
+  accepted_at?: string | null;
+}
+
+export interface ConnectionsListResponse {
+  items: ConnectionUserItem[];
+  total_count: number;
+  page: number;
+  limit: number;
+  has_more: boolean;
 }
 
 export interface PresignAvatarResponse {

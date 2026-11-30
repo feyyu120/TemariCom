@@ -1,4 +1,4 @@
-import { TextStyle, ViewStyle } from 'react-native';
+import { TextStyle } from 'react-native';
 
 export type ThemeMode = 'dark' | 'light';
 
@@ -87,4 +87,12 @@ export interface ThemeContextValue {
   setMode: (mode: ThemeMode) => void;
   toggleTheme: () => void;
 }
+
+export type UseThemeResult = ThemeContextValue & {
+  colors: ThemeColors;
+  spacing: ThemeSpacing;
+  radius: ThemeRadius;
+  typography: ThemeTypography;
+  shadows: ThemeShadows;
+};
 

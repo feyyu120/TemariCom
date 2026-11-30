@@ -15,7 +15,7 @@ export const CampusServicesList: React.FC<CampusServicesListProps> = ({
   onServicePress,
   onSeeAllPress,
 }) => {
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, shadows } = useTheme();
 
   const handlePress = (item: CampusServiceItem) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -51,11 +51,13 @@ export const CampusServicesList: React.FC<CampusServicesListProps> = ({
 
       {/* Services List */}
       <View
-        style={{
-          backgroundColor: isDark ? '#141720' : '#FFFFFF',
-          borderColor: isDark ? '#232838' : '#E2E8F0',
-        }}
-        className="rounded-3xl border overflow-hidden p-2 shadow-sm"
+        style={[
+          shadows.card,
+          {
+            backgroundColor: colors.surface,
+          },
+        ]}
+        className="rounded-3xl p-2"
       >
         {CAMPUS_SERVICES.map((item, index) => (
           <Pressable

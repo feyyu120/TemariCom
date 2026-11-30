@@ -102,3 +102,43 @@ CREATE TRIGGER trigger_student_profiles_updated_at
 CREATE OR REPLACE VIEW student_profile AS
     SELECT * FROM student_profiles;
 
+
+-- ============================================================================
+-- 5. CONNECTIONS (Mutual Social Graph)
+-- ============================================================================
+
+CREATE TABLE connections (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    requester_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    recipient_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    accepted_at TIMESTAMPTZ,
+    CHECK (requester_id <> recipient_id)
+);
+
+-- Enforce a single symmetric connection/request row per unordered user pair (A, B).
+-- Prevents duplicate requests and simultaneous A->B + B->A rows under concurrency.
+CREATE UNIQUE INDEX idx_connections_pair_unique
+    ON connections (LEAST(requester_id, recipient_id), GREATEST(requester_id, recipient_id));
+
+CREATE INDEX idx_connections_recipient_status
+    ON connections (recipient_id, status, created_at DESC);
+
+CREATE INDEX idx_connections_requester_status
+    ON connections (requester_id, status, created_at DESC);
+
+CREATE INDEX idx_connections_accepted_requester
+    ON connections (requester_id)
+    WHERE status = 'accepted';
+
+CREATE INDEX idx_connections_accepted_recipient
+    ON connections (recipient_id)
+    WHERE status = 'accepted';
+
+CREATE TRIGGER trigger_connections_updated_at
+    BEFORE UPDATE ON connections
+    FOR EACH ROW
+    EXECUTE FUNCTION update_updated_at_column();
+

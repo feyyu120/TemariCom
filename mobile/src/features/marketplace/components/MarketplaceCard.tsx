@@ -16,20 +16,21 @@ export const MarketplaceCard = memo(function MarketplaceCard({
   onPress,
   onToggleLike,
 }: MarketplaceCardProps) {
-  const { colors, isDark } = useTheme();
+  const { colors, shadows } = useTheme();
 
   return (
     <Pressable
       onPress={() => onPress(item)}
       style={({ pressed }) => [
+        shadows.card,
         {
           backgroundColor: colors.surface,
-          borderColor: colors.border,
           transform: [{ scale: pressed ? 0.98 : 1 }],
         },
       ]}
-      className="flex-1 m-1.5 rounded-2xl border overflow-hidden shadow-xs"
+      className="flex-1 m-1.5 rounded-2xl"
     >
+      <View className="flex-1 rounded-2xl overflow-hidden">
       {/* Product Image Container */}
       <View className="w-full aspect-[4/3] bg-gray-100 dark:bg-gray-800 relative">
         <Image
@@ -112,6 +113,7 @@ export const MarketplaceCard = memo(function MarketplaceCard({
             {item.location}
           </Text>
         </View>
+      </View>
       </View>
     </Pressable>
   );

@@ -14,20 +14,13 @@ const ProfileSkeleton: React.FC = () => {
       contentContainerStyle={{ paddingBottom: 50 }}
       className="flex-1"
     >
-      {/* ProfileHeader: follower count, centered avatar, following count */}
+      {/* ProfileHeader: centered avatar, name, connection count */}
       <View className="items-center px-4 pt-2 pb-4">
-        <View className="w-full flex-row items-center justify-between px-6 mb-3">
-          <View className="items-center min-w-[70px]">
-            <SkeletonText width={38} height={24} />
-            <SkeletonText width={58} height={12} className="mt-1.5" />
-          </View>
+        <View className="items-center justify-center mb-3">
           <SkeletonCircle size={96} />
-          <View className="items-center min-w-[70px]">
-            <SkeletonText width={38} height={24} />
-            <SkeletonText width={58} height={12} className="mt-1.5" />
-          </View>
         </View>
         <SkeletonText width={150} height={22} className="mt-1" />
+        <Skeleton width={130} height={28} borderRadius={14} className="mt-2.5" />
         <SkeletonText width="72%" height={13} className="mt-3" />
         <SkeletonText width="55%" height={13} className="mt-1.5" />
       </View>

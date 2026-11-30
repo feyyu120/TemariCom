@@ -1,8 +1,6 @@
 import React from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '@/theme';
 
 export interface PremiumModalProps {
   visible: boolean;
@@ -15,8 +13,6 @@ export function PremiumModal({
   onClose,
   currentCount = 2,
 }: PremiumModalProps) {
-  const { colors, isDark } = useTheme();
-
   const handleSubscribe = () => {
     // Premium checkout / waitlist action
     onClose();
@@ -37,10 +33,10 @@ export function PremiumModal({
           accessibilityLabel="Dismiss modal"
         />
 
-        <View className="w-full max-h-[88%] rounded-t-3xl bg-surface-light dark:bg-[#12161F] border-t border-border-light dark:border-[#212836] p-6 pb-8 shadow-2xl">
+        <View className="w-full max-h-[88%] rounded-t-3xl bg-surface-light dark:bg-surface border-t border-border-light dark:border-border p-6 pb-8 shadow-2xl">
           {/* Header pill handle */}
           <View className="items-center -mt-2 mb-4">
-            <View className="w-10 h-1 rounded-full bg-gray-300 dark:bg-gray-700" />
+            <View className="w-10 h-1 rounded-full bg-border-light dark:bg-border" />
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false}>
@@ -60,7 +56,7 @@ export function PremiumModal({
                 Unlimited Accounts
               </Text>
 
-              <Text className="text-sm text-textSecondary-light dark:text-[#9EA4B0] text-center mt-2 px-3 leading-relaxed">
+              <Text className="text-sm text-textSecondary-light dark:text-textSecondary text-center mt-2 px-3 leading-relaxed">
                 You currently have{' '}
                 <Text className="font-bold text-textPrimary-light dark:text-textPrimary">
                   {currentCount} of 2 free accounts
@@ -71,7 +67,7 @@ export function PremiumModal({
             </View>
 
             {/* Feature Perks List */}
-            <View className="p-4 rounded-2xl bg-background-light dark:bg-[#0B0E14] border border-border-light dark:border-[#1E2534] mb-6 gap-3.5">
+            <View className="p-4 rounded-2xl bg-background-light dark:bg-background border border-border-light dark:border-border mb-6 gap-3.5">
               <View className="flex-row items-center">
                 <View className="w-9 h-9 rounded-xl bg-[#3B82F6]/15 items-center justify-center mr-3 border border-[#3B82F6]/25">
                   <Ionicons name="people" size={18} color="#3B82F6" />
@@ -80,7 +76,7 @@ export function PremiumModal({
                   <Text className="text-sm font-bold text-textPrimary-light dark:text-textPrimary">
                     Unlimited Active Accounts
                   </Text>
-                  <Text className="text-xs text-textSecondary-light dark:text-[#8E95A3]">
+                  <Text className="text-xs text-textSecondary-light dark:text-textSecondary">
                     Switch between all your university & departmental profiles
                   </Text>
                 </View>
@@ -94,7 +90,7 @@ export function PremiumModal({
                   <Text className="text-sm font-bold text-textPrimary-light dark:text-textPrimary">
                     Cross-Campus Network
                   </Text>
-                  <Text className="text-xs text-textSecondary-light dark:text-[#8E95A3]">
+                  <Text className="text-xs text-textSecondary-light dark:text-textSecondary">
                     Join study groups & chats across multiple campuses
                   </Text>
                 </View>
@@ -108,7 +104,7 @@ export function PremiumModal({
                   <Text className="text-sm font-bold text-textPrimary-light dark:text-textPrimary">
                     Verified Gold Star Badge
                   </Text>
-                  <Text className="text-xs text-textSecondary-light dark:text-[#8E95A3]">
+                  <Text className="text-xs text-textSecondary-light dark:text-textSecondary">
                     Stand out in tutor searches and campus delivery
                   </Text>
                 </View>
@@ -122,7 +118,7 @@ export function PremiumModal({
                   <Text className="text-sm font-bold text-textPrimary-light dark:text-textPrimary">
                     Priority Support & Delivery
                   </Text>
-                  <Text className="text-xs text-textSecondary-light dark:text-[#8E95A3]">
+                  <Text className="text-xs text-textSecondary-light dark:text-textSecondary">
                     Direct assistance and zero fees on campus delivery
                   </Text>
                 </View>
@@ -136,7 +132,7 @@ export function PremiumModal({
               accessibilityRole="button"
               accessibilityLabel="Subscribe to TemariCom Premium"
             >
-              <Text className="text-base font-bold text-black tracking-tight">
+              <Text className="text-base font-bold text-textPrimary-light tracking-tight">
                 Subscribe to Premium
               </Text>
             </Pressable>
@@ -147,7 +143,7 @@ export function PremiumModal({
               accessibilityRole="button"
               accessibilityLabel="Maybe later"
             >
-              <Text className="text-sm font-semibold text-textSecondary-light dark:text-[#8E95A3]">
+              <Text className="text-sm font-semibold text-textSecondary-light dark:text-textSecondary">
                 Maybe Later
               </Text>
             </Pressable>

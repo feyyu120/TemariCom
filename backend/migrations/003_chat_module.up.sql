@@ -173,6 +173,12 @@ ALTER TABLE conversations
 -- 7. PERFORMANCE INDEXES
 -- ============================================================================
 
+-- Enforces uniqueness on direct_key so concurrent direct chat creation can safely
+-- use ON CONFLICT (direct_key) WHERE direct_key IS NOT NULL.
+CREATE UNIQUE INDEX idx_conversations_direct_key
+    ON conversations(direct_key)
+    WHERE direct_key IS NOT NULL;
+
 -- Conversation list sorted by latest activity
 CREATE INDEX idx_conversations_last_message
     ON conversations(last_message_at DESC);

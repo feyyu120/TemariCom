@@ -5,6 +5,7 @@ import {
   PressableProps,
   Text,
 } from 'react-native';
+import { useTheme } from '@/theme';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
 export type ButtonSize = 'sm' | 'md' | 'lg';
@@ -33,8 +34,8 @@ export function Button({
     switch (variant) {
       case 'primary':
         return {
-          container: 'bg-active active:opacity-85', // #1D2B53
-          text: 'text-active-text',
+          container: 'bg-active-light dark:bg-active active:opacity-85',
+          text: 'text-active-text-light dark:text-active-text',
         };
       case 'secondary':
         return {
@@ -45,7 +46,7 @@ export function Button({
       case 'danger':
         return {
           container: 'bg-danger active:opacity-85', // #E53935
-          text: 'text-active-text',
+          text: 'text-white',
         };
       case 'ghost':
         return {
@@ -76,6 +77,7 @@ export function Button({
     }
   };
 
+  const { colors } = useTheme();
   const variantClasses = getVariantClasses();
   const sizeClasses = getSizeClasses();
 
@@ -91,7 +93,13 @@ export function Button({
       {loading ? (
         <ActivityIndicator
           size="small"
-          color={variant === 'primary' || variant === 'danger' ? '#F2F3F5' : '#8A8F98'}
+          color={
+            variant === 'danger'
+              ? '#FFFFFF'
+              : variant === 'primary'
+              ? colors.activeText
+              : colors.textSecondary
+          }
         />
       ) : (
         <Text

@@ -8,7 +8,6 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
 import { ScreenContainer } from '@/components/common';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { useAuth } from '@/features/auth';
@@ -38,10 +37,9 @@ import { TutorFilterModal } from '../components/TutorFilterModal';
 import { ApplyTutorModal } from '../components/ApplyTutorModal';
 
 export function TutorScreen() {
-  const router = useRouter();
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated } = useAuth();
   const { showSystemToast } = useInAppToast();
 
   // Search and Filter State
@@ -144,13 +142,6 @@ export function TutorScreen() {
     return count;
   }, [extraFilter]);
 
-  // Subtitle matching university
-  const campusSubtitle = useMemo(() => {
-    const uni = (user as any)?.institution_name || (user as any)?.institutionName || 'ASTU';
-    const dept = (user as any)?.department_name || (user as any)?.departmentName || 'Software Engineering';
-    return `Matched to University • ${dept} • ${uni}`;
-  }, [user]);
-
   // Card & Action Handlers
   const handleOpenDetail = (tutor: Tutor) => {
     setSelectedTutor(tutor);
@@ -195,33 +186,14 @@ export function TutorScreen() {
   return (
     <ScreenContainer>
       <SafeAreaView edges={['top']} className="flex-1">
-        {/* Navigation Top Bar */}
-        <View
-          style={{ borderColor: colors.borderSubtle }}
-          className="flex-row items-center justify-between px-4 py-2.5 border-b"
-        >
-          <View className="flex-row items-center">
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={() => router.back()}
-              style={{
-                backgroundColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
-              }}
-              className="w-9 h-9 rounded-full items-center justify-center mr-3"
-            >
-              <Ionicons
-                name="arrow-back"
-                size={20}
-                color={colors.textPrimary}
-              />
-            </TouchableOpacity>
-            <Text
-              style={{ color: colors.textPrimary }}
-              className="text-lg font-bold"
-            >
-              Find Tutor
-            </Text>
-          </View>
+        {/* Header: Text-only Bold Title (Matches Chat & Marketplace) */}
+        <View className="flex-row items-center justify-between px-5 pt-3 pb-2">
+          <Text
+            style={{ color: colors.textPrimary }}
+            className="text-xl font-bold tracking-tight text-textPrimary-light dark:text-textPrimary"
+          >
+            Find Tutor
+          </Text>
         </View>
 
         {/* Main Feed FlatList */}
@@ -252,12 +224,6 @@ export function TutorScreen() {
                   className="text-lg font-bold"
                 >
                   Available Tutors Nearby
-                </Text>
-                <Text
-                  style={{ color: colors.textSecondary }}
-                  className="text-xs mt-0.5"
-                >
-                  {campusSubtitle}
                 </Text>
               </View>
 

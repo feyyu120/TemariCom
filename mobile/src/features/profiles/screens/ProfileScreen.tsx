@@ -105,7 +105,7 @@ export default function ProfileScreen() {
     };
   }, [user, profileData?.user]);
 
-  // Real user posts fetched from backend
+  // Real user posts fetched from backend (only when Posts tab is active)
   const {
     data: myPosts = [],
     isLoading: isMyPostsLoading,
@@ -113,11 +113,13 @@ export default function ProfileScreen() {
   } = useQuery({
     queryKey: user?.id ? learningQueryKeys.list({ userId: user.id }) : ['learning', 'list', 'my_posts'],
     queryFn: () => (user?.id ? learningApiService.getMaterials({ userId: user.id }) : []),
-    enabled: Boolean(isAuthenticated && user?.id),
+    enabled: Boolean(isAuthenticated && user?.id && activeTab === 'posts'),
     staleTime: 5 * 60 * 1000,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
   });
 
-  // Real saved (bookmarked) items fetched from backend
+  // Real saved (bookmarked) items fetched lazily only when Saved tab is active
   const {
     data: savedPosts = [],
     isLoading: isSavedLoading,
@@ -125,8 +127,10 @@ export default function ProfileScreen() {
   } = useQuery({
     queryKey: ['learning', 'list', 'saved', user?.id],
     queryFn: () => learningApiService.getMaterials({ bookmarkedOnly: true }),
-    enabled: Boolean(isAuthenticated && user?.id),
+    enabled: Boolean(isAuthenticated && user?.id && activeTab === 'saved'),
     staleTime: 5 * 60 * 1000,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
   });
 
   // Material Mutations
@@ -142,14 +146,17 @@ export default function ProfileScreen() {
   }, [params.setup, router]);
 
   const handleRefresh = useCallback(async () => {
+    if (refreshing) return;
     setRefreshing(true);
-    await Promise.all([
-      refetchProfile(),
-      refetchMyPosts(),
-      refetchSaved(),
-    ]);
-    setRefreshing(false);
-  }, [refetchProfile, refetchMyPosts, refetchSaved]);
+    try {
+      await Promise.all([
+        refetchProfile(),
+        activeTab === 'posts' ? refetchMyPosts() : refetchSaved(),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshing, activeTab, refetchProfile, refetchMyPosts, refetchSaved]);
 
   const handleSaveProfile = async (data: UpdateProfileInput) => {
     await updateProfileMutation.mutateAsync(data);
@@ -222,7 +229,7 @@ export default function ProfileScreen() {
         <View className="flex-row items-center justify-between px-5 pt-3 pb-2">
           <Text
             style={{ color: colors.textPrimary }}
-            className="text-3xl font-extrabold tracking-tight"
+            className="text-xl font-bold tracking-tight"
           >
             Profile
           </Text>
@@ -303,7 +310,7 @@ export default function ProfileScreen() {
               />
             }
           >
-            {/* 1. Profile Header (Followers, Avatar with Camera, Following, Name, Bio) */}
+            {/* 1. Profile Header (Centered Avatar with Camera, Name, Connection Count, Bio) */}
             <ProfileHeader
               user={displayUser}
               socialCounts={profileData?.social_counts ?? EMPTY_PROFILE.social_counts}
@@ -313,6 +320,7 @@ export default function ProfileScreen() {
                 setIsSetupMode(false);
                 setEditModalVisible(true);
               }}
+              onConnectionsPress={() => router.push('/connections?tab=connections' as any)}
               isUploadingAvatar={isUploadingAvatar}
             />
 

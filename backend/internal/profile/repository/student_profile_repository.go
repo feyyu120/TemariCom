@@ -33,24 +33,32 @@ type StudentProfileRepository interface {
 	ToggleFollow(ctx context.Context, followerID uuid.UUID, followingID uuid.UUID) (bool, int64, error)
 	IsFollowing(ctx context.Context, followerID uuid.UUID, followingID uuid.UUID) (bool, error)
 	GetFollowersCount(ctx context.Context, userID uuid.UUID) (int64, error)
+	GetConnectionStatus(ctx context.Context, viewerID, targetUserID uuid.UUID) (model.ConnectionStatus, error)
+	GetConnectionsCount(ctx context.Context, userID uuid.UUID) (int64, error)
+	GetPendingConnectionRequestsCount(ctx context.Context, userID uuid.UUID) (int64, error)
+	SendConnectionRequest(ctx context.Context, requesterID, recipientID uuid.UUID) (*ConnectionMutationResult, error)
+	AcceptConnectionRequest(ctx context.Context, recipientID, requesterID uuid.UUID) (*ConnectionMutationResult, error)
+	DeclineConnectionRequest(ctx context.Context, recipientID, requesterID uuid.UUID) (*ConnectionMutationResult, error)
+	CancelConnectionRequest(ctx context.Context, requesterID, recipientID uuid.UUID) (*ConnectionMutationResult, error)
+	RemoveConnection(ctx context.Context, userID, targetUserID uuid.UUID) (*ConnectionMutationResult, error)
+	ListConnections(ctx context.Context, userID uuid.UUID, limit, offset int) ([]dto.ConnectionUserItem, int64, error)
+	ListConnectionRequests(ctx context.Context, userID uuid.UUID, direction string, limit, offset int) ([]dto.ConnectionUserItem, int64, error)
 }
 
 type pgxStudentProfileRepository struct {
-	db *pgxpool.Pool
+	db          *pgxpool.Pool
+	notifWriter NotificationTxWriter
 }
 
 func NewStudentProfileRepository(db *pgxpool.Pool) StudentProfileRepository {
-	// Auto-ensure institution_name and department_name columns exist in student_profiles
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		_, _ = db.Exec(ctx, `
-			ALTER TABLE student_profiles 
-			ADD COLUMN IF NOT EXISTS institution_name VARCHAR(200),
-			ADD COLUMN IF NOT EXISTS department_name VARCHAR(200);
-		`)
-	}()
-	return &pgxStudentProfileRepository{db: db}
+	return NewStudentProfileRepositoryWithNotifications(db, nil)
+}
+
+func NewStudentProfileRepositoryWithNotifications(db *pgxpool.Pool, notifWriter NotificationTxWriter) StudentProfileRepository {
+	return &pgxStudentProfileRepository{
+		db:          db,
+		notifWriter: notifWriter,
+	}
 }
 
 // ----------------------------------------------------------------------------
@@ -388,71 +396,57 @@ func (r *pgxStudentProfileRepository) DeleteAccount(ctx context.Context, userID 
 }
 
 // ----------------------------------------------------------------------------
-// 6. TOGGLE FOLLOW USER
+// ----------------------------------------------------------------------------
+// 6. LEGACY FOLLOW COMPATIBILITY (DERIVED FROM CONNECTIONS)
 // ----------------------------------------------------------------------------
 func (r *pgxStudentProfileRepository) ToggleFollow(ctx context.Context, followerID uuid.UUID, followingID uuid.UUID) (bool, int64, error) {
 	if followerID == followingID {
 		return false, 0, errors.New("cannot follow yourself")
 	}
 
-	var exists bool
-	err := r.db.QueryRow(ctx, `
-		SELECT EXISTS(
-			SELECT 1 FROM user_follows 
-			WHERE follower_id = $1 AND following_id = $2
-		)
-	`, followerID, followingID).Scan(&exists)
+	status, err := r.GetConnectionStatus(ctx, followerID, followingID)
 	if err != nil {
-		return false, 0, fmt.Errorf("check follow exists: %w", err)
+		return false, 0, err
 	}
 
-	var isFollowing bool
-	if exists {
-		_, err = r.db.Exec(ctx, `
-			DELETE FROM user_follows 
-			WHERE follower_id = $1 AND following_id = $2
-		`, followerID, followingID)
-		if err != nil {
-			return false, 0, fmt.Errorf("unfollow error: %w", err)
-		}
-		isFollowing = false
-	} else {
-		_, err = r.db.Exec(ctx, `
-			INSERT INTO user_follows (follower_id, following_id) 
-			VALUES ($1, $2) 
-			ON CONFLICT DO NOTHING
-		`, followerID, followingID)
-		if err != nil {
-			return false, 0, fmt.Errorf("follow error: %w", err)
-		}
-		isFollowing = true
+	var res *ConnectionMutationResult
+	switch status {
+	case model.ConnectionStatusConnected:
+		res, err = r.RemoveConnection(ctx, followerID, followingID)
+	case model.ConnectionStatusPendingSent:
+		res, err = r.CancelConnectionRequest(ctx, followerID, followingID)
+	case model.ConnectionStatusPendingReceived:
+		res, err = r.AcceptConnectionRequest(ctx, followerID, followingID)
+	default:
+		res, err = r.SendConnectionRequest(ctx, followerID, followingID)
+	}
+	if err != nil {
+		return false, 0, err
 	}
 
-	var totalFollowers int64
-	_ = r.db.QueryRow(ctx, `
-		SELECT COUNT(*) FROM user_follows WHERE following_id = $1
-	`, followingID).Scan(&totalFollowers)
-
-	return isFollowing, totalFollowers, nil
+	following := res.Status == model.ConnectionStatusConnected || res.Status == model.ConnectionStatusPendingSent
+	return following, res.TargetConnectionsCnt, nil
 }
 
 func (r *pgxStudentProfileRepository) IsFollowing(ctx context.Context, followerID uuid.UUID, followingID uuid.UUID) (bool, error) {
+	if followerID == uuid.Nil || followingID == uuid.Nil || followerID == followingID {
+		return false, nil
+	}
+
 	var isFollowing bool
 	err := r.db.QueryRow(ctx, `
 		SELECT EXISTS(
-			SELECT 1 FROM user_follows 
-			WHERE follower_id = $1 AND following_id = $2
+			SELECT 1 FROM connections
+			WHERE LEAST(requester_id, recipient_id) = LEAST($1::uuid, $2::uuid)
+			  AND GREATEST(requester_id, recipient_id) = GREATEST($1::uuid, $2::uuid)
+			  AND (status = 'accepted' OR (status = 'pending' AND requester_id = $1::uuid))
 		)
 	`, followerID, followingID).Scan(&isFollowing)
 	return isFollowing, err
 }
 
 func (r *pgxStudentProfileRepository) GetFollowersCount(ctx context.Context, userID uuid.UUID) (int64, error) {
-	var total int64
-	err := r.db.QueryRow(ctx, `
-		SELECT COUNT(*) FROM user_follows WHERE following_id = $1
-	`, userID).Scan(&total)
-	return total, err
+	return r.GetConnectionsCount(ctx, userID)
 }
 
 // Helper struct for scanning nullable time fields safely
@@ -472,17 +466,11 @@ func (t *timeNilCheck) Scan(value interface{}) error {
 }
 
 func (r *pgxStudentProfileRepository) getSocialCounts(ctx context.Context, userID uuid.UUID) model.SocialCounts {
-	var followersCount, followingCount int64
-	_ = r.db.QueryRow(ctx, `
-		SELECT 
-			COALESCE(COUNT(*) FILTER (WHERE following_id = $1), 0) AS followers_count,
-			COALESCE(COUNT(*) FILTER (WHERE follower_id = $1), 0) AS following_count
-		FROM user_follows
-		WHERE following_id = $1 OR follower_id = $1;
-	`, userID).Scan(&followersCount, &followingCount)
+	connectionsCount, _ := r.GetConnectionsCount(ctx, userID)
 
 	return model.SocialCounts{
-		FollowersCount: followersCount,
-		FollowingCount: followingCount,
+		FollowersCount:   connectionsCount,
+		FollowingCount:   connectionsCount,
+		ConnectionsCount: connectionsCount,
 	}
 }

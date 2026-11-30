@@ -24,9 +24,6 @@ CREATE TABLE users (
     phone       VARCHAR(20)  UNIQUE,
     username    VARCHAR(50)  UNIQUE,
 
-    -- Optional password (set when two-step verification is enabled)
-    password_hash TEXT,
-
     -- Profile identity (shared across all modules: chat, social, marketplace)
     full_name   VARCHAR(100),
     avatar_key  VARCHAR(500),          -- Cloudflare R2 object key, resolved to CDN URL at runtime
@@ -140,7 +137,7 @@ CREATE INDEX idx_user_roles_role_id
 
 
 -- ============================================================================
--- 5. SESSIONS
+-- 4. SESSIONS
 -- ============================================================================
 
 CREATE TABLE sessions (
@@ -173,58 +170,7 @@ CREATE INDEX idx_sessions_user_id_active
 
 
 -- ============================================================================
--- 6. LOGIN_REQUESTS
--- ============================================================================
-
-CREATE TABLE login_requests (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-
-    user_id UUID NOT NULL
-        REFERENCES users(id)
-        ON DELETE CASCADE,
-
-    requesting_device_name VARCHAR(100),
-    requesting_device_type VARCHAR(30),
-    requesting_ip          INET,
-    requesting_user_agent  TEXT,
-
-    status VARCHAR(20) NOT NULL DEFAULT 'pending',
-
-    expires_at  TIMESTAMPTZ NOT NULL,
-    approved_at TIMESTAMPTZ,
-    rejected_at TIMESTAMPTZ,
-
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-
-    CONSTRAINT check_login_request_status
-        CHECK (status IN ('pending', 'approved', 'rejected', 'expired'))
-);
-
-CREATE INDEX idx_login_requests_user_id
-    ON login_requests(user_id);
-
-CREATE INDEX idx_login_requests_status
-    ON login_requests(status);
-
-
--- ============================================================================
--- 7. USER_SECURITY
--- ============================================================================
-
-CREATE TABLE user_security (
-    user_id UUID PRIMARY KEY
-        REFERENCES users(id)
-        ON DELETE CASCADE,
-
-    two_step_enabled BOOLEAN NOT NULL DEFAULT FALSE,
-
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-
--- ============================================================================
--- 8. LOGIN_ATTEMPTS
+-- 5. LOGIN_ATTEMPTS
 -- ============================================================================
 
 CREATE TABLE login_attempts (
@@ -256,7 +202,7 @@ CREATE INDEX idx_login_attempts_identifier_created_at
 
 
 -- ============================================================================
--- 9. AUTOMATIC updated_at TRIGGER
+-- 6. AUTOMATIC updated_at TRIGGER
 -- ============================================================================
 
 CREATE OR REPLACE FUNCTION update_updated_at_column()
@@ -272,14 +218,9 @@ CREATE TRIGGER trigger_users_updated_at
     FOR EACH ROW
     EXECUTE FUNCTION update_updated_at_column();
 
-CREATE TRIGGER trigger_user_security_updated_at
-    BEFORE UPDATE ON user_security
-    FOR EACH ROW
-    EXECUTE FUNCTION update_updated_at_column();
-
 
 -- ============================================================================
--- 10. SEED DEFAULT ROLES
+-- 7. SEED DEFAULT ROLES
 -- ============================================================================
 
 INSERT INTO roles (name, description)

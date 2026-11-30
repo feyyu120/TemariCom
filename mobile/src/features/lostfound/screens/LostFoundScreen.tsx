@@ -1,6 +1,7 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
+  Keyboard,
   Modal,
   Pressable,
   RefreshControl,
@@ -11,7 +12,6 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { Conversation, DirectChatModal, chatApiService } from '@/features/chat';
@@ -20,28 +20,36 @@ import {
   ItemFilterQuery,
   LostFoundItem,
   LostFoundType,
-} from '../types';
-import { LostFoundCard } from '../components/LostFoundCard';
-import { ItemDetailModal } from '../components/ItemDetailModal';
-import { PostItemModal } from '../components/PostItemModal';
-import { SavedItemsModal } from '../components/SavedItemsModal';
-import { YourPostsModal } from '../components/YourPostsModal';
+} from '@/features/lostfound/types';
+import { LostFoundCard } from '@/features/lostfound/components/LostFoundCard';
+import { ItemDetailModal } from '@/features/lostfound/components/ItemDetailModal';
+import { PostItemModal } from '@/features/lostfound/components/PostItemModal';
+import { SavedItemsModal } from '@/features/lostfound/components/SavedItemsModal';
+import { YourPostsModal } from '@/features/lostfound/components/YourPostsModal';
 import {
   useDeleteLostFoundItem,
   useLostFoundItems,
   useSavedLostFound,
   useUpdateLostFoundItem,
-} from '../hooks/useLostFoundQuery';
+} from '@/features/lostfound/hooks/useLostFoundQuery';
 import { useTheme } from '@/theme';
 
+const FILTER_OPTIONS: { key: 'all' | LostFoundType; label: string }[] = [
+  { key: 'all', label: 'All Items' },
+  { key: 'lost', label: 'Lost Only' },
+  { key: 'found', label: 'Found Only' },
+];
+
 export default function LostFoundScreen() {
-  const { colors, isDark } = useTheme();
+  const { colors, shadows } = useTheme();
   const insets = useSafeAreaInsets();
   const { isAuthenticated, user } = useAuth();
 
   // State
   const [searchQuery, setSearchQuery] = useState('');
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [activeType, setActiveType] = useState<'all' | LostFoundType>('all');
+  const searchInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   const filter = useMemo<ItemFilterQuery>(
     () => ({
@@ -79,6 +87,19 @@ export default function LostFoundScreen() {
   const handleRefresh = useCallback(() => {
     refetch();
   }, [refetch]);
+
+  const handleOpenSearch = useCallback(() => {
+    setIsSearchOpen(true);
+    setTimeout(() => {
+      searchInputRef.current?.focus();
+    }, 50);
+  }, []);
+
+  const handleCloseSearch = useCallback(() => {
+    Keyboard.dismiss();
+    setSearchQuery('');
+    setIsSearchOpen(false);
+  }, []);
 
   const handleToggleSave = useCallback(
     async (item: LostFoundItem) => {
@@ -191,44 +212,45 @@ export default function LostFoundScreen() {
         edges={['top']}
       >
       {/* 1. Top Header */}
-      <View className="flex-row items-center justify-between px-4 pt-3 pb-2">
-        <View className="flex-row items-center flex-1">
-          <TouchableOpacity
-            onPress={() => {
-              if (router.canGoBack()) {
-                router.back();
-              } else {
-                router.navigate('/');
-              }
-            }}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            className="mr-2 p-1 rounded-full active:opacity-60"
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-          >
-            <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
-          </TouchableOpacity>
-          <Text
-            style={{ color: colors.textPrimary }}
-            className="text-2xl font-extrabold tracking-tight"
-          >
-            Lost Item
-          </Text>
-        </View>
+      <View className="flex-row items-center justify-between px-5 pt-3 pb-2">
+        <Text className="text-xl font-bold tracking-tight text-textPrimary-light dark:text-textPrimary">
+          Lost Item
+        </Text>
 
-        {/* Vertical Three-Dot Menu Trigger */}
-        <TouchableOpacity
-          onPress={() => setIsMenuOpen(true)}
-          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-          activeOpacity={0.7}
-          className="w-10 h-10 rounded-full items-center justify-center active:bg-gray-100 dark:active:bg-[#1F2228]"
-        >
-          <Ionicons
-            name="ellipsis-vertical"
-            size={22}
-            color={colors.iconPrimary}
-          />
-        </TouchableOpacity>
+        {/* Header Actions: Search Icon (when collapsed) + Three-Dot Menu */}
+        <View className="flex-row items-center gap-1">
+          {!isSearchOpen ? (
+            <TouchableOpacity
+              onPress={handleOpenSearch}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 8 }}
+              activeOpacity={0.7}
+              className="w-10 h-10 rounded-full items-center justify-center active:opacity-60"
+              accessibilityRole="button"
+              accessibilityLabel="Search lost and found items"
+            >
+              <Ionicons
+                name="search-outline"
+                size={22}
+                color={colors.iconPrimary}
+              />
+            </TouchableOpacity>
+          ) : null}
+
+          <TouchableOpacity
+            onPress={() => setIsMenuOpen(true)}
+            hitSlop={{ top: 12, bottom: 12, left: 8, right: 12 }}
+            activeOpacity={0.7}
+            className="w-10 h-10 rounded-full items-center justify-center active:opacity-60"
+            accessibilityRole="button"
+            accessibilityLabel="Open options menu"
+          >
+            <Ionicons
+              name="ellipsis-vertical"
+              size={22}
+              color={colors.iconPrimary}
+            />
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* 2. Three-Dot Popup Menu Modal */}
@@ -272,11 +294,7 @@ export default function LostFoundScreen() {
               }}
               style={({ pressed }) => [
                 {
-                  backgroundColor: pressed
-                    ? isDark
-                      ? 'rgba(255,255,255,0.06)'
-                      : 'rgba(0,0,0,0.05)'
-                    : 'transparent',
+                  backgroundColor: pressed ? colors.active : 'transparent',
                 },
               ]}
               className="flex-row items-center px-4 py-3"
@@ -302,11 +320,7 @@ export default function LostFoundScreen() {
               }}
               style={({ pressed }) => [
                 {
-                  backgroundColor: pressed
-                    ? isDark
-                      ? 'rgba(255,255,255,0.06)'
-                      : 'rgba(0,0,0,0.05)'
-                    : 'transparent',
+                  backgroundColor: pressed ? colors.active : 'transparent',
                 },
               ]}
               className="flex-row items-center justify-between px-4 py-3"
@@ -343,11 +357,7 @@ export default function LostFoundScreen() {
               }}
               style={({ pressed }) => [
                 {
-                  backgroundColor: pressed
-                    ? isDark
-                      ? 'rgba(255,255,255,0.06)'
-                      : 'rgba(0,0,0,0.05)'
-                    : 'transparent',
+                  backgroundColor: pressed ? colors.active : 'transparent',
                 },
               ]}
               className="flex-row items-center justify-between px-4 py-3"
@@ -390,11 +400,7 @@ export default function LostFoundScreen() {
               }}
               style={({ pressed }) => [
                 {
-                  backgroundColor: pressed
-                    ? isDark
-                      ? 'rgba(255,255,255,0.06)'
-                      : 'rgba(0,0,0,0.05)'
-                    : 'transparent',
+                  backgroundColor: pressed ? colors.active : 'transparent',
                 },
               ]}
               className="flex-row items-center px-4 py-3"
@@ -411,96 +417,109 @@ export default function LostFoundScreen() {
         </Pressable>
       </Modal>
 
-      {/* 3. Search Bar */}
-      <View className="px-5 pt-3 pb-2.5">
-        <View
-          style={{
-            backgroundColor: colors.surface,
-            borderColor: colors.border,
-          }}
-          className="flex-row items-center px-3.5 py-2.5 rounded-2xl border"
-        >
-          <Ionicons name="search" size={18} color={colors.iconSecondary} />
-          <TextInput
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            onSubmitEditing={() => handleRefresh()}
-            placeholder="Search items"
-            placeholderTextColor={colors.iconSecondary}
-            returnKeyType="search"
-            style={{ color: colors.textPrimary }}
-            className="flex-1 ml-2.5 text-base font-medium py-0"
-          />
-          {searchQuery.length > 0 ? (
-            <Pressable hitSlop={8} onPress={() => setSearchQuery('')}>
-              <Ionicons name="close-circle" size={18} color={colors.iconSecondary} />
+      {/* 3. Collapsible Search Bar (shown when header search icon is clicked) */}
+      {isSearchOpen ? (
+        <View className="px-5 pt-2 pb-2.5">
+          <View className="flex-row items-center gap-2.5">
+            <View
+              style={{
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              }}
+              className="flex-1 flex-row items-center px-3.5 py-2.5 rounded-2xl border"
+            >
+              <Ionicons name="search" size={18} color={colors.iconSecondary} />
+              <TextInput
+                ref={searchInputRef}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                onSubmitEditing={() => handleRefresh()}
+                placeholder="Search items"
+                placeholderTextColor={colors.iconSecondary}
+                returnKeyType="search"
+                autoFocus
+                style={{ color: colors.textPrimary }}
+                className="flex-1 ml-2.5 text-base font-medium py-0"
+              />
+              {searchQuery.length > 0 ? (
+                <Pressable
+                  hitSlop={8}
+                  onPress={() => setSearchQuery('')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear search query"
+                >
+                  <Ionicons name="close-circle" size={18} color={colors.iconSecondary} />
+                </Pressable>
+              ) : null}
+            </View>
+
+            <Pressable
+              hitSlop={8}
+              onPress={handleCloseSearch}
+              className="py-1.5 px-1 active:opacity-60"
+              accessibilityRole="button"
+              accessibilityLabel="Close search"
+            >
+              <Text
+                style={{ color: colors.textSecondary }}
+                className="text-sm font-semibold"
+              >
+                Cancel
+              </Text>
             </Pressable>
-          ) : null}
+          </View>
         </View>
-      </View>
+      ) : null}
 
-      {/* 4. Filter Tabs Row: All Items | Lost Only | Found Only */}
-      <View
-        style={{ borderBottomColor: colors.borderSubtle }}
-        className="px-5 pt-1 pb-3 border-b"
-      >
+      {/* 4. Filter Options Capsule Row: All Items | Lost Only | Found Only */}
+      <View className="w-full px-3 pt-2 pb-4">
         <View
-          style={{
-            backgroundColor: colors.surface,
-            borderColor: colors.border,
-          }}
-          className="flex-row p-1 rounded-xl border"
+          style={[
+            shadows.card,
+            {
+              width: '100%',
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              padding: 4,
+              borderRadius: 9999,
+              backgroundColor: colors.surface,
+            },
+          ]}
         >
-          <Pressable
-            onPress={() => setActiveType('all')}
-            style={{
-              backgroundColor: activeType === 'all' ? colors.active : 'transparent',
-            }}
-            className="flex-1 py-2.5 rounded-lg items-center justify-center"
-          >
-            <Text
-              style={{
-                color: activeType === 'all' ? colors.activeText : colors.textSecondary,
-              }}
-              className="text-sm font-bold"
-            >
-              All Items
-            </Text>
-          </Pressable>
+          {FILTER_OPTIONS.map((option) => {
+            const isSelected = activeType === option.key;
 
-          <Pressable
-            onPress={() => setActiveType('lost')}
-            style={{
-              backgroundColor: activeType === 'lost' ? colors.active : 'transparent',
-            }}
-            className="flex-1 py-2.5 rounded-lg items-center justify-center"
-          >
-            <Text
-              style={{
-                color: activeType === 'lost' ? colors.activeText : colors.textSecondary,
-              }}
-              className="text-sm font-bold"
-            >
-              Lost Only
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => setActiveType('found')}
-            style={{
-              backgroundColor: activeType === 'found' ? colors.active : 'transparent',
-            }}
-            className="flex-1 py-2.5 rounded-lg items-center justify-center"
-          >
-            <Text
-              style={{
-                color: activeType === 'found' ? colors.activeText : colors.textSecondary,
-              }}
-              className="text-sm font-bold"
-            >
-              Found Only
-            </Text>
-          </Pressable>
+            return (
+              <TouchableOpacity
+                key={option.key}
+                activeOpacity={0.7}
+                onPress={() => setActiveType(option.key)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: isSelected }}
+                accessibilityLabel={option.label}
+                style={{
+                  flex: 1,
+                  backgroundColor: isSelected ? colors.active : 'transparent',
+                  borderRadius: 9999,
+                  paddingVertical: 10,
+                  paddingHorizontal: 14,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    color: isSelected ? colors.activeText : colors.textSecondary,
+                  }}
+                  className="text-sm font-semibold"
+                >
+                  {option.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
       </View>
 
@@ -511,6 +530,7 @@ export default function LostFoundScreen() {
         <FlatList
           data={items}
           keyExtractor={(item) => item.id}
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ padding: 16, paddingBottom: 30 }}
           refreshControl={
             <RefreshControl

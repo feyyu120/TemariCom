@@ -1,12 +1,11 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Image, Share, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/context/AuthContext';
-import { profileQueryKeys } from '@/features/profiles';
 import { useTheme } from '@/theme';
 import { LearningMaterial } from '../types';
-import { learningApiService } from '../services/learningApiService';
+import { getMaterialMediaPresentation } from '../utils/materialMedia';
+import { AuthorConnectionButton } from './AuthorConnectionButton';
 
 interface LearningMaterialCardProps {
   material: LearningMaterial;
@@ -16,6 +15,7 @@ interface LearningMaterialCardProps {
   onBookmarkPress?: () => void;
   onCommentsPress?: () => void;
   onSharePress?: () => void;
+  onAuthRequired?: () => void;
   commentsCount?: number;
 }
 
@@ -27,16 +27,21 @@ export function LearningMaterialCard({
   onBookmarkPress,
   onCommentsPress,
   onSharePress,
+  onAuthRequired,
   commentsCount,
 }: LearningMaterialCardProps) {
-  const { colors, isDark } = useTheme();
+  const { colors, shadows } = useTheme();
   const { user } = useAuth();
 
-  const [isFollowing, setIsFollowing] = useState(Boolean(material.isFollowingAuthor));
-  const [isFollowLoading, setIsFollowLoading] = useState(false);
-
-  const isVideo = material.postType === 'video';
-  const isPdf = material.postType === 'pdf' || material.postType === 'document';
+  const {
+    hasAttachedFile,
+    isNote,
+    isVideo,
+    isPdf,
+    isImageMedia,
+    imagePreviewUrl,
+    badgeLabel,
+  } = getMaterialMediaPresentation(material);
 
   // Format duration into hh:mm:ss or mm:ss
   const formatDuration = (seconds?: number) => {
@@ -50,23 +55,13 @@ export function LearningMaterialCard({
     return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
   };
 
-  // Format category badge text
-  const getCategoryLabel = () => {
-    switch (material.materialCategory) {
-      case 'lecture_note':
-        return 'Lecture Note';
-      case 'past_exam':
-        return 'Past Exam';
-      case 'textbook':
-        return 'Textbook';
-      case 'video_lecture':
-        return 'Video Lecture';
-      case 'summary':
-        return 'Summary';
-      default:
-        return material.postType.toUpperCase();
-    }
-  };
+  const badgeIconName: keyof typeof Ionicons.glyphMap = isVideo
+    ? 'videocam-outline'
+    : isPdf || isNote
+    ? 'document-text-outline'
+    : isImageMedia
+    ? 'image-outline'
+    : 'bookmark-outline';
 
   // Author details
   const authorName =
@@ -74,26 +69,9 @@ export function LearningMaterialCard({
     (material.author?.username?.trim() ? `@${material.author.username.trim()}` : '');
   const authorInitial = authorName ? authorName.replace(/^@/, '').charAt(0).toUpperCase() : 'U';
 
-  const queryClient = useQueryClient();
   const authorId = material.author?.id || material.userId;
   const isOwnPost = Boolean(user && user.id && (user.id === authorId || user.id === material.userId));
-  const showFollowButton = !isOwnPost && Boolean(authorId);
-
-  const handleFollowPress = async () => {
-    if (!authorId || isFollowLoading) return;
-    try {
-      setIsFollowLoading(true);
-      const nextState = !isFollowing;
-      setIsFollowing(nextState);
-      const res = await learningApiService.toggleFollowUser(authorId);
-      setIsFollowing(res.following);
-      queryClient.invalidateQueries({ queryKey: profileQueryKeys.me() });
-    } catch {
-      setIsFollowing(!isFollowing);
-    } finally {
-      setIsFollowLoading(false);
-    }
-  };
+  const showConnectButton = !isOwnPost && Boolean(authorId);
 
   const handleAuthorPress = () => {
     if (authorId && onAuthorPress) {
@@ -125,84 +103,117 @@ export function LearningMaterialCard({
 
   return (
     <View
-      style={{
-        backgroundColor: colors.surface,
-        borderColor: colors.border,
-      }}
-      className="mx-4 mb-4 rounded-2xl border overflow-hidden shadow-xs"
+      style={[
+        shadows.card,
+        {
+          backgroundColor: colors.surface,
+        },
+      ]}
+      className="mx-4 mb-4 rounded-2xl"
     >
+      <View className="rounded-2xl overflow-hidden">
       {/* 1. Upper Content: Media, Title, Tags, Description (Tapping opens resource detail) */}
       <TouchableOpacity activeOpacity={0.92} onPress={onPress}>
-        {/* Media Thumbnail / Banner Header */}
-        <View className="relative w-full h-44 bg-slate-900 overflow-hidden">
-          {material.mediaUrl && material.mediaUrl.startsWith('http') ? (
-            <Image
-              source={{ uri: material.mediaUrl }}
-              className="absolute inset-0 w-full h-full"
-              resizeMode="cover"
-            />
-          ) : (
-            <View className="absolute inset-0 items-center justify-center bg-slate-800">
-              <Ionicons
-                name={isVideo ? 'videocam' : isPdf ? 'document-text' : 'school'}
-                size={52}
-                color="#64748B"
+        {/* Media Thumbnail / Banner Header (Only shown when a file, photo, video, or link is attached) */}
+        {hasAttachedFile && (
+          <View className="relative w-full h-44 bg-slate-900 overflow-hidden">
+            {isImageMedia ? (
+              <Image
+                source={{ uri: imagePreviewUrl }}
+                className="absolute inset-0 w-full h-full"
+                resizeMode="cover"
               />
-            </View>
-          )}
+            ) : (
+              <View className="absolute inset-0 items-center justify-center bg-slate-800 px-6">
+                <Ionicons
+                  name={isVideo ? 'videocam' : isPdf ? 'document-text' : 'link'}
+                  size={48}
+                  color="#94A3B8"
+                />
+                {Boolean(material.mediaName) && (
+                  <Text
+                    numberOfLines={1}
+                    className="text-xs font-medium text-slate-300 mt-2 text-center"
+                  >
+                    {material.mediaName}
+                  </Text>
+                )}
+              </View>
+            )}
 
-          {/* Category Badge (Top-Left) */}
-          <View className="absolute top-3 left-3 bg-black/60 px-2.5 py-1 rounded-full flex-row items-center">
-            <Ionicons
-              name={
-                isVideo
-                  ? 'videocam-outline'
-                  : isPdf
-                  ? 'document-text-outline'
-                  : 'bookmark-outline'
-              }
-              size={12}
-              color="#FFFFFF"
-              style={{ marginRight: 4 }}
-            />
-            <Text className="text-[11px] font-semibold text-white">
-              {getCategoryLabel()}
-            </Text>
+            {/* Category Badge (Top-Left) */}
+            <View className="absolute top-3 left-3 bg-black/60 px-2.5 py-1 rounded-full flex-row items-center">
+              <Ionicons
+                name={badgeIconName}
+                size={12}
+                color="#FFFFFF"
+                style={{ marginRight: 4 }}
+              />
+              <Text className="text-[11px] font-semibold text-white">
+                {badgeLabel}
+              </Text>
+            </View>
+
+            {/* Duration Badge (Video) */}
+            {isVideo && material.durationSeconds && (
+              <View className="absolute bottom-2.5 right-3 bg-black/80 px-2 py-0.5 rounded-md flex-row items-center">
+                <Ionicons
+                  name="time-outline"
+                  size={12}
+                  color="#FFFFFF"
+                  style={{ marginRight: 4 }}
+                />
+                <Text className="text-[11px] font-medium text-white">
+                  {formatDuration(material.durationSeconds)}
+                </Text>
+              </View>
+            )}
+
+            {/* Page Count Badge (PDF) */}
+            {isPdf && material.pageCount && (
+              <View className="absolute bottom-2.5 right-3 bg-black/80 px-2 py-0.5 rounded-md flex-row items-center">
+                <Ionicons
+                  name="reader-outline"
+                  size={12}
+                  color="#FFFFFF"
+                  style={{ marginRight: 4 }}
+                />
+                <Text className="text-[11px] font-medium text-white">
+                  {material.pageCount} Pages
+                </Text>
+              </View>
+            )}
           </View>
-
-          {/* Duration Badge (Video) */}
-          {isVideo && material.durationSeconds && (
-            <View className="absolute bottom-2.5 right-3 bg-black/80 px-2 py-0.5 rounded-md flex-row items-center">
-              <Ionicons
-                name="time-outline"
-                size={12}
-                color="#FFFFFF"
-                style={{ marginRight: 4 }}
-              />
-              <Text className="text-[11px] font-medium text-white">
-                {formatDuration(material.durationSeconds)}
-              </Text>
-            </View>
-          )}
-
-          {/* Page Count Badge (PDF) */}
-          {isPdf && material.pageCount && (
-            <View className="absolute bottom-2.5 right-3 bg-black/80 px-2 py-0.5 rounded-md flex-row items-center">
-              <Ionicons
-                name="reader-outline"
-                size={12}
-                color="#FFFFFF"
-                style={{ marginRight: 4 }}
-              />
-              <Text className="text-[11px] font-medium text-white">
-                {material.pageCount} Pages
-              </Text>
-            </View>
-          )}
-        </View>
+        )}
 
         {/* Card Content Body */}
-        <View className="p-3.5 pb-1">
+        <View className={`p-3.5 pb-1 ${!hasAttachedFile ? 'pt-3.5' : ''}`}>
+          {/* Compact Note Badge when post has no attached file/photo */}
+          {!hasAttachedFile && (
+            <View className="flex-row items-center mb-2">
+              <View
+                style={{
+                  backgroundColor: colors.surfaceElevated,
+                  borderColor: colors.borderSubtle,
+                }}
+                className="px-2.5 py-1 rounded-full border flex-row items-center"
+              >
+                <Ionicons
+                  name={badgeIconName}
+                  size={12}
+                  color={colors.textSecondary}
+                  style={{ marginRight: 4 }}
+                />
+                <Text
+                  style={{ color: colors.textSecondary }}
+                  className="text-[11px] font-semibold"
+                >
+                  {badgeLabel}
+                </Text>
+              </View>
+            </View>
+          )}
+
           {/* Tags / Subject */}
           {material.tags && material.tags.length > 0 && (
             <View className="flex-row flex-wrap gap-1.5 mb-1.5">
@@ -235,22 +246,15 @@ export function LearningMaterialCard({
             {material.title}
           </Text>
 
-          {/* Description snippet: 1 line with ...more button */}
+          {/* Description snippet: fuller preview for text notes, compact 1-line for media cards */}
           {material.description ? (
-            <View className="flex-row items-center mb-1 flex-wrap">
-              <Text
-                numberOfLines={1}
-                style={{ color: colors.textSecondary }}
-                className="text-xs leading-relaxed flex-1 mr-1"
-              >
-                {material.description}
-              </Text>
-              <View className="px-1 py-0.5">
-                <Text style={{ color: isDark ? '#D1D5DB' : '#64748B' }} className="text-xs font-bold">
-                  ...more
-                </Text>
-              </View>
-            </View>
+            <Text
+              numberOfLines={hasAttachedFile ? 1 : 3}
+              style={{ color: colors.textSecondary }}
+              className="text-xs leading-relaxed mb-1.5"
+            >
+              {material.description}
+            </Text>
           ) : null}
         </View>
       </TouchableOpacity>
@@ -307,27 +311,15 @@ export function LearningMaterialCard({
             </View>
           </TouchableOpacity>
 
-          {/* Follow Button */}
-          {showFollowButton && (
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={handleFollowPress}
-              disabled={isFollowLoading}
-              style={{
-                backgroundColor: isFollowing ? colors.surfaceElevated : colors.active,
-                borderColor: isFollowing ? colors.border : 'transparent',
-              }}
-              className="px-3 py-1 rounded-full border items-center justify-center ml-2"
-            >
-              <Text
-                style={{
-                  color: isFollowing ? colors.textPrimary : colors.activeText,
-                }}
-                className="text-[11px] font-semibold"
-              >
-                {isFollowing ? 'Following' : 'Follow'}
-              </Text>
-            </TouchableOpacity>
+          {/* Mutual Connect / Friends Button */}
+          {showConnectButton && (
+            <AuthorConnectionButton
+              authorId={authorId}
+              authorName={authorName}
+              status={material.connectionStatus}
+              onAuthRequired={onAuthRequired}
+              compact
+            />
           )}
         </View>
 
@@ -431,6 +423,7 @@ export function LearningMaterialCard({
             </Text>
           </TouchableOpacity>
         </View>
+      </View>
       </View>
     </View>
   );

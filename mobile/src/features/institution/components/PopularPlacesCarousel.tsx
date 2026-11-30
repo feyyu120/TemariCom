@@ -17,7 +17,7 @@ export const PopularPlacesCarousel: React.FC<PopularPlacesCarouselProps> = ({
   onSelectPlace,
   onSeeAllPress,
 }) => {
-  const { colors, isDark } = useTheme();
+  const { colors, shadows } = useTheme();
 
   return (
     <View className="py-2">
@@ -59,13 +59,16 @@ export const PopularPlacesCarousel: React.FC<PopularPlacesCarouselProps> = ({
               Haptics.selectionAsync().catch(() => {});
               onSelectPlace(item);
             }}
-            style={{
-              backgroundColor: isDark ? '#141720' : '#FFFFFF',
-              borderColor: isDark ? '#232838' : '#E2E8F0',
-              width: 190,
-            }}
-            className="rounded-2xl border overflow-hidden active:opacity-85 shadow-sm"
+            style={[
+              shadows.card,
+              {
+                backgroundColor: colors.surface,
+                width: 190,
+              },
+            ]}
+            className="rounded-2xl active:opacity-85"
           >
+            <View className="rounded-2xl overflow-hidden">
             {/* Building Photo */}
             <View className="w-full h-28 bg-gray-800 relative">
               <Image
@@ -117,6 +120,7 @@ export const PopularPlacesCarousel: React.FC<PopularPlacesCarouselProps> = ({
                   {item.walkTime}
                 </Text>
               </View>
+            </View>
             </View>
           </Pressable>
         )}

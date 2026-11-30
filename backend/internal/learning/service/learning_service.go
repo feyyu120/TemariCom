@@ -101,6 +101,17 @@ func (s *learningService) CreateMaterial(
 		}
 	}
 
+	// Posts created without an uploaded media file or external link are notes,
+	// not media/PDF items.
+	if cleanMediaKey == nil && cleanExternalURL == nil {
+		if postType != model.PostTypeOther {
+			postType = model.PostTypeOther
+		}
+		if category == model.CategoryOther {
+			category = model.CategoryLectureNote
+		}
+	}
+
 	status := model.StatusPublished
 	if req.Status != nil && strings.TrimSpace(*req.Status) != "" {
 		st := model.MaterialStatus(strings.ToLower(strings.TrimSpace(*req.Status)))
@@ -466,10 +477,22 @@ func (s *learningService) enrichDetail(detail *model.LearningMaterialDetail) {
 	if detail == nil {
 		return
 	}
+	if detail.ConnectionStatus == "" {
+		detail.ConnectionStatus = "none"
+	}
 	if detail.PostType == model.PostTypeLink && detail.ExternalURL != nil {
 		detail.MediaURL = *detail.ExternalURL
 	} else if detail.MediaKey != nil && *detail.MediaKey != "" {
 		detail.MediaURL = s.r2Storage.MediaURL(*detail.MediaKey)
+	}
+	hasMediaSource := detail.MediaURL != "" ||
+		(detail.MediaKey != nil && strings.TrimSpace(*detail.MediaKey) != "") ||
+		(detail.ExternalURL != nil && strings.TrimSpace(*detail.ExternalURL) != "")
+	if !hasMediaSource {
+		detail.PostType = model.PostTypeOther
+		if detail.MaterialCategory == model.CategoryOther {
+			detail.MaterialCategory = model.CategoryLectureNote
+		}
 	}
 	if detail.ThumbnailKey != nil && *detail.ThumbnailKey != "" {
 		tURL := s.r2Storage.MediaURL(*detail.ThumbnailKey)

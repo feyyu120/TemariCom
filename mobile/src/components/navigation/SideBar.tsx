@@ -5,16 +5,16 @@ import {
   Dimensions,
   Easing,
   PanResponder,
+  Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, Octicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { PremiumModal } from '@/components/common/PremiumModal';
@@ -41,6 +41,8 @@ interface MenuItemProps {
   onPress: () => void;
   iconColor: string;
   textColor: string;
+  isDark: boolean;
+  dangerColor?: string;
   isDanger?: boolean;
 }
 
@@ -50,41 +52,42 @@ const MenuItem = memo(function MenuItem({
   onPress,
   iconColor,
   textColor,
+  isDark,
+  dangerColor = '#E53935',
   isDanger = false,
 }: MenuItemProps) {
-  const { isDark } = useTheme();
-
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.menuItem,
-        pressed && {
-          backgroundColor: isDanger
-            ? 'rgba(229, 57, 53, 0.1)'
-            : isDark
-            ? 'rgba(255, 255, 255, 0.07)'
-            : 'rgba(0, 0, 0, 0.05)',
-        },
-      ]}
-      className="flex-row items-center px-4 py-3 rounded-lg mx-1 my-0.5"
+      style={({ pressed }) =>
+        pressed
+          ? {
+              backgroundColor: isDanger
+                ? 'rgba(229, 57, 53, 0.1)'
+                : isDark
+                ? 'rgba(255, 255, 255, 0.07)'
+                : 'rgba(0, 0, 0, 0.05)',
+            }
+          : undefined
+      }
+      className="min-h-[46px] flex-row items-center px-4 py-3 rounded-lg mx-1 my-0.5"
     >
       {icon === 'home-outline' ? (
         <Octicons
           name="home"
           size={22}
-          color={isDanger ? '#E53935' : iconColor}
+          color={isDanger ? dangerColor : iconColor}
         />
       ) : (
         <Ionicons
           name={icon}
           size={24}
-          color={isDanger ? '#E53935' : iconColor}
+          color={isDanger ? dangerColor : iconColor}
         />
       )}
       <Text
         className={`ml-5 text-[16.5px] ${isDanger ? 'font-semibold text-danger' : 'font-medium'}`}
-        style={{ color: isDanger ? '#E53935' : textColor }}
+        style={{ color: isDanger ? dangerColor : textColor }}
       >
         {title}
       </Text>
@@ -109,8 +112,10 @@ export const SideBar = memo(function SideBar({
   } = useAuth();
 
   const queryClient = useQueryClient();
+  const pathname = usePathname();
   const [imageError, setImageError] = useState(false);
   const hasSyncedProfileRef = useRef<string | null>(null);
+  const skipCloseAnimationRef = useRef<boolean>(false);
 
   // Lazy sync: Only fetch if avatar_url is missing and hasn't been fetched yet for this account
   useEffect(() => {
@@ -184,6 +189,12 @@ export const SideBar = memo(function SideBar({
         }),
       ]).start();
     } else {
+      if (skipCloseAnimationRef.current) {
+        skipCloseAnimationRef.current = false;
+        translateX.setValue(-DRAWER_WIDTH);
+        backdropOpacity.setValue(0);
+        return;
+      }
       Animated.parallel([
         Animated.timing(translateX, {
           toValue: -DRAWER_WIDTH,
@@ -249,15 +260,33 @@ export const SideBar = memo(function SideBar({
 
   const handleNavigate = useCallback(
     (route?: string) => {
+      if (route) {
+        // Snap drawer closed immediately and navigate without exposing Home in between
+        skipCloseAnimationRef.current = true;
+        translateX.stopAnimation();
+        backdropOpacity.stopAnimation();
+        translateX.setValue(-DRAWER_WIDTH);
+        backdropOpacity.setValue(0);
+        setPointerEvents('none');
+        setAccountDropdownOpen(false);
+        handleClose();
+        if (route !== pathname) {
+          if (
+            route === '/' ||
+            route === '/profile' ||
+            route.startsWith('/(tabs)')
+          ) {
+            router.navigate(route as any);
+          } else {
+            router.push(route as any);
+          }
+        }
+        return;
+      }
       setPointerEvents('none');
       handleClose();
-      if (route) {
-        setTimeout(() => {
-          router.push(route as any);
-        }, 80);
-      }
     },
-    [handleClose]
+    [backdropOpacity, handleClose, pathname, translateX]
   );
 
   const handleOpenAuth = useCallback(() => {
@@ -288,31 +317,33 @@ export const SideBar = memo(function SideBar({
     user?.email?.split('@')[0] ||
     'Temari Student';
   const displayIdentifier = user?.phone || user?.email || '';
-  const iconColor = isDark ? '#9EA4B0' : '#5E6573';
-  const textColor = isDark ? '#F2F3F5' : '#17191D';
+  const iconColor = colors.iconSecondary;
+  const textColor = colors.textPrimary;
+  const platformLabel =
+    Platform.OS === 'ios'
+      ? 'TemariCom For iOS'
+      : Platform.OS === 'web'
+      ? 'TemariCom Web'
+      : 'TemariCom For Android';
 
   return (
     <>
       {/* Absolute Root Overlay - Pre-rendered at app launch with clean display hiding when idle */}
       <View
         pointerEvents={pointerEvents}
-        style={[
-          styles.overlayContainer,
-          { display: pointerEvents === 'none' && !visible ? 'none' : 'flex' },
-        ]}
+        style={{ display: pointerEvents === 'none' && !visible ? 'none' : 'flex' }}
+        className="absolute inset-0 z-[999]"
       >
         {/* Telegram-style Subtle Dimmed Backdrop */}
         <Animated.View
-          style={[
-            StyleSheet.absoluteFill,
-            {
-              backgroundColor: 'rgba(0, 0, 0, 0.42)',
-              opacity: backdropOpacity,
-            },
-          ]}
+          style={{
+            backgroundColor: 'rgba(0, 0, 0, 0.42)',
+            opacity: backdropOpacity,
+          }}
+          className="absolute inset-0"
         >
           <Pressable
-            style={StyleSheet.absoluteFill}
+            className="absolute inset-0"
             onPress={handleClose}
             accessibilityRole="button"
             accessibilityLabel="Close sidebar"
@@ -322,16 +353,13 @@ export const SideBar = memo(function SideBar({
         {/* Drawer Panel */}
         <Animated.View
           {...drawerPanResponder.panHandlers}
-          style={[
-            styles.drawer,
-            {
-              width: DRAWER_WIDTH,
-              transform: [{ translateX }],
-              backgroundColor: isDark ? colors.background : colors.surface,
-              paddingTop: Math.max(insets.top, 20) + 6,
-            },
-          ]}
-          className="justify-between"
+          style={{
+            width: DRAWER_WIDTH,
+            transform: [{ translateX }],
+            backgroundColor: isDark ? colors.background : colors.surface,
+            paddingTop: Math.max(insets.top, 20) + 6,
+          }}
+          className="absolute top-0 bottom-0 left-0 z-[1000] justify-between"
         >
           <View className="flex-1">
             {/* ================= TELEGRAM-STYLE SEAMLESS TOP PROFILE ================= */}
@@ -342,20 +370,10 @@ export const SideBar = memo(function SideBar({
                   {/* Large Circular Avatar */}
                   <Pressable
                     onPress={() => handleNavigate('/profile')}
-                    style={[
-                      styles.avatarContainer,
-                      {
-                        backgroundColor:
-                          avatarUrl && !imageError
-                            ? isDark
-                              ? '#1F2937'
-                              : '#E5E7EB'
-                            : isDark
-                            ? '#1F2430'
-                            : '#E2E8F0',
-                        borderColor: colors.border,
-                      },
-                    ]}
+                    style={{
+                      backgroundColor: colors.surfaceElevated,
+                      borderColor: colors.border,
+                    }}
                     className="w-16 h-16 rounded-full overflow-hidden items-center justify-center shadow-sm border active:opacity-80"
                     accessibilityRole="button"
                     accessibilityLabel="View your profile"
@@ -363,7 +381,7 @@ export const SideBar = memo(function SideBar({
                     {avatarUrl && !imageError ? (
                       <Image
                         source={{ uri: avatarUrl }}
-                        style={styles.avatarImage}
+                        style={{ width: '100%', height: '100%', borderRadius: 32 }}
                         contentFit="cover"
                         transition={200}
                         cachePolicy="memory-disk"
@@ -374,7 +392,7 @@ export const SideBar = memo(function SideBar({
                       <Ionicons
                         name="person"
                         size={30}
-                        color={isDark ? '#9CA3AF' : '#64748B'}
+                        color={colors.iconSecondary}
                       />
                     )}
                   </Pressable>
@@ -384,12 +402,12 @@ export const SideBar = memo(function SideBar({
                     onPress={toggleTheme}
                     className="w-10 h-10 rounded-full items-center justify-center active:opacity-60"
                     accessibilityRole="button"
-                    accessibilityLabel="Toggle dark mode"
+                    accessibilityLabel={`Switch to ${isDark ? 'light' : 'dark'} mode`}
                   >
                     <Ionicons
                       name={isDark ? 'sunny' : 'moon-outline'}
                       size={22}
-                      color={isDark ? '#F2F3F5' : '#17191D'}
+                      color={colors.iconPrimary}
                     />
                   </Pressable>
                 </View>
@@ -414,7 +432,7 @@ export const SideBar = memo(function SideBar({
                       <Text
                         numberOfLines={1}
                         className="text-xs mt-0.5 font-medium"
-                        style={{ color: isDark ? colors.textSecondary : '#5F636B' }}
+                        style={{ color: colors.textSecondary }}
                       >
                         {displayIdentifier}
                       </Text>
@@ -425,7 +443,7 @@ export const SideBar = memo(function SideBar({
                   <Ionicons
                     name={accountDropdownOpen ? 'chevron-up' : 'chevron-down'}
                     size={20}
-                    color={isDark ? colors.textSecondary : '#17191D'}
+                    color={colors.iconSecondary}
                   />
                 </Pressable>
 
@@ -456,13 +474,7 @@ export const SideBar = memo(function SideBar({
                             <View className="relative mr-3">
                               <View
                                 style={{
-                                  backgroundColor: accAvatarUrl
-                                    ? isDark
-                                      ? '#1F2937'
-                                      : '#E5E7EB'
-                                    : isDark
-                                    ? '#1F2430'
-                                    : '#E2E8F0',
+                                  backgroundColor: colors.surfaceElevated,
                                   borderColor: colors.border,
                                 }}
                                 className="w-8 h-8 rounded-full overflow-hidden items-center justify-center border"
@@ -470,7 +482,7 @@ export const SideBar = memo(function SideBar({
                                 {accAvatarUrl ? (
                                   <Image
                                     source={{ uri: accAvatarUrl }}
-                                    style={styles.accountAvatarImage}
+                                    style={{ width: '100%', height: '100%' }}
                                     contentFit="cover"
                                     transition={200}
                                     cachePolicy="memory-disk"
@@ -480,7 +492,7 @@ export const SideBar = memo(function SideBar({
                                   <Ionicons
                                     name="person"
                                     size={16}
-                                    color={isDark ? '#9CA3AF' : '#64748B'}
+                                    color={colors.iconSecondary}
                                   />
                                 )}
                               </View>
@@ -502,9 +514,7 @@ export const SideBar = memo(function SideBar({
                               <Text
                                 numberOfLines={1}
                                 className="text-[11px]"
-                                style={{
-                                  color: isDark ? colors.textSecondary : '#5F636B',
-                                }}
+                                style={{ color: colors.textSecondary }}
                               >
                                 {acc.user.phone || acc.user.email || 'Active Account'}
                               </Text>
@@ -556,23 +566,25 @@ export const SideBar = memo(function SideBar({
               <View key="guest-header" className="px-4 pb-2">
                 <View className="flex-row items-center justify-between mb-3">
                   <View
-                    style={{ backgroundColor: isDark ? '#1F2430' : '#E2E8F0' }}
+                    style={{ backgroundColor: colors.surfaceElevated }}
                     className="w-16 h-16 rounded-full items-center justify-center"
                   >
                     <Ionicons
                       name="person"
                       size={28}
-                      color={isDark ? '#9CA3AF' : '#64748B'}
+                      color={colors.iconSecondary}
                     />
                   </View>
                   <Pressable
                     onPress={toggleTheme}
                     className="w-10 h-10 rounded-full items-center justify-center active:opacity-60"
+                    accessibilityRole="button"
+                    accessibilityLabel={`Switch to ${isDark ? 'light' : 'dark'} mode`}
                   >
                     <Ionicons
                       name={isDark ? 'sunny' : 'moon-outline'}
                       size={22}
-                      color={isDark ? '#F2F3F5' : '#17191D'}
+                      color={colors.iconPrimary}
                     />
                   </Pressable>
                 </View>
@@ -585,7 +597,7 @@ export const SideBar = memo(function SideBar({
                 </Text>
                 <Text
                   className="text-xs mt-0.5 mb-2 font-medium"
-                  style={{ color: isDark ? colors.textSecondary : '#5F636B' }}
+                  style={{ color: colors.textSecondary }}
                 >
                   Sign in to your student account
                 </Text>
@@ -625,6 +637,7 @@ export const SideBar = memo(function SideBar({
                 onPress={() => handleNavigate('/')}
                 iconColor={iconColor}
                 textColor={textColor}
+                isDark={isDark}
               />
 
               {/* 2. Find Tutor */}
@@ -634,6 +647,7 @@ export const SideBar = memo(function SideBar({
                 onPress={() => handleNavigate('/tutor')}
                 iconColor={iconColor}
                 textColor={textColor}
+                isDark={isDark}
               />
 
               {/* 3. Lost Item */}
@@ -643,8 +657,8 @@ export const SideBar = memo(function SideBar({
                 onPress={() => handleNavigate('/lostfound')}
                 iconColor={iconColor}
                 textColor={textColor}
+                isDark={isDark}
               />
-
 
               {/* 5. Campus */}
               <MenuItem
@@ -653,8 +667,8 @@ export const SideBar = memo(function SideBar({
                 onPress={() => handleNavigate('/campus')}
                 iconColor={iconColor}
                 textColor={textColor}
+                isDark={isDark}
               />
-
 
               {/* 6. Promote */}
               <MenuItem
@@ -663,6 +677,7 @@ export const SideBar = memo(function SideBar({
                 onPress={() => handleNavigate()}
                 iconColor={iconColor}
                 textColor={textColor}
+                isDark={isDark}
               />
 
               {/* 7. Saved */}
@@ -672,6 +687,7 @@ export const SideBar = memo(function SideBar({
                 onPress={() => handleNavigate()}
                 iconColor={iconColor}
                 textColor={textColor}
+                isDark={isDark}
               />
 
               {/* 8. Settings */}
@@ -681,6 +697,7 @@ export const SideBar = memo(function SideBar({
                 onPress={() => handleNavigate('/(tabs)/profile?settings=true')}
                 iconColor={iconColor}
                 textColor={textColor}
+                isDark={isDark}
               />
 
               {/* 9. Help */}
@@ -690,6 +707,7 @@ export const SideBar = memo(function SideBar({
                 onPress={() => handleNavigate()}
                 iconColor={iconColor}
                 textColor={textColor}
+                isDark={isDark}
               />
 
               {/* 11. Logout (Only when authenticated) */}
@@ -698,8 +716,10 @@ export const SideBar = memo(function SideBar({
                   icon="log-out-outline"
                   title="Logout"
                   onPress={handleLogout}
-                  iconColor="#E53935"
-                  textColor="#E53935"
+                  iconColor={colors.danger}
+                  textColor={colors.danger}
+                  isDark={isDark}
+                  dangerColor={colors.danger}
                   isDanger={true}
                 />
               )}
@@ -717,13 +737,13 @@ export const SideBar = memo(function SideBar({
             className="items-center px-4"
           >
             <Text
-              style={{ color: isDark ? colors.textPrimary : '#17191D' }}
+              style={{ color: colors.textPrimary }}
               className="text-xs font-bold tracking-tight"
             >
-              TemariCom For Android
+              {platformLabel}
             </Text>
             <Text
-              style={{ color: isDark ? colors.textSecondary : '#5F636B' }}
+              style={{ color: colors.textSecondary }}
               className="text-[11px] font-medium mt-0.5"
             >
               Version 1.0.0
@@ -749,38 +769,3 @@ export const SideBar = memo(function SideBar({
 });
 
 export default SideBar;
-
-const styles = StyleSheet.create({
-  overlayContainer: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    zIndex: 999,
-  },
-  drawer: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    left: 0,
-    zIndex: 1000,
-  },
-  menuItem: {
-    minHeight: 46,
-  },
-  avatarContainer: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-  },
-  avatarImage: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 32,
-  },
-  accountAvatarImage: {
-    width: '100%',
-    height: '100%',
-  },
-});

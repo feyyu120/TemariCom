@@ -9,17 +9,19 @@ interface BecomeTutorBannerProps {
 }
 
 export function BecomeTutorBanner({ onPress, isAlreadyTutor }: BecomeTutorBannerProps) {
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, shadows } = useTheme();
 
   return (
     <TouchableOpacity
       activeOpacity={0.85}
       onPress={onPress}
-      style={{
-        backgroundColor: colors.surface,
-        borderColor: colors.border,
-      }}
-      className="mx-4 mb-5 p-4 rounded-2xl border flex-row items-center justify-between shadow-xs"
+      style={[
+        shadows.card,
+        {
+          backgroundColor: colors.surface,
+        },
+      ]}
+      className="mx-4 mb-5 p-4 rounded-2xl flex-row items-center justify-between"
     >
       <View className="flex-row items-center flex-1 pr-3">
         {/* Icon Circle */}

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Animated, PanResponder, View } from "react-native";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -14,9 +14,9 @@ import { SideBar } from "@/components/navigation/SideBar";
 import { AuthProvider } from "@/features/auth/context/AuthContext";
 import { ThemeProvider, useTheme } from "@/theme";
 import { ChatUnreadProvider } from "@/features/chat";
-import { QueryProvider } from "@/services/query";
+import { NotificationProvider } from "@/features/notification";
+import { QueryProvider, useAppCacheWarmer } from "@/services/query";
 import { initDatabase } from "@/services/database";
-import { useAppCacheWarmer } from "@/services/query";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 
 // Keep native splash screen visible until fonts and layout are ready
@@ -58,7 +58,6 @@ function RootStack({ onLayout }: { onLayout: () => void }) {
   return (
     <View
       onLayout={onLayout}
-      style={{ backgroundColor: colors.background }}
       className="flex-1 bg-background-light dark:bg-background"
       {...edgePanResponder.panHandlers}
     >
@@ -75,8 +74,10 @@ function RootStack({ onLayout }: { onLayout: () => void }) {
       >
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="tutor" />
-        <Stack.Screen name="campus" />
-        <Stack.Screen name="lostfound" />
+        <Stack.Screen name="campus" options={{ animation: "none" }} />
+        <Stack.Screen name="lostfound" options={{ animation: "none" }} />
+        <Stack.Screen name="notifications" />
+        <Stack.Screen name="connections" />
       </Stack>
       <SideBar visible={isOpen} onClose={closeDrawer} />
     </View>
@@ -91,7 +92,7 @@ export default function RootLayout() {
     ...Feather.font,
   });
 
-  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const [fadeAnim] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     initDatabase().catch((err) => {
@@ -125,13 +126,15 @@ export default function RootLayout() {
           <AuthProvider>
             <QueryProvider>
               <InAppToastProvider>
-                <ChatUnreadProvider>
-                  <DrawerProvider>
-                    <Animated.View style={{ flex: 1, opacity: fadeAnim }}>
-                      <RootStack onLayout={onLayoutRootView} />
-                    </Animated.View>
-                  </DrawerProvider>
-                </ChatUnreadProvider>
+                <NotificationProvider>
+                  <ChatUnreadProvider>
+                    <DrawerProvider>
+                      <Animated.View style={{ flex: 1, opacity: fadeAnim }}>
+                        <RootStack onLayout={onLayoutRootView} />
+                      </Animated.View>
+                    </DrawerProvider>
+                  </ChatUnreadProvider>
+                </NotificationProvider>
               </InAppToastProvider>
             </QueryProvider>
           </AuthProvider>

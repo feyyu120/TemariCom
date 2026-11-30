@@ -47,7 +47,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
   onOptionsPress,
   isHighlighted = false,
 }) => {
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, shadows } = useTheme();
   const [isFollowing, setIsFollowing] = useState(post.author.isFollowing ?? false);
 
   const handleLike = useCallback(() => {
@@ -111,9 +111,9 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
   return (
     <View
       style={[
+        shadows.card,
         {
           backgroundColor: colors.surface,
-          borderColor: colors.border,
         },
         isHighlighted && {
           borderColor: '#0284C7',
@@ -125,7 +125,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
           elevation: 4,
         },
       ]}
-      className="p-4 mx-4 mb-3 rounded-2xl border bg-surface-light dark:bg-surface border-border-light dark:border-border"
+      className="p-4 mx-4 mb-3 rounded-2xl bg-surface-light dark:bg-surface"
     >
       {/* Post Author Header: Avatar, Name + Verified check, Handle · Time, and Options menu */}
       <View className="flex-row items-center justify-between mb-3">
