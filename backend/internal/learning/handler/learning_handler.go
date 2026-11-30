@@ -530,7 +530,6 @@ func (h *LearningHandler) GetSubjects(c fiber.Ctx) error {
 	})
 }
 
-
 // ListComments: GET /api/v1/learning/materials/:id/comments
 func (h *LearningHandler) ListComments(c fiber.Ctx) error {
 	callerID := h.extractOptionalAuthUser(c)
