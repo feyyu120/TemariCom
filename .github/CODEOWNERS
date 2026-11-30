@@ -1,0 +1,8 @@
+# Backend and database changes
+/backend/ @feyyu120
+
+# Database migrations
+/backend/migrations/ @feyyu120
+
+# Mobile application
+/mobile/ @feyyu120
