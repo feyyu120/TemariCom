@@ -1,5 +1,6 @@
 Home-page:
     1.use real view count
+    2. if user don't provide files don't show random file name(like pdf by default)
 
 Two-account:
     -use master account model or device-linked-count
@@ -27,3 +28,6 @@ For authentication endpoints, you should explicitly test:
 
 splash-screen:
     -takes long time
+
+Continue with google:
+    -it should take users profile picture.
