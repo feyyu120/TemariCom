@@ -460,6 +460,48 @@ func TestUpdateAndDelete_Ownership(t *testing.T) {
 	}
 }
 
+func TestCreateMaterial_WithoutFileNormalizesToNote(t *testing.T) {
+	svc, _ := setupTestService()
+	ctx := context.Background()
+	authorID := uuid.New()
+
+	desc := "Quick exam tip summary without attachments."
+	detail, err := svc.CreateMaterial(ctx, authorID, dto.CreateLearningMaterialRequest{
+		PostType:         "pdf",
+		Title:            "Linear Algebra Study Note",
+		Description:      &desc,
+		MaterialCategory: "other",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error creating note without attachment: %v", err)
+	}
+	if detail.PostType != model.PostTypeOther {
+		t.Errorf("expected post_type %q when no file is uploaded, got %q", model.PostTypeOther, detail.PostType)
+	}
+	if detail.MaterialCategory != model.CategoryLectureNote {
+		t.Errorf("expected category %q when no file is uploaded, got %q", model.CategoryLectureNote, detail.MaterialCategory)
+	}
+	if detail.MediaURL != "" {
+		t.Errorf("expected empty media_url when no file is uploaded, got %q", detail.MediaURL)
+	}
+
+	explicitSummary, err := svc.CreateMaterial(ctx, authorID, dto.CreateLearningMaterialRequest{
+		PostType:         "photo",
+		Title:            "Thermodynamics Quick Summary",
+		Description:      &desc,
+		MaterialCategory: "summary",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error creating summary without attachment: %v", err)
+	}
+	if explicitSummary.PostType != model.PostTypeOther {
+		t.Errorf("expected post_type %q for fileless photo request, got %q", model.PostTypeOther, explicitSummary.PostType)
+	}
+	if explicitSummary.MaterialCategory != model.CategorySummary {
+		t.Errorf("expected explicit category %q to be preserved, got %q", model.CategorySummary, explicitSummary.MaterialCategory)
+	}
+}
+
 func TestPopularSubjects(t *testing.T) {
 	svc, _ := setupTestService()
 	ctx := context.Background()
