@@ -266,4 +266,3 @@ func TestLostFoundService_InvalidEventDate(t *testing.T) {
 		t.Fatalf("expected error for invalid event date format, got nil")
 	}
 }
-
