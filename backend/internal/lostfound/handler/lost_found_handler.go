@@ -379,4 +379,3 @@ func (h *LostFoundHandler) UploadImage(c fiber.Ctx) error {
 		"data":    res,
 	})
 }
-
