@@ -457,4 +457,3 @@ func (r *postgresLostFoundRepository) Delete(ctx context.Context, id uuid.UUID) 
 	}
 	return nil
 }
-
