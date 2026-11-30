@@ -10,7 +10,7 @@ interface ProfileQuickAccessProps {
 export const ProfileQuickAccess = memo(function ProfileQuickAccess({
   onPressTutors,
 }: ProfileQuickAccessProps) {
-  const { colors } = useTheme();
+  const { colors, shadows } = useTheme();
 
   return (
     <View className="px-4 mt-3 mb-2">
@@ -23,11 +23,12 @@ export const ProfileQuickAccess = memo(function ProfileQuickAccess({
 
       <Pressable
         onPress={onPressTutors}
-        style={{
-          borderColor: colors.border,
-          borderWidth: 1,
-          backgroundColor: colors.surface,
-        }}
+        style={[
+          shadows.card,
+          {
+            backgroundColor: colors.surface,
+          },
+        ]}
         className="flex-row items-center justify-between py-3.5 px-4 rounded-2xl active:opacity-75"
         accessibilityRole="button"
         accessibilityLabel="My Tutors & Bookings"

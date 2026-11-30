@@ -6,10 +6,11 @@ import (
 	"fmt"
 	"io"
 
+	"TemariCom/internal/infrastructure/storage"
+	notifModel "TemariCom/internal/notification/model"
 	"TemariCom/internal/profile/dto"
 	"TemariCom/internal/profile/model"
 	"TemariCom/internal/profile/repository"
-	"TemariCom/internal/infrastructure/storage"
 
 	"github.com/google/uuid"
 )
@@ -17,6 +18,12 @@ import (
 var (
 	ErrInvalidInput = errors.New("invalid profile input")
 )
+
+// ConnectionNotifier emits post-commit WebSocket notification events.
+type ConnectionNotifier interface {
+	NotifyNew(userID uuid.UUID, notif *notifModel.Notification)
+	NotifySync(userID uuid.UUID, reason string, removedNotificationID *uuid.UUID)
+}
 
 type ProfileService interface {
 	GetMyProfile(ctx context.Context, userID uuid.UUID) (*model.FullStudentProfileResponse, error)
@@ -28,15 +35,36 @@ type ProfileService interface {
 	UploadAvatar(ctx context.Context, userID uuid.UUID, extension, contentType string, reader io.Reader, size int64) (*dto.PresignAvatarResponse, error)
 	ToggleFollow(ctx context.Context, followerID uuid.UUID, followingID uuid.UUID) (bool, int64, error)
 	IsFollowing(ctx context.Context, followerID uuid.UUID, followingID uuid.UUID) (bool, error)
+	GetConnectionStatus(ctx context.Context, viewerID, targetUserID uuid.UUID) (*dto.ConnectionStatusResponse, error)
+	SendConnectionRequest(ctx context.Context, requesterID, recipientID uuid.UUID) (*dto.ConnectionActionResponse, error)
+	AcceptConnectionRequest(ctx context.Context, recipientID, requesterID uuid.UUID) (*dto.ConnectionActionResponse, error)
+	DeclineConnectionRequest(ctx context.Context, recipientID, requesterID uuid.UUID) (*dto.ConnectionActionResponse, error)
+	CancelConnectionRequest(ctx context.Context, requesterID, recipientID uuid.UUID) (*dto.ConnectionActionResponse, error)
+	RemoveConnection(ctx context.Context, userID, targetUserID uuid.UUID) (*dto.ConnectionActionResponse, error)
+	ListConnections(ctx context.Context, userID uuid.UUID, page, limit int) (*dto.ConnectionsListResponse, error)
+	ListConnectionRequests(ctx context.Context, userID uuid.UUID, direction string, page, limit int) (*dto.ConnectionsListResponse, error)
 }
 
 type profileService struct {
-	repo    repository.StudentProfileRepository
-	storage *storage.R2Client
+	repo     repository.StudentProfileRepository
+	storage  *storage.R2Client
+	notifier ConnectionNotifier
 }
 
 func NewProfileService(repo repository.StudentProfileRepository, r2Storage *storage.R2Client) ProfileService {
-	return &profileService{repo: repo, storage: r2Storage}
+	return NewProfileServiceWithNotifications(repo, r2Storage, nil)
+}
+
+func NewProfileServiceWithNotifications(
+	repo repository.StudentProfileRepository,
+	r2Storage *storage.R2Client,
+	notifier ConnectionNotifier,
+) ProfileService {
+	return &profileService{
+		repo:     repo,
+		storage:  r2Storage,
+		notifier: notifier,
+	}
 }
 
 func (s *profileService) resolveAvatarURL(res *model.FullStudentProfileResponse) {
@@ -56,6 +84,10 @@ func (s *profileService) GetMyProfile(ctx context.Context, userID uuid.UUID) (*m
 		return nil, err
 	}
 	res.IsOwnProfile = true
+	res.ConnectionStatus = model.ConnectionStatusNone
+	if pending, pErr := s.repo.GetPendingConnectionRequestsCount(ctx, userID); pErr == nil {
+		res.SocialCounts.PendingRequestsCount = pending
+	}
 	s.resolveAvatarURL(res)
 	return res, nil
 }
@@ -65,8 +97,19 @@ func (s *profileService) GetUserProfile(ctx context.Context, viewerID *uuid.UUID
 	if err != nil {
 		return nil, err
 	}
+	res.ConnectionStatus = model.ConnectionStatusNone
 	if viewerID != nil && *viewerID == targetUserID {
 		res.IsOwnProfile = true
+		if pending, pErr := s.repo.GetPendingConnectionRequestsCount(ctx, targetUserID); pErr == nil {
+			res.SocialCounts.PendingRequestsCount = pending
+		}
+	} else if viewerID != nil {
+		if status, cErr := s.repo.GetConnectionStatus(ctx, *viewerID, targetUserID); cErr == nil {
+			res.ConnectionStatus = status
+		}
+		if following, fErr := s.repo.IsFollowing(ctx, *viewerID, targetUserID); fErr == nil {
+			res.IsFollowing = following
+		}
 	}
 	s.resolveAvatarURL(res)
 	return res, nil
@@ -180,7 +223,30 @@ func (s *profileService) ToggleFollow(ctx context.Context, followerID uuid.UUID,
 	if followerID == followingID {
 		return false, 0, errors.New("cannot follow yourself")
 	}
-	return s.repo.ToggleFollow(ctx, followerID, followingID)
+
+	status, err := s.repo.GetConnectionStatus(ctx, followerID, followingID)
+	if err != nil {
+		return false, 0, err
+	}
+
+	var res *repository.ConnectionMutationResult
+	switch status {
+	case model.ConnectionStatusConnected:
+		res, err = s.repo.RemoveConnection(ctx, followerID, followingID)
+	case model.ConnectionStatusPendingSent:
+		res, err = s.repo.CancelConnectionRequest(ctx, followerID, followingID)
+	case model.ConnectionStatusPendingReceived:
+		res, err = s.repo.AcceptConnectionRequest(ctx, followerID, followingID)
+	default:
+		res, err = s.repo.SendConnectionRequest(ctx, followerID, followingID)
+	}
+	if err != nil {
+		return false, 0, err
+	}
+
+	_ = s.finishConnectionMutation(res)
+	following := res.Status == model.ConnectionStatusConnected || res.Status == model.ConnectionStatusPendingSent
+	return following, res.TargetConnectionsCnt, nil
 }
 
 func (s *profileService) IsFollowing(ctx context.Context, followerID uuid.UUID, followingID uuid.UUID) (bool, error) {

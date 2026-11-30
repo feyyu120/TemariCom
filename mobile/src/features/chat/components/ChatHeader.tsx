@@ -13,7 +13,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({ onMenuPress, unreadCount
 
   return (
     <View className="flex-row items-center justify-between px-5 pt-3 pb-2">
-      <Text className="text-3xl font-extrabold tracking-tight text-textPrimary-light dark:text-textPrimary">
+      <Text className="text-xl font-bold tracking-tight text-textPrimary-light dark:text-textPrimary">
         Chat
       </Text>
 

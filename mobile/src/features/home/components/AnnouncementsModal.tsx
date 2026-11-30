@@ -29,7 +29,7 @@ export const AnnouncementsModal = memo(function AnnouncementsModal({
   announcements = [],
   onAnnouncementPress,
 }: AnnouncementsModalProps) {
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, shadows } = useTheme();
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<TabType>('all');
 
@@ -80,11 +80,13 @@ export const AnnouncementsModal = memo(function AnnouncementsModal({
 
   const renderItem = ({ item }: { item: Announcement }) => (
     <View
-      style={{
-        backgroundColor: colors.surface,
-        borderColor: colors.border,
-      }}
-      className="p-4 mx-4 mb-3 rounded-2xl border bg-surface-light dark:bg-surface border-border-light dark:border-border justify-between"
+      style={[
+        shadows.card,
+        {
+          backgroundColor: colors.surface,
+        },
+      ]}
+      className="p-4 mx-4 mb-3 rounded-2xl bg-surface-light dark:bg-surface justify-between"
     >
       <View>
         {/* Top Meta Row: Category Badge + Date */}
@@ -176,14 +178,16 @@ export const AnnouncementsModal = memo(function AnnouncementsModal({
         }}
         accessibilityRole="button"
         accessibilityLabel={`${item.actionText || 'View Details'} for ${item.title}`}
-        style={{
-          backgroundColor: isDark ? '#18202D' : '#F1F5F9',
-          borderColor: colors.border,
-        }}
-        className="w-full py-2.5 mt-3 rounded-xl items-center justify-center border active:opacity-75"
+        style={[
+          shadows.card,
+          {
+            backgroundColor: colors.active,
+          },
+        ]}
+        className="w-full py-2.5 mt-3 rounded-xl items-center justify-center active:opacity-75"
       >
         <Text
-          style={{ color: colors.textPrimary }}
+          style={{ color: colors.activeText }}
           className="text-xs font-semibold"
         >
           {item.actionText || 'View Details'}
@@ -227,28 +231,12 @@ export const AnnouncementsModal = memo(function AnnouncementsModal({
               />
             </Pressable>
 
-            {/* Title & Total Count */}
+            {/* Title */}
             <Text
               style={{ color: colors.textPrimary }}
-              className="text-lg font-bold tracking-tight text-textPrimary-light dark:text-textPrimary"
+              className="text-xl font-bold tracking-tight text-textPrimary-light dark:text-textPrimary"
             >
               Announcements
-            </Text>
-          </View>
-
-          {/* Total Counter Pill */}
-          <View
-            style={{
-              backgroundColor: isDark ? '#1E232E' : '#E8EBEF',
-              borderColor: colors.border,
-            }}
-            className="px-2.5 py-0.5 rounded-full border"
-          >
-            <Text
-              style={{ color: colors.textSecondary }}
-              className="text-xs font-bold"
-            >
-              {filteredAnnouncements.length}
             </Text>
           </View>
         </View>
@@ -256,26 +244,30 @@ export const AnnouncementsModal = memo(function AnnouncementsModal({
         {/* Search Bar Input */}
         <View className="px-4 py-2.5">
           <View
-            style={{
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-            }}
-            className="flex-row items-center px-3 h-10 rounded-xl border"
+            style={[
+              shadows.card,
+              {
+                backgroundColor: colors.surface,
+              },
+            ]}
+            className="flex-row items-center px-4 h-11 rounded-full"
           >
             <Ionicons
-              name="search-outline"
+              name="search"
               size={18}
-              color={colors.textSecondary}
+              color={colors.iconSecondary}
               style={{ marginRight: 8 }}
             />
             <TextInput
               value={searchQuery}
               onChangeText={setSearchQuery}
               placeholder="Search announcements or institutions..."
-              placeholderTextColor={colors.textSecondary}
+              placeholderTextColor={colors.textTertiary}
               style={{ color: colors.textPrimary }}
               className="flex-1 text-sm py-0"
               returnKeyType="search"
+              autoCapitalize="none"
+              autoCorrect={false}
             />
             {searchQuery.length > 0 && (
               <Pressable
@@ -287,7 +279,7 @@ export const AnnouncementsModal = memo(function AnnouncementsModal({
                 <Ionicons
                   name="close-circle"
                   size={18}
-                  color={colors.textSecondary}
+                  color={colors.iconSecondary}
                 />
               </Pressable>
             )}

@@ -113,7 +113,7 @@ export default function TabsLayout() {
           tabBarBadge: unreadCount > 0 ? (unreadCount > 99 ? "99+" : unreadCount) : undefined,
           tabBarBadgeStyle: {
             backgroundColor: colors.unread,
-            color: colors.activeText,
+            color: '#FFFFFF',
             fontSize: 10,
             minWidth: 18,
             height: 18,

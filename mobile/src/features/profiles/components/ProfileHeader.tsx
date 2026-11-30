@@ -13,8 +13,7 @@ interface ProfileHeaderProps {
   onAvatarPress?: () => void;
   onCameraPress?: () => void;
   onEditPress?: () => void;
-  onFollowersPress?: () => void;
-  onFollowingPress?: () => void;
+  onConnectionsPress?: () => void;
   isUploadingAvatar?: boolean;
 }
 
@@ -24,11 +23,10 @@ export const ProfileHeader = memo(function ProfileHeader({
   onAvatarPress,
   onCameraPress,
   onEditPress,
-  onFollowersPress,
-  onFollowingPress,
+  onConnectionsPress,
   isUploadingAvatar = false,
 }: ProfileHeaderProps) {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const [isBioExpanded, setIsBioExpanded] = useState(false);
   const [imageError, setImageError] = useState(false);
 
@@ -39,7 +37,7 @@ export const ProfileHeader = memo(function ProfileHeader({
     setImageError(false);
   }, [resolvedAvatar]);
 
-  // Format large follower/following numbers (e.g. 1200 -> 1.2K)
+  // Format large connection counts (e.g. 1200 -> 1.2K)
   const formatCount = (count: number) => {
     if (!count) return '0';
     if (count >= 1000000) {
@@ -62,33 +60,13 @@ export const ProfileHeader = memo(function ProfileHeader({
 
   const hasBio = Boolean(user.bio && user.bio.trim().length > 0);
   const bioText = user.bio || '';
+  const connectionsCount = Number(socialCounts.connections_count ?? 0);
+  const pendingCount = Number(socialCounts.pending_requests_count ?? 0);
 
   return (
     <View className="items-center px-4 pt-2 pb-4">
-      {/* Top Row: Followers, Centered Avatar with Camera Badge, Following */}
-      <View className="w-full flex-row items-center justify-between px-6 mb-3">
-        {/* Followers */}
-        <Pressable
-          onPress={onFollowersPress}
-          className="items-center active:opacity-70 min-w-[70px]"
-          accessibilityRole="button"
-          accessibilityLabel={`${formatCount(socialCounts.followers_count)} Followers`}
-        >
-          <Text
-            style={{ color: colors.textPrimary }}
-            className="text-xl font-extrabold"
-          >
-            {formatCount(socialCounts.followers_count)}
-          </Text>
-          <Text
-            style={{ color: colors.textSecondary }}
-            className="text-xs font-medium mt-0.5"
-          >
-            Followers
-          </Text>
-        </Pressable>
-
-        {/* Centered Circular Avatar with Camera Badge */}
+      {/* Centered Circular Avatar with Camera Badge */}
+      <View className="items-center justify-center mb-3">
         <View className="relative">
           <Pressable
             onPress={onAvatarPress}
@@ -157,27 +135,6 @@ export const ProfileHeader = memo(function ProfileHeader({
             )}
           </Pressable>
         </View>
-
-        {/* Following */}
-        <Pressable
-          onPress={onFollowingPress}
-          className="items-center active:opacity-70 min-w-[70px]"
-          accessibilityRole="button"
-          accessibilityLabel={`${formatCount(socialCounts.following_count)} Following`}
-        >
-          <Text
-            style={{ color: colors.textPrimary }}
-            className="text-xl font-extrabold"
-          >
-            {formatCount(socialCounts.following_count)}
-          </Text>
-          <Text
-            style={{ color: colors.textSecondary }}
-            className="text-xs font-medium mt-0.5"
-          >
-            Following
-          </Text>
-        </Pressable>
       </View>
 
       {/* User Full Name & Verification */}
@@ -203,6 +160,47 @@ export const ProfileHeader = memo(function ProfileHeader({
             color={colors.iconSecondary}
           />
         ) : null}
+      </Pressable>
+
+      {/* Mutual Connection Count */}
+      <Pressable
+        onPress={onConnectionsPress}
+        style={{
+          backgroundColor: colors.surface,
+          borderColor: colors.border,
+        }}
+        className="flex-row items-center px-3.5 py-1.5 rounded-full border mt-2.5 active:opacity-75"
+        accessibilityRole="button"
+        accessibilityLabel={`${formatCount(connectionsCount)} ${connectionsCount === 1 ? 'Connection' : 'Connections'}`}
+      >
+        <Ionicons
+          name="people-outline"
+          size={15}
+          color={colors.iconPrimary}
+          style={{ marginRight: 6 }}
+        />
+        <Text
+          style={{ color: colors.textPrimary }}
+          className="text-xs font-extrabold mr-1"
+        >
+          {formatCount(connectionsCount)}
+        </Text>
+        <Text
+          style={{ color: colors.textSecondary }}
+          className="text-xs font-medium"
+        >
+          {connectionsCount === 1 ? 'Connection' : 'Connections'}
+        </Text>
+        {pendingCount > 0 && (
+          <View
+            style={{ backgroundColor: colors.unread }}
+            className="ml-2 px-1.5 py-0.5 rounded-full"
+          >
+            <Text className="text-[10px] font-bold text-white">
+              {pendingCount > 99 ? '99+' : pendingCount}
+            </Text>
+          </View>
+        )}
       </Pressable>
 
       {/* Bio */}

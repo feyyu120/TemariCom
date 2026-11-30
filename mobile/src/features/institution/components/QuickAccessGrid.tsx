@@ -12,7 +12,7 @@ interface QuickAccessGridProps {
 }
 
 export const QuickAccessGrid: React.FC<QuickAccessGridProps> = ({ onActionPress }) => {
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, shadows } = useTheme();
 
   const handlePress = (item: QuickAccessAction) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -55,11 +55,13 @@ export const QuickAccessGrid: React.FC<QuickAccessGridProps> = ({ onActionPress 
           <Pressable
             key={item.id}
             onPress={() => handlePress(item)}
-            style={{
-              backgroundColor: isDark ? '#141720' : '#FFFFFF',
-              borderColor: isDark ? '#232836' : '#E2E8F0',
-            }}
-            className="flex-1 py-4 px-2 rounded-2xl border items-center justify-center active:opacity-75 shadow-sm"
+            style={[
+              shadows.card,
+              {
+                backgroundColor: colors.surface,
+              },
+            ]}
+            className="flex-1 py-4 px-2 rounded-2xl items-center justify-center active:opacity-75"
           >
             {/* Icon Container */}
             <View className="mb-2.5 items-center justify-center">

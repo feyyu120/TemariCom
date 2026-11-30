@@ -29,7 +29,7 @@ export const PostItemModal = memo(function PostItemModal({
   onClose,
   onItemCreated,
 }: PostItemModalProps) {
-  const { colors, isDark } = useTheme();
+  const { colors, shadows } = useTheme();
   const createMutation = useCreateLostFoundItem();
 
   const [type, setType] = useState<LostFoundType>('lost');
@@ -190,18 +190,20 @@ export const PostItemModal = memo(function PostItemModal({
                 Item Type
               </Text>
               <View
-                style={{
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                }}
-                className="flex-row p-1 rounded-xl border"
+                style={[
+                  shadows.card,
+                  {
+                    backgroundColor: colors.surface,
+                  },
+                ]}
+                className="flex-row p-1 rounded-full"
               >
                 <Pressable
                   onPress={() => setType('lost')}
                   style={{
                     backgroundColor: type === 'lost' ? colors.active : 'transparent',
                   }}
-                  className="flex-1 py-2.5 rounded-lg items-center"
+                  className="flex-1 py-2.5 rounded-full items-center"
                 >
                   <Text
                     style={{
@@ -218,7 +220,7 @@ export const PostItemModal = memo(function PostItemModal({
                   style={{
                     backgroundColor: type === 'found' ? colors.active : 'transparent',
                   }}
-                  className="flex-1 py-2.5 rounded-lg items-center"
+                  className="flex-1 py-2.5 rounded-full items-center"
                 >
                   <Text
                     style={{
@@ -243,14 +245,16 @@ export const PostItemModal = memo(function PostItemModal({
 
               {imageUri ? (
                 <View
-                  style={{ borderColor: colors.border }}
-                  className="w-full h-48 rounded-2xl overflow-hidden border relative"
+                  style={[shadows.card, { backgroundColor: colors.surface }]}
+                  className="w-full h-48 rounded-2xl relative"
                 >
-                  <Image
-                    source={{ uri: imageUri }}
-                    style={{ width: '100%', height: '100%' }}
-                    contentFit="cover"
-                  />
+                  <View className="w-full h-full rounded-2xl overflow-hidden">
+                    <Image
+                      source={{ uri: imageUri }}
+                      style={{ width: '100%', height: '100%' }}
+                      contentFit="cover"
+                    />
+                  </View>
                   <Pressable
                     onPress={() => setImageUri(null)}
                     className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/60 items-center justify-center"
@@ -261,11 +265,13 @@ export const PostItemModal = memo(function PostItemModal({
               ) : (
                 <Pressable
                   onPress={handlePickImage}
-                  style={{
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
-                  }}
-                  className="w-full h-32 rounded-2xl border-dashed border items-center justify-center active:opacity-90"
+                  style={[
+                    shadows.card,
+                    {
+                      backgroundColor: colors.surface,
+                    },
+                  ]}
+                  className="w-full h-32 rounded-2xl items-center justify-center active:opacity-90"
                 >
                   <Ionicons name="camera-outline" size={32} color={colors.textSecondary} />
                   <Text style={{ color: colors.textSecondary }} className="text-sm mt-2 font-medium">
@@ -288,12 +294,14 @@ export const PostItemModal = memo(function PostItemModal({
                 onChangeText={setTitle}
                 placeholder="ID"
                 placeholderTextColor={colors.iconSecondary}
-                style={{
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                  color: colors.textPrimary,
-                }}
-                className="px-4 py-3.5 rounded-xl border text-base font-medium"
+                style={[
+                  shadows.card,
+                  {
+                    backgroundColor: colors.surface,
+                    color: colors.textPrimary,
+                  },
+                ]}
+                className="px-5 py-3.5 rounded-full text-base font-medium"
               />
             </View>
 
@@ -310,12 +318,14 @@ export const PostItemModal = memo(function PostItemModal({
                 onChangeText={setLocation}
                 placeholder="Central Library"
                 placeholderTextColor={colors.iconSecondary}
-                style={{
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                  color: colors.textPrimary,
-                }}
-                className="px-4 py-3.5 rounded-xl border text-base font-medium"
+                style={[
+                  shadows.card,
+                  {
+                    backgroundColor: colors.surface,
+                    color: colors.textPrimary,
+                  },
+                ]}
+                className="px-5 py-3.5 rounded-full text-base font-medium"
               />
             </View>
 
@@ -332,12 +342,14 @@ export const PostItemModal = memo(function PostItemModal({
                 onChangeText={setEventDate}
                 placeholder="2026-10-20"
                 placeholderTextColor={colors.iconSecondary}
-                style={{
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                  color: colors.textPrimary,
-                }}
-                className="px-4 py-3.5 rounded-xl border text-base font-medium"
+                style={[
+                  shadows.card,
+                  {
+                    backgroundColor: colors.surface,
+                    color: colors.textPrimary,
+                  },
+                ]}
+                className="px-5 py-3.5 rounded-full text-base font-medium"
               />
             </View>
 
@@ -355,12 +367,14 @@ export const PostItemModal = memo(function PostItemModal({
                 placeholder="+251 912 345 678"
                 placeholderTextColor={colors.iconSecondary}
                 keyboardType="phone-pad"
-                style={{
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                  color: colors.textPrimary,
-                }}
-                className="px-4 py-3.5 rounded-xl border text-base font-medium"
+                style={[
+                  shadows.card,
+                  {
+                    backgroundColor: colors.surface,
+                    color: colors.textPrimary,
+                  },
+                ]}
+                className="px-5 py-3.5 rounded-full text-base font-medium"
               />
             </View>
 
@@ -380,13 +394,15 @@ export const PostItemModal = memo(function PostItemModal({
                 multiline
                 numberOfLines={4}
                 textAlignVertical="top"
-                style={{
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                  color: colors.textPrimary,
-                  minHeight: 95,
-                }}
-                className="px-4 py-3.5 rounded-xl border text-base font-medium"
+                style={[
+                  shadows.card,
+                  {
+                    backgroundColor: colors.surface,
+                    color: colors.textPrimary,
+                    minHeight: 95,
+                  },
+                ]}
+                className="px-5 py-3.5 rounded-2xl text-base font-medium"
               />
             </View>
 
@@ -394,11 +410,14 @@ export const PostItemModal = memo(function PostItemModal({
             <Pressable
               disabled={isSubmitting}
               onPress={handleSubmit}
-              style={{
-                backgroundColor: colors.active,
-                opacity: isSubmitting ? 0.7 : 1,
-              }}
-              className="w-full py-4 rounded-xl items-center justify-center active:opacity-90"
+              style={[
+                shadows.card,
+                {
+                  backgroundColor: colors.active,
+                  opacity: isSubmitting ? 0.7 : 1,
+                },
+              ]}
+              className="w-full py-4 rounded-full items-center justify-center active:opacity-90"
             >
               {isSubmitting ? (
                 <ActivityIndicator color={colors.activeText} />
