@@ -1,0 +1,61 @@
+name: Mobile CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+env:
+  EXPO_NO_TELEMETRY: "1"
+
+jobs:
+  mobile-checks:
+    name: Mobile checks
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: mobile
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check mobile file changes
+        id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            mobile:
+              - 'mobile/**'
+              - '.github/workflows/mobile-ci.yml'
+
+      - name: Set up Node.js
+        if: github.event_name == 'push' || steps.filter.outputs.mobile == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install dependencies
+        if: github.event_name == 'push' || steps.filter.outputs.mobile == 'true'
+        run: npm ci
+
+      - name: TypeScript type check
+        if: github.event_name == 'push' || steps.filter.outputs.mobile == 'true'
+        run: npx tsc --noEmit
+
+      - name: Run lint
+        if: github.event_name == 'push' || steps.filter.outputs.mobile == 'true'
+        run: npm run lint
+
+      - name: Check Android Expo export
+        if: github.event_name == 'push' || steps.filter.outputs.mobile == 'true'
+        run: npx expo export --platform android
