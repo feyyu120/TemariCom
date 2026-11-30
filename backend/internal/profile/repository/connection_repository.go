@@ -103,8 +103,11 @@ func (r *pgxStudentProfileRepository) GetPendingConnectionRequestsCount(ctx cont
 	var count int64
 	err := r.db.QueryRow(ctx, `
 		SELECT COUNT(*)
-		FROM connections
-		WHERE recipient_id = $1 AND status = 'pending'
+		FROM connections c
+		JOIN users u ON u.id = c.requester_id
+		WHERE c.recipient_id = $1
+		  AND c.status = 'pending'
+		  AND u.account_status NOT IN ('suspended', 'banned', 'deactivated')
 	`, userID).Scan(&count)
 	if err != nil {
 		return 0, fmt.Errorf("count pending connection requests: %w", err)
@@ -804,8 +807,12 @@ func countAcceptedConnectionsDB(ctx context.Context, db notifRepo.DBTX, userID u
 	var count int64
 	err := db.QueryRow(ctx, `
 		SELECT COUNT(*)
-		FROM connections
-		WHERE status = 'accepted' AND (requester_id = $1 OR recipient_id = $1)
+		FROM connections c
+		JOIN users u
+		  ON u.id = CASE WHEN c.requester_id = $1 THEN c.recipient_id ELSE c.requester_id END
+		WHERE c.status = 'accepted'
+		  AND (c.requester_id = $1 OR c.recipient_id = $1)
+		  AND u.account_status NOT IN ('suspended', 'banned', 'deactivated')
 	`, userID).Scan(&count)
 	if err != nil {
 		return 0, fmt.Errorf("count accepted connections: %w", err)
