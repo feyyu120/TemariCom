@@ -50,4 +50,3 @@ type InstitutionWithDepartmentCount struct {
 	Institution
 	DepartmentCount int64 `json:"department_count" db:"department_count"`
 }
-
