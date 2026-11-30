@@ -40,34 +40,6 @@ type learningRepository struct {
 }
 
 func NewLearningRepository(db *pgxpool.Pool) LearningRepository {
-	// Auto-ensure share_count, comment_count, and comments tables exist
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
-		_, _ = db.Exec(ctx, `
-			ALTER TABLE learning_materials
-			    ADD COLUMN IF NOT EXISTS share_count BIGINT NOT NULL DEFAULT 0,
-			    ADD COLUMN IF NOT EXISTS comment_count BIGINT NOT NULL DEFAULT 0;
-
-			CREATE TABLE IF NOT EXISTS learning_comments (
-			    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-			    material_id UUID NOT NULL REFERENCES learning_materials(id) ON DELETE CASCADE,
-			    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-			    parent_id UUID REFERENCES learning_comments(id) ON DELETE CASCADE,
-			    content TEXT NOT NULL CHECK (length(trim(content)) > 0),
-			    likes_count BIGINT NOT NULL DEFAULT 0 CHECK (likes_count >= 0),
-			    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-			    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-			);
-
-			CREATE TABLE IF NOT EXISTS learning_comment_likes (
-			    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-			    comment_id UUID NOT NULL REFERENCES learning_comments(id) ON DELETE CASCADE,
-			    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-			    PRIMARY KEY (user_id, comment_id)
-			);
-		`)
-	}()
 	return &learningRepository{db: db}
 }
 
@@ -155,9 +127,7 @@ func (r *learningRepository) GetByID(ctx context.Context, id uuid.UUID, callerID
 			CASE WHEN $2::uuid IS NOT NULL THEN
 				EXISTS(SELECT 1 FROM learning_bookmarks lb WHERE lb.material_id = m.id AND lb.user_id = $2::uuid)
 			ELSE FALSE END AS is_bookmarked_by_me,
-			CASE WHEN $2::uuid IS NOT NULL THEN
-				EXISTS(SELECT 1 FROM user_follows uf WHERE uf.follower_id = $2::uuid AND uf.following_id = m.user_id)
-			ELSE FALSE END AS is_following_author,
+			` + isFollowingAuthorSQL("$2::uuid") + `,
 			` + connectionStatusSQL("$2::uuid") + `
 		FROM learning_materials m
 		JOIN users u ON m.user_id = u.id
@@ -415,9 +385,7 @@ func (r *learningRepository) List(
 			CASE WHEN $%d::uuid IS NOT NULL THEN
 				EXISTS(SELECT 1 FROM learning_bookmarks lb WHERE lb.material_id = m.id AND lb.user_id = $%d::uuid)
 			ELSE FALSE END AS is_bookmarked_by_me,
-			CASE WHEN $%d::uuid IS NOT NULL THEN
-				EXISTS(SELECT 1 FROM user_follows uf WHERE uf.follower_id = $%d::uuid AND uf.following_id = m.user_id)
-			ELSE FALSE END AS is_following_author,
+			%s,
 			%s
 		FROM learning_materials m
 		JOIN users u ON m.user_id = u.id
@@ -426,7 +394,7 @@ func (r *learningRepository) List(
 		%s
 		%s
 		LIMIT $%d OFFSET $%d
-	`, callerParamIdx, callerParamIdx, callerParamIdx, callerParamIdx, callerParamIdx, callerParamIdx, connectionStatusSQL(fmt.Sprintf("$%d::uuid", callerParamIdx)), whereClause, orderByClause, limitParamIdx, offsetParamIdx)
+	`, callerParamIdx, callerParamIdx, callerParamIdx, callerParamIdx, isFollowingAuthorSQL(fmt.Sprintf("$%d::uuid", callerParamIdx)), connectionStatusSQL(fmt.Sprintf("$%d::uuid", callerParamIdx)), whereClause, orderByClause, limitParamIdx, offsetParamIdx)
 
 	rows, err := r.db.Query(ctx, selectQuery, selectArgs...)
 	if err != nil {
@@ -839,6 +807,18 @@ func (r *learningRepository) ToggleCommentLike(ctx context.Context, commentID uu
 	}
 
 	return active, totalCount, nil
+}
+
+func isFollowingAuthorSQL(callerExpr string) string {
+	return fmt.Sprintf(`
+			CASE WHEN %[1]s IS NOT NULL AND %[1]s <> m.user_id THEN
+				EXISTS(
+					SELECT 1 FROM connections c
+					WHERE LEAST(c.requester_id, c.recipient_id) = LEAST(%[1]s, m.user_id)
+					  AND GREATEST(c.requester_id, c.recipient_id) = GREATEST(%[1]s, m.user_id)
+					  AND (c.status = 'accepted' OR (c.status = 'pending' AND c.requester_id = %[1]s))
+				)
+			ELSE FALSE END AS is_following_author`, callerExpr)
 }
 
 func connectionStatusSQL(callerExpr string) string {
