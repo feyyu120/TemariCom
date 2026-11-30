@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   RefreshControl,
@@ -32,7 +32,6 @@ import {
 } from '../types';
 import {
   learningQueryKeys,
-  useCreateLearningMaterial,
   useLearningMaterials,
   useToggleBookmark,
   useToggleLike,
@@ -40,7 +39,6 @@ import {
 import { LearningMaterialCard } from '../components/LearningMaterialCard';
 import { LearningCardSkeleton } from '../components/LearningCardSkeleton';
 import { LearningDetailModal } from '../components/LearningDetailModal';
-import { CreateMaterialModal } from '../components/CreateMaterialModal';
 import { LearningVideoPlayerModal } from '../components/LearningVideoPlayerModal';
 
 export function LearningScreen() {
@@ -49,6 +47,7 @@ export function LearningScreen() {
   const { colors, isDark } = useTheme();
   const { isAuthenticated, user } = useAuth();
   const { unreadCount: notificationUnreadCount } = useNotifications();
+  const flatListRef = useRef<FlatList<LearningMaterial>>(null);
 
   // Announcements State
   const [announcements, setAnnouncements] = useState<Announcement[]>(MOCK_ANNOUNCEMENTS);
@@ -65,7 +64,6 @@ export function LearningScreen() {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [selectedMaterial, setSelectedMaterial] = useState<LearningMaterial | null>(null);
   const [isDetailModalVisible, setIsDetailModalVisible] = useState(false);
-  const [isCreateModalVisible, setIsCreateModalVisible] = useState(false);
   const [isVideoPlayerVisible, setIsVideoPlayerVisible] = useState(false);
   const [videoPlayerUrl, setVideoPlayerUrl] = useState('');
   const [videoPlayerTitle, setVideoPlayerTitle] = useState('');
@@ -116,12 +114,22 @@ export function LearningScreen() {
   // Mutations
   const toggleLikeMutation = useToggleLike();
   const toggleBookmarkMutation = useToggleBookmark();
-  const createMaterialMutation = useCreateLearningMaterial();
 
   const handleRefresh = useCallback(() => {
     if (isRefetching || isFetching) return;
     void refetch();
   }, [isRefetching, isFetching, refetch]);
+
+  const handleTitlePress = useCallback(() => {
+    flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+    if (activeFilter !== 'All') {
+      setActiveFilter('All');
+      return;
+    }
+    if (!isRefetching && !isFetching) {
+      void refetch();
+    }
+  }, [activeFilter, isRefetching, isFetching, refetch]);
 
   const handleOpenDetail = (material: LearningMaterial) => {
     setSelectedMaterial(material);
@@ -168,10 +176,6 @@ export function LearningScreen() {
     }
   };
 
-  const handleCreateSubmit = async (payload: any) => {
-    await createMaterialMutation.mutateAsync(payload);
-  };
-
   const showCardSkeletons = isLoading && materials.length === 0;
 
   return (
@@ -183,6 +187,7 @@ export function LearningScreen() {
       >
         {/* Navigation TopBar (Drawer Menu + TemariCom + Search & Notifications on top right, NO 3-dot) */}
         <TopBar
+          onTitlePress={handleTitlePress}
           onSearchPress={() => setIsSearchVisible(true)}
           onNotificationsPress={() => router.push('/notifications' as any)}
           notificationCount={notificationUnreadCount}
@@ -190,6 +195,7 @@ export function LearningScreen() {
 
         {/* Posts Feed FlatList */}
         <FlatList
+          ref={flatListRef}
           data={showCardSkeletons ? [] : materials}
           keyExtractor={(item) => item.id}
           showsVerticalScrollIndicator={false}
@@ -369,14 +375,6 @@ export function LearningScreen() {
               );
             }
           }}
-        />
-
-        {/* Upload / Share Material Modal */}
-        <CreateMaterialModal
-          visible={isCreateModalVisible}
-          onClose={() => setIsCreateModalVisible(false)}
-          onSubmit={handleCreateSubmit}
-          isLoading={createMaterialMutation.isPending}
         />
 
         {/* Public Poster Profile Modal */}

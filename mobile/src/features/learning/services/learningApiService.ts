@@ -13,29 +13,39 @@ import { MOCK_LEARNING_MATERIALS } from '../data/mockLearningData';
  * Transforms backend snake_case response into frontend LearningMaterial model.
  */
 function mapBackendMaterial(item: any): LearningMaterial {
+  const mediaKey = item.media_key || item.mediaKey;
+  const mediaUrl = item.media_url || item.mediaUrl || '';
+  const thumbnailUrl = item.thumbnail_url || item.thumbnailUrl;
+  const externalUrl = item.external_url || item.externalUrl;
+  const rawPostType = item.post_type || item.postType || 'other';
+  const rawCategory = item.material_category || item.materialCategory || 'other';
+  const hasMediaSource = Boolean(
+    mediaUrl?.trim() || mediaKey?.trim() || thumbnailUrl?.trim() || externalUrl?.trim()
+  );
+
   return {
     id: String(item.id),
     userId: String(item.user_id || item.userId || ''),
-    postType: item.post_type || item.postType || 'other',
+    postType: hasMediaSource ? rawPostType : 'other',
     title: item.title || '',
     description: item.description || '',
     subject: item.subject || '',
-    materialCategory: item.material_category || item.materialCategory || 'other',
+    materialCategory: !hasMediaSource && rawCategory === 'other' ? 'lecture_note' : rawCategory,
     studyLevel: item.study_level || item.studyLevel,
     institutionId: item.institution_id || item.institutionId,
     institutionName: item.institution_name || item.institutionName,
     departmentId: item.department_id || item.departmentId,
     departmentName: item.department_name || item.departmentName,
-    mediaKey: item.media_key || item.mediaKey,
-    mediaUrl: item.media_url || item.mediaUrl || '',
+    mediaKey,
+    mediaUrl,
     mediaName: item.media_name || item.mediaName,
     mediaType: item.media_type || item.mediaType,
     mediaSize: item.media_size || item.mediaSize,
     thumbnailKey: item.thumbnail_key || item.thumbnailKey,
-    thumbnailUrl: item.thumbnail_url || item.thumbnailUrl,
+    thumbnailUrl,
     pageCount: item.page_count ?? item.pageCount,
     durationSeconds: item.duration_seconds ?? item.durationSeconds,
-    externalUrl: item.external_url || item.externalUrl,
+    externalUrl,
     isPublic: item.is_public ?? item.isPublic ?? true,
     isVerified: item.is_verified ?? item.isVerified ?? false,
     status: item.status || 'published',
@@ -478,10 +488,14 @@ export const learningApiService = {
       // Offline fallback
     }
 
+    const fallbackMediaUrl = payload.media_url || payload.mediaUrl || '';
+    const hasFallbackMedia = Boolean(
+      fallbackMediaUrl || payload.media_key || payload.external_url || payload.externalUrl
+    );
     const newMaterial: LearningMaterial = {
       id: 'local_' + Date.now(),
       userId: 'current_user',
-      postType: payload.post_type || payload.postType || 'pdf',
+      postType: hasFallbackMedia ? payload.post_type || payload.postType || 'other' : 'other',
       title: payload.title,
       description: payload.description,
       subject: payload.subject,
@@ -489,8 +503,8 @@ export const learningApiService = {
       studyLevel: payload.study_level || payload.studyLevel,
       institutionName: 'ASTU',
       departmentName: 'Computer Science',
-      mediaUrl: payload.media_url || payload.mediaUrl || 'https://example.com/doc.pdf',
-      mediaName: payload.media_name || payload.mediaName || payload.title,
+      mediaUrl: fallbackMediaUrl,
+      mediaName: payload.media_name || payload.mediaName,
       isPublic: true,
       isVerified: false,
       status: 'published',

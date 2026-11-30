@@ -14,7 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, Octicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { PremiumModal } from '@/components/common/PremiumModal';
@@ -112,8 +112,10 @@ export const SideBar = memo(function SideBar({
   } = useAuth();
 
   const queryClient = useQueryClient();
+  const pathname = usePathname();
   const [imageError, setImageError] = useState(false);
   const hasSyncedProfileRef = useRef<string | null>(null);
+  const skipCloseAnimationRef = useRef<boolean>(false);
 
   // Lazy sync: Only fetch if avatar_url is missing and hasn't been fetched yet for this account
   useEffect(() => {
@@ -187,6 +189,12 @@ export const SideBar = memo(function SideBar({
         }),
       ]).start();
     } else {
+      if (skipCloseAnimationRef.current) {
+        skipCloseAnimationRef.current = false;
+        translateX.setValue(-DRAWER_WIDTH);
+        backdropOpacity.setValue(0);
+        return;
+      }
       Animated.parallel([
         Animated.timing(translateX, {
           toValue: -DRAWER_WIDTH,
@@ -252,15 +260,33 @@ export const SideBar = memo(function SideBar({
 
   const handleNavigate = useCallback(
     (route?: string) => {
+      if (route) {
+        // Snap drawer closed immediately and navigate without exposing Home in between
+        skipCloseAnimationRef.current = true;
+        translateX.stopAnimation();
+        backdropOpacity.stopAnimation();
+        translateX.setValue(-DRAWER_WIDTH);
+        backdropOpacity.setValue(0);
+        setPointerEvents('none');
+        setAccountDropdownOpen(false);
+        handleClose();
+        if (route !== pathname) {
+          if (
+            route === '/' ||
+            route === '/profile' ||
+            route.startsWith('/(tabs)')
+          ) {
+            router.navigate(route as any);
+          } else {
+            router.push(route as any);
+          }
+        }
+        return;
+      }
       setPointerEvents('none');
       handleClose();
-      if (route) {
-        setTimeout(() => {
-          router.push(route as any);
-        }, 80);
-      }
     },
-    [handleClose]
+    [backdropOpacity, handleClose, pathname, translateX]
   );
 
   const handleOpenAuth = useCallback(() => {

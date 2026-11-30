@@ -18,21 +18,23 @@ export function TutorSearchBar({
   onClear,
   placeholder = 'Search by subject, skill or tutor...',
 }: TutorSearchBarProps) {
-  const { colors, isDark } = useTheme();
+  const { colors, shadows } = useTheme();
 
   return (
     <View className="px-4 mb-3">
       <View
-        style={{
-          backgroundColor: isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.04)',
-          borderColor: colors.border,
-        }}
-        className="flex-row items-center h-12 px-3.5 rounded-2xl border"
+        style={[
+          shadows.card,
+          {
+            backgroundColor: colors.surface,
+          },
+        ]}
+        className="flex-row items-center rounded-full px-4 h-11"
       >
         <Ionicons
-          name="search-outline"
+          name="search"
           size={18}
-          color={colors.textTertiary}
+          color={colors.iconSecondary}
           style={{ marginRight: 8 }}
         />
 
@@ -48,19 +50,18 @@ export function TutorSearchBar({
           style={{
             color: colors.textPrimary,
           }}
-          className="flex-1 text-sm h-full"
+          className="flex-1 text-sm py-0"
         />
 
         {value.length > 0 && (
           <TouchableOpacity
             onPress={onClear}
-            activeOpacity={0.7}
-            className="w-8 h-8 items-center justify-center -mr-1"
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
             <Ionicons
               name="close-circle"
               size={18}
-              color={colors.textTertiary}
+              color={colors.iconSecondary}
             />
           </TouchableOpacity>
         )}

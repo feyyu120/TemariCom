@@ -51,8 +51,10 @@ module.exports = {
         },
         // Interaction / Selected (Used across both modes)
         active: {
-          DEFAULT: "#1D2B53", // Primary interaction accent
-          text: "#E6E9EE",    // Soft near-white inside active buttons
+          DEFAULT: "#353A44", // Dark mode neutral slate
+          light: "#E2E5EA",   // Light mode neutral gray
+          text: "#E6E9EE",    // Dark mode active text
+          "text-light": "#1A1D24", // Light mode active text
         },
         // Badges & Status
         danger: {

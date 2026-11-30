@@ -201,33 +201,6 @@ export function ThemeProvider({
   const [mode, setModeState] = useState<ThemeMode>(initialMode);
   const modeRef = useRef<ThemeMode>(initialMode);
   const hasUserChangedRef = useRef<boolean>(false);
-  const frameIdRef = useRef<number | null>(null);
-
-  const clearPendingWindowSync = useCallback(() => {
-    if (frameIdRef.current !== null && typeof cancelAnimationFrame === 'function') {
-      cancelAnimationFrame(frameIdRef.current);
-      frameIdRef.current = null;
-    }
-  }, []);
-
-  const scheduleNativeWindowSync = useCallback(
-    (targetMode: ThemeMode) => {
-      if (Platform.OS === 'web') return;
-      clearPendingWindowSync();
-      if (typeof requestAnimationFrame === 'function') {
-        frameIdRef.current = requestAnimationFrame(() => {
-          frameIdRef.current = null;
-          if (modeRef.current === targetMode) {
-            applyNativeWindowSync(targetMode);
-          }
-        });
-      } else if (modeRef.current === targetMode) {
-        applyNativeWindowSync(targetMode);
-      }
-    },
-    [clearPendingWindowSync]
-  );
-
   // Initialize NativeWind + native root window background and restore persisted theme
   useEffect(() => {
     let cancelled = false;
@@ -255,16 +228,15 @@ export function ThemeProvider({
       }
       modeRef.current = savedMode;
       applyImmediateThemeSync(savedMode);
+      applyNativeWindowSync(savedMode);
       setModeState(savedMode);
-      scheduleNativeWindowSync(savedMode);
     });
 
     return () => {
       cancelled = true;
       appStateSub?.remove();
-      clearPendingWindowSync();
     };
-  }, [initialMode, clearPendingWindowSync, scheduleNativeWindowSync]);
+  }, [initialMode]);
 
   const setMode = useCallback(
     (newMode: ThemeMode) => {
@@ -273,11 +245,11 @@ export function ThemeProvider({
 
       modeRef.current = newMode;
       applyImmediateThemeSync(newMode);
+      applyNativeWindowSync(newMode);
       setModeState(newMode);
-      scheduleNativeWindowSync(newMode);
       void savePersistedThemeMode(newMode);
     },
-    [scheduleNativeWindowSync]
+    []
   );
 
   const toggleTheme = useCallback(() => {

@@ -24,15 +24,15 @@ import { AuthModal } from '@/features/auth/components/AuthModal';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { LostFoundItem, PostItemModal } from '@/features/lostfound';
 import {
-  CreateMaterialModal,
   learningApiService,
+  MaterialCategory,
   PostType,
   useCreateLearningMaterial,
 } from '@/features/learning';
 import { useInAppToast } from '@/context';
 import { useTheme } from '@/theme';
 
-type CreateMode = 'posts' | 'notes' | 'materials' | 'lost_item' | 'promote';
+type CreateMode = 'posts' | 'notes' | 'lost_item' | 'promote';
 
 interface ModeOption {
   id: CreateMode;
@@ -42,7 +42,6 @@ interface ModeOption {
 const MODES: ModeOption[] = [
   { id: 'posts', label: 'Posts' },
   { id: 'notes', label: 'Notes' },
-  { id: 'materials', label: 'Learning Materials' },
   { id: 'lost_item', label: 'Lost Item' },
   { id: 'promote', label: 'Promote Product' },
 ];
@@ -64,7 +63,7 @@ export default function CreateScreen() {
   const [selectedMode, setSelectedMode] = useState<CreateMode>('posts');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [postType, setPostType] = useState<PostType>('pdf');
+  const [postType, setPostType] = useState<PostType>('other');
   const [selectedFile, setSelectedFile] = useState<SelectedFile | null>(null);
   const [isPublishing, setIsPublishing] = useState(false);
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
@@ -87,7 +86,6 @@ export default function CreateScreen() {
   // Modals
   const [authModalVisible, setAuthModalVisible] = useState(false);
   const [postItemModalVisible, setPostItemModalVisible] = useState(false);
-  const [createMaterialModalVisible, setCreateMaterialModalVisible] = useState(false);
 
   // Pick Document / PDF
   const handlePickDocument = useCallback(async () => {
@@ -170,15 +168,6 @@ export default function CreateScreen() {
         return;
       }
 
-      if (mode === 'materials') {
-        if (!isAuthenticated) {
-          setAuthModalVisible(true);
-          return;
-        }
-        setCreateMaterialModalVisible(true);
-        return;
-      }
-
       if (mode === 'promote') {
         showSystemToast({
           title: 'Coming Soon',
@@ -190,19 +179,6 @@ export default function CreateScreen() {
       setSelectedMode(mode);
     },
     [isAuthenticated, showSystemToast]
-  );
-
-  const handleMaterialCreated = useCallback(
-    async (payload: any) => {
-      await createMaterialMutation.mutateAsync(payload);
-      setCreateMaterialModalVisible(false);
-      showSystemToast({
-        title: 'Material Published',
-        message: 'Your study material has been shared successfully!',
-      });
-      router.replace('/(tabs)');
-    },
-    [createMaterialMutation, showSystemToast]
   );
 
   const handleItemCreated = useCallback(
@@ -265,21 +241,27 @@ export default function CreateScreen() {
           mediaSize = selectedFile.size;
         } catch {
           showSystemToast({
-            title: 'Upload Warning',
-            message: 'Proceeding with post creation...',
+            title: 'Upload Failed',
+            message: 'Could not upload the selected file. Try again or remove it to publish as a note.',
           });
+          return;
         }
       }
 
-      const payload: any = {
+      const hasMedia = selectedMode === 'posts' && Boolean(mediaKey);
+      const resolvedPostType: PostType = hasMedia ? postType : 'other';
+      const resolvedCategory: MaterialCategory =
+        selectedMode === 'notes' || !hasMedia ? 'lecture_note' : 'other';
+
+      const payload: Record<string, unknown> = {
         title: trimmedTitle,
         description: description.trim() || undefined,
-        post_type: selectedMode === 'notes' ? 'document' : postType,
-        material_category: selectedMode === 'notes' ? 'lecture_note' : 'other',
+        post_type: resolvedPostType,
+        material_category: resolvedCategory,
         is_public: true,
       };
 
-      if (mediaKey) {
+      if (hasMedia) {
         payload.media_key = mediaKey;
         payload.media_url = mediaUrl;
         payload.media_name = mediaName;
@@ -290,13 +272,14 @@ export default function CreateScreen() {
       await createMaterialMutation.mutateAsync(payload);
 
       showSystemToast({
-        title: selectedMode === 'notes' ? 'Note Published' : 'Post Published',
+        title: selectedMode === 'notes' || !hasMedia ? 'Note Published' : 'Post Published',
         message: 'Your publication is now live on the feed!',
       });
 
       setTitle('');
       setDescription('');
       setSelectedFile(null);
+      setPostType('other');
       router.replace('/(tabs)');
     } catch (err: any) {
       console.error('[CreateScreen] Failed to publish:', err);
@@ -468,7 +451,10 @@ export default function CreateScreen() {
 
                         <TouchableOpacity
                           activeOpacity={0.7}
-                          onPress={() => setSelectedFile(null)}
+                          onPress={() => {
+                            setSelectedFile(null);
+                            setPostType('other');
+                          }}
                           className="p-2 rounded-full bg-red-500/10"
                         >
                           <Ionicons name="trash-outline" size={18} color="#EF4444" />
@@ -500,14 +486,14 @@ export default function CreateScreen() {
                       style={{ color: colors.textPrimary }}
                       className="text-base font-bold text-center"
                     >
-                      Tap to upload files, photos, or videos
+                      Add a file, photo, or video (optional)
                     </Text>
 
                     <Text
                       style={{ color: colors.textSecondary }}
                       className="text-xs text-center mt-1 mb-4 leading-relaxed max-w-[260px]"
                     >
-                      Share lecture slides, PDFs, notes, campus photos, or tutorial videos
+                      Attach slides, PDFs, photos, or videos — or leave empty to publish as a note
                     </Text>
 
                     {/* Dual upload buttons */}
@@ -673,12 +659,6 @@ export default function CreateScreen() {
           visible={postItemModalVisible}
           onClose={() => setPostItemModalVisible(false)}
           onItemCreated={handleItemCreated}
-        />
-
-        <CreateMaterialModal
-          visible={createMaterialModalVisible}
-          onClose={() => setCreateMaterialModalVisible(false)}
-          onSubmit={handleMaterialCreated}
         />
 
         <AuthModal

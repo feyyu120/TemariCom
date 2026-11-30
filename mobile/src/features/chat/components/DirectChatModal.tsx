@@ -900,15 +900,16 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
                         <Ionicons
                           name="arrow-redo"
                           size={12}
-                          color={isMine ? 'rgba(242, 243, 245, 0.75)' : colors.textSecondary}
+                          color={isMine && isDark ? 'rgba(242, 243, 245, 0.75)' : colors.textSecondary}
                         />
                         <Text
                           style={[
                             styles.forwardedText,
                             {
-                              color: isMine
-                                ? 'rgba(242, 243, 245, 0.75)'
-                                : colors.textSecondary,
+                              color:
+                                isMine && isDark
+                                  ? 'rgba(242, 243, 245, 0.75)'
+                                  : colors.textSecondary,
                             },
                           ]}
                         >
@@ -924,7 +925,9 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
                           styles.forwardQuoteBox,
                           {
                             backgroundColor: isMine
-                              ? 'rgba(0, 0, 0, 0.22)'
+                              ? isDark
+                                ? 'rgba(0, 0, 0, 0.22)'
+                                : 'rgba(0, 0, 0, 0.06)'
                               : isDark
                               ? '#171A20'
                               : '#EEF0F4',
@@ -937,9 +940,10 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
                           style={[
                             styles.forwardQuoteContent,
                             {
-                              color: isMine
-                                ? 'rgba(242, 243, 245, 0.85)'
-                                : colors.textSecondary,
+                              color:
+                                isMine && isDark
+                                  ? 'rgba(242, 243, 245, 0.85)'
+                                  : colors.textSecondary,
                             },
                           ]}
                         >
@@ -962,7 +966,9 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
                           styles.replyQuoteBox,
                           {
                             backgroundColor: isMine
-                              ? 'rgba(0, 0, 0, 0.22)'
+                              ? isDark
+                                ? 'rgba(0, 0, 0, 0.22)'
+                                : 'rgba(0, 0, 0, 0.06)'
                               : isDark
                               ? '#171A20'
                               : '#EEF0F4',
@@ -975,7 +981,7 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
                             numberOfLines={1}
                             style={[
                               styles.replyQuoteSender,
-                              { color: isMine ? '#38BDF8' : colors.active },
+                              { color: isMine ? (isDark ? '#38BDF8' : '#0284C7') : colors.textPrimary },
                             ]}
                           >
                             {item.reply_to_sender_name || 'Replied Message'}
@@ -983,7 +989,7 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
                           <Ionicons
                             name="arrow-up-circle-outline"
                             size={14}
-                            color={isMine ? '#38BDF8' : colors.active}
+                            color={isMine ? (isDark ? '#38BDF8' : '#0284C7') : colors.textPrimary}
                           />
                         </View>
                         <Text
@@ -991,9 +997,10 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
                           style={[
                             styles.replyQuoteContent,
                             {
-                              color: isMine
-                                ? 'rgba(242, 243, 245, 0.85)'
-                                : colors.textSecondary,
+                              color:
+                                isMine && isDark
+                                  ? 'rgba(242, 243, 245, 0.85)'
+                                  : colors.textSecondary,
                             },
                           ]}
                         >
@@ -1024,9 +1031,12 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
                           style={[
                             styles.editedTag,
                             {
-                              color: isMine
-                                ? 'rgba(242, 243, 245, 0.6)'
-                                : colors.textTertiary,
+                              color:
+                                isMine && isDark
+                                  ? 'rgba(242, 243, 245, 0.6)'
+                                  : isMine
+                                  ? colors.textSecondary
+                                  : colors.textTertiary,
                             },
                           ]}
                         >
@@ -1038,9 +1048,12 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
                         style={[
                           styles.timeText,
                           {
-                            color: isMine
-                              ? 'rgba(242, 243, 245, 0.65)'
-                              : colors.textTertiary,
+                            color:
+                              isMine && isDark
+                                ? 'rgba(242, 243, 245, 0.65)'
+                                : isMine
+                                ? colors.textSecondary
+                                : colors.textTertiary,
                           },
                         ]}
                       >
@@ -1053,19 +1066,19 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
                             <Ionicons
                               name="time-outline"
                               size={11}
-                              color="rgba(242, 243, 245, 0.65)"
+                              color={isDark ? 'rgba(242, 243, 245, 0.65)' : colors.textSecondary}
                             />
                           ) : item.is_read ? (
                             <Ionicons
                               name="checkmark-done"
                               size={14}
-                              color="#38BDF8"
+                              color={isDark ? '#38BDF8' : '#0284C7'}
                             />
                           ) : (
                             <Ionicons
                               name="checkmark"
                               size={13}
-                              color="rgba(242, 243, 245, 0.75)"
+                              color={isDark ? 'rgba(242, 243, 245, 0.75)' : colors.textSecondary}
                             />
                           )}
                         </View>
