@@ -308,4 +308,3 @@ func (s *lostFoundServiceImpl) UploadImage(
 		PublicURL: s.r2Storage.MediaURL(key),
 	}, nil
 }
-
