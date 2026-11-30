@@ -94,7 +94,6 @@ type inMemoryProfileRepo struct {
 	mu       sync.Mutex
 	users    map[uuid.UUID]string
 	conns    map[pairKey]*fakePairConn
-	follows  map[string]bool
 	forceErr error
 }
 
@@ -104,9 +103,8 @@ func newInMemoryProfileRepo(userIDs ...uuid.UUID) *inMemoryProfileRepo {
 		users[id] = fmt.Sprintf("Student %d", i+1)
 	}
 	return &inMemoryProfileRepo{
-		users:   users,
-		conns:   make(map[pairKey]*fakePairConn),
-		follows: make(map[string]bool),
+		users: users,
+		conns: make(map[pairKey]*fakePairConn),
 	}
 }
 
@@ -145,6 +143,8 @@ func (r *inMemoryProfileRepo) GetFullProfile(ctx context.Context, userID uuid.UU
 			AvatarKey: &avatar,
 		},
 		SocialCounts: model.SocialCounts{
+			FollowersCount:   r.countAcceptedLocked(userID),
+			FollowingCount:   r.countAcceptedLocked(userID),
 			ConnectionsCount: r.countAcceptedLocked(userID),
 		},
 	}, nil
@@ -159,15 +159,40 @@ func (r *inMemoryProfileRepo) ListByInstitution(ctx context.Context, institution
 func (r *inMemoryProfileRepo) Delete(ctx context.Context, userID uuid.UUID) error        { return nil }
 func (r *inMemoryProfileRepo) DeleteAccount(ctx context.Context, userID uuid.UUID) error { return nil }
 func (r *inMemoryProfileRepo) ToggleFollow(ctx context.Context, followerID uuid.UUID, followingID uuid.UUID) (bool, int64, error) {
-	return false, 0, nil
+	status, err := r.GetConnectionStatus(ctx, followerID, followingID)
+	if err != nil {
+		return false, 0, err
+	}
+	var res *repository.ConnectionMutationResult
+	switch status {
+	case model.ConnectionStatusConnected:
+		res, err = r.RemoveConnection(ctx, followerID, followingID)
+	case model.ConnectionStatusPendingSent:
+		res, err = r.CancelConnectionRequest(ctx, followerID, followingID)
+	case model.ConnectionStatusPendingReceived:
+		res, err = r.AcceptConnectionRequest(ctx, followerID, followingID)
+	default:
+		res, err = r.SendConnectionRequest(ctx, followerID, followingID)
+	}
+	if err != nil {
+		return false, 0, err
+	}
+	return res.Status == model.ConnectionStatusConnected || res.Status == model.ConnectionStatusPendingSent, res.TargetConnectionsCnt, nil
 }
 func (r *inMemoryProfileRepo) IsFollowing(ctx context.Context, followerID uuid.UUID, followingID uuid.UUID) (bool, error) {
+	if followerID == uuid.Nil || followingID == uuid.Nil || followerID == followingID {
+		return false, nil
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.follows[followerID.String()+"->"+followingID.String()], nil
+	c, ok := r.conns[makePairKey(followerID, followingID)]
+	if !ok {
+		return false, nil
+	}
+	return c.status == "accepted" || (c.status == "pending" && c.requesterID == followerID), nil
 }
 func (r *inMemoryProfileRepo) GetFollowersCount(ctx context.Context, userID uuid.UUID) (int64, error) {
-	return 0, nil
+	return r.GetConnectionsCount(ctx, userID)
 }
 
 func (r *inMemoryProfileRepo) GetConnectionStatus(ctx context.Context, viewerID, targetUserID uuid.UUID) (model.ConnectionStatus, error) {
@@ -704,5 +729,59 @@ func TestConnectionService_ConcurrentMutualConnectAndAcceptCancelRace(t *testing
 		default:
 			t.Fatalf("trial %d: both accept and cancel failed: accept=%v cancel=%v", trial, acceptErr, cancelErr)
 		}
+	}
+}
+
+func TestLegacyFollowCompatibility_DerivedFromConnections(t *testing.T) {
+	ctx := context.Background()
+	userA, userB := uuid.New(), uuid.New()
+	repo := newInMemoryProfileRepo(userA, userB)
+	notifier := &spyConnectionNotifier{}
+	svc := service.NewProfileServiceWithNotifications(repo, nil, notifier)
+
+	// 1. ToggleFollow from none sends a connection request -> following=true, count=0
+	following, cnt, err := svc.ToggleFollow(ctx, userA, userB)
+	if err != nil || !following || cnt != 0 {
+		t.Fatalf("expected following=true cnt=0 on initial ToggleFollow, got following=%v cnt=%d err=%v", following, cnt, err)
+	}
+	if ok, _ := svc.IsFollowing(ctx, userA, userB); !ok {
+		t.Fatalf("expected IsFollowing(A, B) to be true while request pending_sent")
+	}
+	if ok, _ := svc.IsFollowing(ctx, userB, userA); ok {
+		t.Fatalf("expected IsFollowing(B, A) to be false while request is only pending_received")
+	}
+
+	// 2. Reciprocal ToggleFollow from userB accepts the connection -> both connected, count=1
+	following, cnt, err = svc.ToggleFollow(ctx, userB, userA)
+	if err != nil || !following || cnt != 1 {
+		t.Fatalf("expected following=true cnt=1 on reciprocal ToggleFollow, got following=%v cnt=%d err=%v", following, cnt, err)
+	}
+	profileB, err := svc.GetUserProfile(ctx, &userA, userB)
+	if err != nil {
+		t.Fatalf("GetUserProfile failed: %v", err)
+	}
+	if !profileB.IsFollowing || profileB.SocialCounts.FollowersCount != 1 || profileB.SocialCounts.FollowingCount != 1 || profileB.SocialCounts.ConnectionsCount != 1 {
+		t.Fatalf("expected legacy profile fields derived from connections=1, got %+v", profileB)
+	}
+
+	// 3. ToggleFollow while connected removes the connection -> following=false, count=0
+	following, cnt, err = svc.ToggleFollow(ctx, userA, userB)
+	if err != nil || following || cnt != 0 {
+		t.Fatalf("expected following=false cnt=0 after unfollow/remove, got following=%v cnt=%d err=%v", following, cnt, err)
+	}
+	if ok, _ := svc.IsFollowing(ctx, userA, userB); ok {
+		t.Fatalf("expected IsFollowing(A, B) to be false after removal")
+	}
+
+	// 4. ToggleFollow when pending_sent cancels the request -> following=false
+	if _, _, err := svc.ToggleFollow(ctx, userA, userB); err != nil {
+		t.Fatalf("setup request failed: %v", err)
+	}
+	following, cnt, err = svc.ToggleFollow(ctx, userA, userB)
+	if err != nil || following || cnt != 0 {
+		t.Fatalf("expected following=false cnt=0 after canceling pending request, got following=%v cnt=%d err=%v", following, cnt, err)
+	}
+	if st, _ := svc.GetConnectionStatus(ctx, userA, userB); st.Status != "none" {
+		t.Fatalf("expected connection status none after cancel, got %s", st.Status)
 	}
 }
