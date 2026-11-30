@@ -62,4 +62,3 @@ type ItemListResponse struct {
 	Items      []model.LostFoundItemDetail `json:"items"`
 	Pagination PaginationMeta              `json:"pagination"`
 }
-
