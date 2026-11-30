@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Animated,
   PanResponder,
@@ -50,49 +50,12 @@ export const InAppNotificationToast: React.FC<InAppNotificationToastProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const { theme, isDark } = useTheme();
-  const translateY = useRef(new Animated.Value(-120)).current;
-  const opacity = useRef(new Animated.Value(0)).current;
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [translateY] = useState(() => new Animated.Value(-120));
+  const [opacity] = useState(() => new Animated.Value(0));
+  const [dismissingToast, setDismissingToast] = useState<InAppToastOptions | null>(null);
 
-  useEffect(() => {
-    if (toast) {
-      // Haptic feedback upon appearance
-      try {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      } catch {}
-
-      // Animate in smoothly
-      Animated.parallel([
-        Animated.spring(translateY, {
-          toValue: 0,
-          tension: 85,
-          friction: 10,
-          useNativeDriver: true,
-        }),
-        Animated.timing(opacity, {
-          toValue: 1,
-          duration: 200,
-          useNativeDriver: true,
-        }),
-      ]).start();
-
-      // Auto dismiss
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => {
-        dismiss();
-      }, toast.duration || 4500);
-    } else {
-      translateY.setValue(-120);
-      opacity.setValue(0);
-    }
-
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, [toast]);
-
-  const dismiss = () => {
-    if (timerRef.current) clearTimeout(timerRef.current);
+  const dismiss = useCallback(() => {
+    setDismissingToast(toast);
     Animated.parallel([
       Animated.timing(translateY, {
         toValue: -120,
@@ -107,30 +70,72 @@ export const InAppNotificationToast: React.FC<InAppNotificationToastProps> = ({
     ]).start(() => {
       onDismiss();
     });
-  };
+  }, [onDismiss, opacity, toast, translateY]);
 
-  const panResponder = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_, gestureState) => {
-        return Math.abs(gestureState.dy) > 5;
-      },
-      onPanResponderMove: (_, gestureState) => {
-        if (gestureState.dy < 0) {
-          translateY.setValue(gestureState.dy);
-        }
-      },
-      onPanResponderRelease: (_, gestureState) => {
-        if (gestureState.dy < -20 || gestureState.vy < -0.5) {
-          dismiss();
-        } else {
-          Animated.spring(translateY, {
-            toValue: 0,
-            useNativeDriver: true,
-          }).start();
-        }
-      },
-    })
-  ).current;
+  useEffect(() => {
+    if (!toast) {
+      translateY.setValue(-120);
+      opacity.setValue(0);
+      return;
+    }
+    if (dismissingToast === toast) {
+      return;
+    }
+
+    // Haptic feedback upon appearance
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    } catch {}
+
+    // Animate in smoothly
+    Animated.parallel([
+      Animated.spring(translateY, {
+        toValue: 0,
+        tension: 85,
+        friction: 10,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: 200,
+        useNativeDriver: true,
+      }),
+    ]).start();
+
+    // Auto dismiss
+    const timer = setTimeout(() => {
+      dismiss();
+    }, toast.duration || 4500);
+
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [toast, dismissingToast, dismiss, opacity, translateY]);
+
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, gestureState) => {
+          return Math.abs(gestureState.dy) > 5;
+        },
+        onPanResponderMove: (_, gestureState) => {
+          if (gestureState.dy < 0) {
+            translateY.setValue(gestureState.dy);
+          }
+        },
+        onPanResponderRelease: (_, gestureState) => {
+          if (gestureState.dy < -20 || gestureState.vy < -0.5) {
+            dismiss();
+          } else {
+            Animated.spring(translateY, {
+              toValue: 0,
+              useNativeDriver: true,
+            }).start();
+          }
+        },
+      }),
+    [dismiss, translateY]
+  );
 
   if (!toast) return null;
 

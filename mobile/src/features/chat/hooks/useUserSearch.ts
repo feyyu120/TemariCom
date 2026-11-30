@@ -5,19 +5,23 @@ import { Conversation, UserSearchResult } from '../types';
 
 export function useUserSearch() {
   const queryClient = useQueryClient();
-  const [query, setQuery] = useState<string>('');
+  const [query, setQueryState] = useState<string>('');
   const [results, setResults] = useState<UserSearchResult[]>([]);
   const [isSearching, setIsSearching] = useState<boolean>(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [isCreatingChat, setIsCreatingChat] = useState<boolean>(false);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestTrimmedRef = useRef<string>('');
 
-  useEffect(() => {
+  const setQuery = useCallback((nextQuery: string) => {
+    setQueryState(nextQuery);
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
     }
 
-    const trimmed = query.trim();
+    const trimmed = nextQuery.trim();
+    latestTrimmedRef.current = trimmed;
     if (!trimmed) {
       setResults([]);
       setIsSearching(false);
@@ -31,24 +35,37 @@ export function useUserSearch() {
     debounceTimerRef.current = setTimeout(async () => {
       try {
         const users = await chatApiService.searchUsers(trimmed, 15);
-        setResults(users);
+        if (latestTrimmedRef.current === trimmed) {
+          setResults(users);
+        }
       } catch (err: any) {
-        setSearchError(err?.message || 'Failed to search students');
-        setResults([]);
+        if (latestTrimmedRef.current === trimmed) {
+          setSearchError(err?.message || 'Failed to search students');
+          setResults([]);
+        }
       } finally {
-        setIsSearching(false);
+        if (latestTrimmedRef.current === trimmed) {
+          setIsSearching(false);
+        }
       }
     }, 300);
+  }, []);
 
+  useEffect(() => {
     return () => {
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
       }
     };
-  }, [query]);
+  }, []);
 
   const clearSearch = useCallback(() => {
-    setQuery('');
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    latestTrimmedRef.current = '';
+    setQueryState('');
     setResults([]);
     setIsSearching(false);
     setSearchError(null);

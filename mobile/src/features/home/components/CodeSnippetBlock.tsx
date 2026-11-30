@@ -21,7 +21,7 @@ export const CodeSnippetBlock: React.FC<CodeSnippetBlockProps> = ({ snippet }) =
         <Text style={{ color: '#79C0FF' }}>fiber</Text>.<Text style={{ color: '#D2A8FF' }}>New</Text>()
         {'\n'}
         <Text style={{ color: '#79C0FF' }}>app</Text>.<Text style={{ color: '#D2A8FF' }}>Get</Text>(
-        <Text style={{ color: '#FFA657' }}>"/api/hello"</Text>,{' '}
+        <Text style={{ color: '#FFA657' }}>{'"/api/hello"'}</Text>,{' '}
         <Text style={{ color: '#FF7B72' }}>func</Text>(<Text style={{ color: '#79C0FF' }}>c</Text> *
         <Text style={{ color: '#79C0FF' }}>fiber</Text>.<Text style={{ color: '#79C0FF' }}>Ctx</Text>){' '}
         <Text style={{ color: '#FF7B72' }}>error</Text> {'{\n'}
@@ -31,11 +31,11 @@ export const CodeSnippetBlock: React.FC<CodeSnippetBlockProps> = ({ snippet }) =
         <Text style={{ color: '#D2A8FF' }}>Map</Text>
         {'{\n'}
         {'        '}
-        <Text style={{ color: '#FFA657' }}>"message"</Text>: <Text style={{ color: '#FFA657' }}>"Hello TemariCom!"</Text>
+        <Text style={{ color: '#FFA657' }}>{'"message"'}</Text>: <Text style={{ color: '#FFA657' }}>{'"Hello TemariCom!"'}</Text>
         {'\n    }'})
         {'\n}\n'}
         <Text style={{ color: '#79C0FF' }}>app</Text>.<Text style={{ color: '#D2A8FF' }}>Listen</Text>(
-        <Text style={{ color: '#FFA657' }}>":8080"</Text>)
+        <Text style={{ color: '#FFA657' }}>{'":8080"'}</Text>)
       </Text>
     );
   };

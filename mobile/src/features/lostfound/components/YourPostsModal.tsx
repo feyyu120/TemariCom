@@ -75,7 +75,7 @@ export const YourPostsModal = memo(function YourPostsModal({
               style={{ color: colors.textSecondary }}
               className="text-sm text-center mt-1.5 max-w-xs"
             >
-              You haven't posted any lost or found items yet. Tap "+ Post Item" on the main screen to create one.
+              You haven&apos;t posted any lost or found items yet. Tap &quot;+ Post Item&quot; on the main screen to create one.
             </Text>
           </View>
         ) : (

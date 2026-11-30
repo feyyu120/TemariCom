@@ -187,8 +187,6 @@ export interface ThemeProviderProps {
   initialMode?: ThemeMode;
 }
 
-export type { UseThemeResult };
-
 /**
  * ThemeProvider wraps the application and keeps NativeWind + React Theme state
  * synchronized in a single batched pass, without letting delayed Appearance
