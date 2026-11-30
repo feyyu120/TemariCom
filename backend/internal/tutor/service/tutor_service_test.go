@@ -461,4 +461,3 @@ func TestTutorService_BookingLifecycle(t *testing.T) {
 		t.Errorf("expected 1 tutor request, got %d", total)
 	}
 }
-
