@@ -14,10 +14,10 @@ import (
 )
 
 var (
-	ErrInstitutionNotFound  = errors.New("institution not found")
-	ErrDepartmentNotFound   = errors.New("department not found")
-	ErrDuplicateSlug        = errors.New("institution slug already exists")
-	ErrDuplicateDepartment  = errors.New("department already exists in this institution")
+	ErrInstitutionNotFound = errors.New("institution not found")
+	ErrDepartmentNotFound  = errors.New("department not found")
+	ErrDuplicateSlug       = errors.New("institution slug already exists")
+	ErrDuplicateDepartment = errors.New("department already exists in this institution")
 )
 
 type InstitutionRepository interface {
@@ -738,4 +738,3 @@ func (r *postgresInstitutionRepository) DeleteDepartment(ctx context.Context, id
 	}
 	return nil
 }
-
