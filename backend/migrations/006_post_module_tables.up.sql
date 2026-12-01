@@ -1,6 +1,5 @@
-
 -- ============================================================
--- TeMARICOM — Learning Module
+-- TeMARICOM — Post Module
 -- PostgreSQL migration
 -- ============================================================
 
@@ -20,17 +19,17 @@ $$;
 
 
 -- ============================================================
--- 1. LEARNING MATERIALS
+-- 1. POSTS
 -- ============================================================
 
-CREATE TABLE IF NOT EXISTS learning_materials (
+CREATE TABLE IF NOT EXISTS posts (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 
     -- Owner
     user_id UUID NOT NULL
         REFERENCES users(id) ON DELETE CASCADE,
 
-    -- Material information
+    -- Post information
     post_type VARCHAR(20) NOT NULL DEFAULT 'pdf'
         CHECK (
             post_type IN (
@@ -51,9 +50,9 @@ CREATE TABLE IF NOT EXISTS learning_materials (
 
     subject VARCHAR(120),
 
-    material_category VARCHAR(50) NOT NULL DEFAULT 'other'
+    category VARCHAR(50) NOT NULL DEFAULT 'other'
         CHECK (
-            material_category IN (
+            category IN (
                 'lecture_note',
                 'past_exam',
                 'textbook',
@@ -106,10 +105,10 @@ CREATE TABLE IF NOT EXISTS learning_materials (
     duration_seconds INTEGER
         CHECK (duration_seconds IS NULL OR duration_seconds >= 0),
 
-    -- External link materials use external_url instead of media_key.
+    -- External link posts use external_url instead of media_key.
     external_url TEXT,
 
-    CONSTRAINT learning_materials_source_check
+    CONSTRAINT posts_source_check
         CHECK (
             -- Resource is optional (e.g. note or summary without file)
             (media_key IS NULL AND external_url IS NULL)
@@ -192,53 +191,53 @@ CREATE TABLE IF NOT EXISTS learning_materials (
 
 
 -- ============================================================
--- 2. LEARNING BOOKMARKS
--- One user can bookmark each material only once.
+-- 2. POST BOOKMARKS
+-- One user can bookmark each post only once.
 -- ============================================================
 
-CREATE TABLE IF NOT EXISTS learning_bookmarks (
+CREATE TABLE IF NOT EXISTS post_bookmarks (
     user_id UUID NOT NULL
         REFERENCES users(id) ON DELETE CASCADE,
 
-    material_id UUID NOT NULL
-        REFERENCES learning_materials(id) ON DELETE CASCADE,
+    post_id UUID NOT NULL
+        REFERENCES posts(id) ON DELETE CASCADE,
 
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
-    PRIMARY KEY (user_id, material_id)
+    PRIMARY KEY (user_id, post_id)
 );
 
 
 -- ============================================================
--- 3. LEARNING LIKES
--- One user can like each material only once.
+-- 3. POST LIKES
+-- One user can like each post only once.
 -- ============================================================
 
-CREATE TABLE IF NOT EXISTS learning_likes (
+CREATE TABLE IF NOT EXISTS post_likes (
     user_id UUID NOT NULL
         REFERENCES users(id) ON DELETE CASCADE,
 
-    material_id UUID NOT NULL
-        REFERENCES learning_materials(id) ON DELETE CASCADE,
+    post_id UUID NOT NULL
+        REFERENCES posts(id) ON DELETE CASCADE,
 
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
-    PRIMARY KEY (user_id, material_id)
+    PRIMARY KEY (user_id, post_id)
 );
 
 
 -- ============================================================
--- 3b. LEARNING COMMENTS & LIKES
+-- 3b. POST COMMENTS & LIKES
 -- ============================================================
 
-CREATE TABLE IF NOT EXISTS learning_comments (
+CREATE TABLE IF NOT EXISTS post_comments (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    material_id UUID NOT NULL
-        REFERENCES learning_materials(id) ON DELETE CASCADE,
+    post_id UUID NOT NULL
+        REFERENCES posts(id) ON DELETE CASCADE,
     user_id UUID NOT NULL
         REFERENCES users(id) ON DELETE CASCADE,
     parent_id UUID
-        REFERENCES learning_comments(id) ON DELETE CASCADE,
+        REFERENCES post_comments(id) ON DELETE CASCADE,
     content TEXT NOT NULL
         CHECK (length(trim(content)) > 0),
     likes_count BIGINT NOT NULL DEFAULT 0
@@ -247,11 +246,11 @@ CREATE TABLE IF NOT EXISTS learning_comments (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS learning_comment_likes (
+CREATE TABLE IF NOT EXISTS post_comment_likes (
     user_id UUID NOT NULL
         REFERENCES users(id) ON DELETE CASCADE,
     comment_id UUID NOT NULL
-        REFERENCES learning_comments(id) ON DELETE CASCADE,
+        REFERENCES post_comments(id) ON DELETE CASCADE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (user_id, comment_id)
 );
@@ -261,50 +260,50 @@ CREATE TABLE IF NOT EXISTS learning_comment_likes (
 -- 4. INDEXES — SEARCH
 -- ============================================================
 
-CREATE INDEX IF NOT EXISTS idx_learning_materials_search
-    ON learning_materials USING GIN (search_vector);
+CREATE INDEX IF NOT EXISTS idx_posts_search
+    ON posts USING GIN (search_vector);
 
-CREATE INDEX IF NOT EXISTS idx_learning_materials_title_trgm
-    ON learning_materials USING GIN (title gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_posts_title_trgm
+    ON posts USING GIN (title gin_trgm_ops);
 
-CREATE INDEX IF NOT EXISTS idx_learning_materials_subject_trgm
-    ON learning_materials USING GIN (subject gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_posts_subject_trgm
+    ON posts USING GIN (subject gin_trgm_ops);
 
-CREATE INDEX IF NOT EXISTS idx_learning_materials_tags
-    ON learning_materials USING GIN (tags);
+CREATE INDEX IF NOT EXISTS idx_posts_tags
+    ON posts USING GIN (tags);
 
 
 -- ============================================================
 -- 5. INDEXES — FILTERING AND FEEDS
 -- ============================================================
 
-CREATE INDEX IF NOT EXISTS idx_learning_materials_user
-    ON learning_materials (user_id);
+CREATE INDEX IF NOT EXISTS idx_posts_user
+    ON posts (user_id);
 
-CREATE INDEX IF NOT EXISTS idx_learning_materials_category
-    ON learning_materials (material_category);
+CREATE INDEX IF NOT EXISTS idx_posts_category
+    ON posts (category);
 
-CREATE INDEX IF NOT EXISTS idx_learning_materials_post_type
-    ON learning_materials (post_type);
+CREATE INDEX IF NOT EXISTS idx_posts_post_type
+    ON posts (post_type);
 
-CREATE INDEX IF NOT EXISTS idx_learning_materials_study_level
-    ON learning_materials (study_level)
+CREATE INDEX IF NOT EXISTS idx_posts_study_level
+    ON posts (study_level)
     WHERE study_level IS NOT NULL;
 
-CREATE INDEX IF NOT EXISTS idx_learning_materials_institution
-    ON learning_materials (institution_id)
+CREATE INDEX IF NOT EXISTS idx_posts_institution
+    ON posts (institution_id)
     WHERE institution_id IS NOT NULL;
 
-CREATE INDEX IF NOT EXISTS idx_learning_materials_department
-    ON learning_materials (department_id)
+CREATE INDEX IF NOT EXISTS idx_posts_department
+    ON posts (department_id)
     WHERE department_id IS NOT NULL;
 
-CREATE INDEX IF NOT EXISTS idx_learning_materials_public_feed
-    ON learning_materials (created_at DESC, id DESC)
+CREATE INDEX IF NOT EXISTS idx_posts_public_feed
+    ON posts (created_at DESC, id DESC)
     WHERE status = 'published' AND is_public = TRUE;
 
-CREATE INDEX IF NOT EXISTS idx_learning_materials_popular
-    ON learning_materials (
+CREATE INDEX IF NOT EXISTS idx_posts_popular
+    ON posts (
         like_count DESC,
         bookmark_count DESC,
         created_at DESC
@@ -316,70 +315,70 @@ CREATE INDEX IF NOT EXISTS idx_learning_materials_popular
 -- ============================================================
 
 -- The composite primary keys already index user_id first.
--- These additional indexes support reverse lookups by material.
+-- These additional indexes support reverse lookups by post.
 
-CREATE INDEX IF NOT EXISTS idx_learning_bookmarks_material
-    ON learning_bookmarks (material_id);
+CREATE INDEX IF NOT EXISTS idx_post_bookmarks_post
+    ON post_bookmarks (post_id);
 
-CREATE INDEX IF NOT EXISTS idx_learning_likes_material
-    ON learning_likes (material_id);
+CREATE INDEX IF NOT EXISTS idx_post_likes_post
+    ON post_likes (post_id);
 
 -- Supports a user's bookmarks ordered newest first.
-CREATE INDEX IF NOT EXISTS idx_learning_bookmarks_user_created
-    ON learning_bookmarks (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_post_bookmarks_user_created
+    ON post_bookmarks (user_id, created_at DESC);
 
 
 -- ============================================================
 -- 7. INDEXES AND TRIGGERS — COMMENTS & COMMENT LIKES
 -- ============================================================
 
-CREATE INDEX IF NOT EXISTS idx_learning_comments_material
-    ON learning_comments (material_id, created_at ASC);
+CREATE INDEX IF NOT EXISTS idx_post_comments_post
+    ON post_comments (post_id, created_at ASC);
 
-CREATE INDEX IF NOT EXISTS idx_learning_comments_user
-    ON learning_comments (user_id);
+CREATE INDEX IF NOT EXISTS idx_post_comments_user
+    ON post_comments (user_id);
 
-CREATE INDEX IF NOT EXISTS idx_learning_comments_parent
-    ON learning_comments (parent_id)
+CREATE INDEX IF NOT EXISTS idx_post_comments_parent
+    ON post_comments (parent_id)
     WHERE parent_id IS NOT NULL;
 
-CREATE INDEX IF NOT EXISTS idx_learning_comment_likes_comment
-    ON learning_comment_likes (comment_id);
+CREATE INDEX IF NOT EXISTS idx_post_comment_likes_comment
+    ON post_comment_likes (comment_id);
 
-CREATE OR REPLACE FUNCTION update_learning_material_comment_count()
+CREATE OR REPLACE FUNCTION update_post_comment_count()
 RETURNS TRIGGER AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
-        UPDATE learning_materials
+        UPDATE posts
         SET comment_count = comment_count + 1
-        WHERE id = NEW.material_id;
+        WHERE id = NEW.post_id;
         RETURN NEW;
     ELSIF TG_OP = 'DELETE' THEN
-        UPDATE learning_materials
+        UPDATE posts
         SET comment_count = GREATEST(0, comment_count - 1)
-        WHERE id = OLD.material_id;
+        WHERE id = OLD.post_id;
         RETURN OLD;
     END IF;
     RETURN NULL;
 END;
 $$ LANGUAGE plpgsql;
 
-DROP TRIGGER IF EXISTS trigger_learning_material_comment_count ON learning_comments;
-CREATE TRIGGER trigger_learning_material_comment_count
-    AFTER INSERT OR DELETE ON learning_comments
+DROP TRIGGER IF EXISTS trigger_post_comment_count ON post_comments;
+CREATE TRIGGER trigger_post_comment_count
+    AFTER INSERT OR DELETE ON post_comments
     FOR EACH ROW
-    EXECUTE FUNCTION update_learning_material_comment_count();
+    EXECUTE FUNCTION update_post_comment_count();
 
-CREATE OR REPLACE FUNCTION update_learning_comment_likes_count()
+CREATE OR REPLACE FUNCTION update_post_comment_likes_count()
 RETURNS TRIGGER AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
-        UPDATE learning_comments
+        UPDATE post_comments
         SET likes_count = likes_count + 1
         WHERE id = NEW.comment_id;
         RETURN NEW;
     ELSIF TG_OP = 'DELETE' THEN
-        UPDATE learning_comments
+        UPDATE post_comments
         SET likes_count = GREATEST(0, likes_count - 1)
         WHERE id = OLD.comment_id;
         RETURN OLD;
@@ -388,8 +387,8 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-DROP TRIGGER IF EXISTS trigger_learning_comment_likes_count ON learning_comment_likes;
-CREATE TRIGGER trigger_learning_comment_likes_count
-    AFTER INSERT OR DELETE ON learning_comment_likes
+DROP TRIGGER IF EXISTS trigger_post_comment_likes_count ON post_comment_likes;
+CREATE TRIGGER trigger_post_comment_likes_count
+    AFTER INSERT OR DELETE ON post_comment_likes
     FOR EACH ROW
-    EXECUTE FUNCTION update_learning_comment_likes_count();
+    EXECUTE FUNCTION update_post_comment_likes_count();
