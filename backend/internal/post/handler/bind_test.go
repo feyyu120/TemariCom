@@ -2,10 +2,12 @@ package handler_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http/httptest"
 	"testing"
 
-	"TemariCom/internal/learning/dto"
+	"TemariCom/internal/post"
+	"TemariCom/internal/post/dto"
 
 	"github.com/gofiber/fiber/v3"
 )
@@ -38,7 +40,7 @@ func TestGenerateUploadURL_JSONBinding(t *testing.T) {
 		{
 			name:         "Null file_size sent from JS null",
 			jsonBody:     `{"file_name":"test.jpg","content_type":"image/jpeg","file_size":null}`,
-			expectStatus: 200, // Should be 200 if nullable or handled properly!
+			expectStatus: 200,
 		},
 	}
 
@@ -56,5 +58,39 @@ func TestGenerateUploadURL_JSONBinding(t *testing.T) {
 				t.Errorf("[%s] expected status %d, got %d. Body: %s", tc.name, tc.expectStatus, resp.StatusCode, buf.String())
 			}
 		})
+	}
+}
+
+func TestPostRoutes_HealthAndAuthGuards(t *testing.T) {
+	app := fiber.New()
+	api := app.Group("/api/v1")
+	post.RegisterRoutes(api, nil, nil, nil)
+
+	// Static /posts/health must resolve directly and not collide with /posts/:id.
+	healthReq := httptest.NewRequest("GET", "/api/v1/posts/health", nil)
+	healthResp, err := app.Test(healthReq)
+	if err != nil {
+		t.Fatalf("health request failed: %v", err)
+	}
+	if healthResp.StatusCode != 200 {
+		t.Fatalf("expected /api/v1/posts/health 200, got %d", healthResp.StatusCode)
+	}
+	var payload map[string]string
+	if err := json.NewDecoder(healthResp.Body).Decode(&payload); err != nil {
+		t.Fatalf("decode health payload: %v", err)
+	}
+	if payload["module"] != "post" || payload["status"] != "ok" {
+		t.Fatalf("unexpected health payload: %+v", payload)
+	}
+
+	// Protected POST /api/v1/posts must reject missing session tokens cleanly.
+	createReq := httptest.NewRequest("POST", "/api/v1/posts", bytes.NewBufferString(`{"title":"hello","post_type":"other","category":"lecture_note"}`))
+	createReq.Header.Set("Content-Type", "application/json")
+	createResp, err := app.Test(createReq)
+	if err != nil {
+		t.Fatalf("create request failed: %v", err)
+	}
+	if createResp.StatusCode != 401 {
+		t.Fatalf("expected 401 without session token, got %d", createResp.StatusCode)
 	}
 }
