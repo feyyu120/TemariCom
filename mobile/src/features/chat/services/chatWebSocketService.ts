@@ -51,7 +51,7 @@ class ChatWebSocketService {
             this.emit(raw.type, raw.payload);
             this.emit('*', raw);
           }
-        } catch (e) {
+        } catch {
           if (__DEV__) {
             console.warn('[ChatWS] Failed to parse incoming WS message:', event.data);
           }

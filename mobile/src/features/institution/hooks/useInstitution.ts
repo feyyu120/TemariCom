@@ -1,6 +1,6 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Institution, CampusPlace } from '../types';
+import { Institution } from '../types';
 import { DEFAULT_INSTITUTION, ASTU_CAMPUS_PLACES } from '../data/mockInstitutions';
 import { institutionApiService } from '../services/institutionApiService';
 

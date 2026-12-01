@@ -24,11 +24,11 @@ import { AuthModal } from '@/features/auth/components/AuthModal';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { LostFoundItem, PostItemModal } from '@/features/lostfound';
 import {
-  learningApiService,
-  MaterialCategory,
+  postApiService,
+  PostCategory,
   PostType,
-  useCreateLearningMaterial,
-} from '@/features/learning';
+  useCreatePost,
+} from '@/features/post';
 import { useInAppToast } from '@/context';
 import { useTheme } from '@/theme';
 
@@ -58,7 +58,7 @@ export default function CreateScreen() {
   const { colors, isDark } = useTheme();
   const { isAuthenticated } = useAuth();
   const { showSystemToast } = useInAppToast();
-  const createMaterialMutation = useCreateLearningMaterial();
+  const createPostMutation = useCreatePost();
 
   const [selectedMode, setSelectedMode] = useState<CreateMode>('posts');
   const [title, setTitle] = useState('');
@@ -228,7 +228,7 @@ export default function CreateScreen() {
       // Upload file to Cloudflare storage if present in posts mode
       if (selectedMode === 'posts' && selectedFile) {
         try {
-          const uploadResult = await learningApiService.uploadFile(
+          const uploadResult = await postApiService.uploadFile(
             selectedFile.uri,
             selectedFile.name,
             selectedFile.mimeType,
@@ -250,14 +250,14 @@ export default function CreateScreen() {
 
       const hasMedia = selectedMode === 'posts' && Boolean(mediaKey);
       const resolvedPostType: PostType = hasMedia ? postType : 'other';
-      const resolvedCategory: MaterialCategory =
+      const resolvedCategory: PostCategory =
         selectedMode === 'notes' || !hasMedia ? 'lecture_note' : 'other';
 
       const payload: Record<string, unknown> = {
         title: trimmedTitle,
         description: description.trim() || undefined,
         post_type: resolvedPostType,
-        material_category: resolvedCategory,
+        category: resolvedCategory,
         is_public: true,
       };
 
@@ -269,7 +269,7 @@ export default function CreateScreen() {
         payload.media_size = mediaSize;
       }
 
-      await createMaterialMutation.mutateAsync(payload);
+      await createPostMutation.mutateAsync(payload);
 
       showSystemToast({
         title: selectedMode === 'notes' || !hasMedia ? 'Note Published' : 'Post Published',
@@ -297,7 +297,7 @@ export default function CreateScreen() {
     selectedMode,
     selectedFile,
     postType,
-    createMaterialMutation,
+    createPostMutation,
     showSystemToast,
   ]);
 

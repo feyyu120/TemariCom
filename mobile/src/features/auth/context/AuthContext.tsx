@@ -16,7 +16,7 @@ import { chatQueryKeys, chatSyncService } from '@/features/chat';
 import { chatWebSocketService } from '@/features/chat/services/chatWebSocketService';
 import { tutorQueryKeys } from '@/features/tutor/hooks/useTutor';
 import { lostFoundQueryKeys } from '@/features/lostfound/hooks/useLostFoundQuery';
-import { learningQueryKeys } from '@/features/learning/hooks/useLearning';
+import { postQueryKeys } from '@/features/post/hooks/usePosts';
 import { authService } from '@/features/auth/services/authService';
 import {
   AuthSessionResponse,
@@ -51,7 +51,7 @@ export interface AuthProviderProps {
   children: React.ReactNode;
 }
 
-function isUserScopedLearningQuery(queryKey: readonly unknown[]): boolean {
+function isUserScopedPostQuery(queryKey: readonly unknown[]): boolean {
   const third = queryKey[2];
   if (third === 'saved' || third === 'my_posts') {
     return true;
@@ -79,15 +79,15 @@ function clearUserScopedCaches(): void {
   queryClient.removeQueries({ queryKey: ['tutor', 'my-requests'] });
   queryClient.removeQueries({ queryKey: lostFoundQueryKeys.saved() });
   queryClient.removeQueries({
-    queryKey: learningQueryKeys.lists(),
-    predicate: (query) => isUserScopedLearningQuery(query.queryKey),
+    queryKey: postQueryKeys.lists(),
+    predicate: (query) => isUserScopedPostQuery(query.queryKey),
   });
 }
 
-function invalidatePublicLearningFeed(): void {
+function invalidatePublicPostFeed(): void {
   queryClient.invalidateQueries({
-    queryKey: learningQueryKeys.lists(),
-    predicate: (query) => !isUserScopedLearningQuery(query.queryKey),
+    queryKey: postQueryKeys.lists(),
+    predicate: (query) => !isUserScopedPostQuery(query.queryKey),
   });
 }
 
@@ -341,11 +341,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
           clearUserScopedCaches();
           if (newActive) {
             applySessionState(remaining, newActive);
-            invalidatePublicLearningFeed();
+            invalidatePublicPostFeed();
           } else {
             await signOutGoogleSdk();
             applySessionState([], null);
-            invalidatePublicLearningFeed();
+            invalidatePublicPostFeed();
           }
         } else {
           accountsRef.current = remaining;
@@ -402,7 +402,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
         applySessionState(updatedAccounts, newAccount);
         if (isSwitchingUser || wasLoggedOut) {
-          invalidatePublicLearningFeed();
+          invalidatePublicPostFeed();
         }
       }
 
@@ -427,7 +427,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
       const latestAccounts = await tokenStorage.getAccounts<User>();
       applySessionState(latestAccounts, switched);
-      invalidatePublicLearningFeed();
+      invalidatePublicPostFeed();
 
       // Deduplicated /profile/me fetch (shared with useAppCacheWarmer & useMyProfile)
       try {
@@ -472,11 +472,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
         clearUserScopedCaches();
         if (newActive) {
           applySessionState(remaining, newActive);
-          invalidatePublicLearningFeed();
+          invalidatePublicPostFeed();
         } else {
           await signOutGoogleSdk();
           applySessionState([], null);
-          invalidatePublicLearningFeed();
+          invalidatePublicPostFeed();
         }
       } else {
         accountsRef.current = remaining;
@@ -511,7 +511,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       await signOutGoogleSdk();
       await tokenStorage.clearAll();
       applySessionState([], null);
-      invalidatePublicLearningFeed();
+      invalidatePublicPostFeed();
     }
   }, [applySessionState, removeAccount]);
 
@@ -532,7 +532,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     await signOutGoogleSdk();
     await tokenStorage.clearAll();
     applySessionState([], null);
-    invalidatePublicLearningFeed();
+    invalidatePublicPostFeed();
   }, [applySessionState]);
 
   /**

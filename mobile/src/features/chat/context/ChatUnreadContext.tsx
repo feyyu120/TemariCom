@@ -1,6 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { router } from 'expo-router';
 import { useAuth } from '@/features/auth';
 import { useInAppToast } from '@/context';
 import { chatApiService, chatQueryKeys } from '../services/chatApiService';

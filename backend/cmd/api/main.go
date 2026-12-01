@@ -16,11 +16,11 @@ import (
 	"TemariCom/internal/infrastructure/database"
 	"TemariCom/internal/infrastructure/storage"
 	"TemariCom/internal/institution"
-	"TemariCom/internal/learning"
 	"TemariCom/internal/lostfound"
 	"TemariCom/internal/middleware"
 	"TemariCom/internal/middleware/validator"
 	"TemariCom/internal/notification"
+	"TemariCom/internal/post"
 	"TemariCom/internal/profile"
 	"TemariCom/internal/tutor"
 
@@ -41,7 +41,7 @@ func main() {
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 30 * time.Second,
 		IdleTimeout:  60 * time.Second,
-		BodyLimit:    55 * 1024 * 1024, // Supports up to 50MB learning uploads; auth endpoints enforce 16KB limit
+		BodyLimit:    55 * 1024 * 1024, // Supports up to 50MB post uploads; auth endpoints enforce 16KB limit
 		JSONDecoder:  validator.FiberStrictJSONDecoder,
 	}
 
@@ -118,7 +118,7 @@ func main() {
 	chat.RegisterRoutes(app, api, db, authSvc, r2Storage)
 	lostfound.RegisterRoutes(api, db, authSvc, r2Storage)
 	institution.RegisterRoutes(api, db, authSvc, r2Storage)
-	learning.RegisterRoutes(api, db, authSvc, r2Storage)
+	post.RegisterRoutes(api, db, authSvc, r2Storage)
 	tutor.RegisterRoutes(api, db, authSvc, r2Storage)
 
 	// Start pprof profiling server strictly when explicitly enabled and bound to localhost

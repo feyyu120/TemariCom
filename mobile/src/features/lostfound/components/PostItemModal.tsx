@@ -74,7 +74,7 @@ export const PostItemModal = memo(function PostItemModal({
       if (!result.canceled && result.assets && result.assets.length > 0) {
         setImageUri(result.assets[0].uri);
       }
-    } catch (e) {
+    } catch {
       Alert.alert('Error', 'Failed to pick image');
     }
   };

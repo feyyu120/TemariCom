@@ -35,7 +35,7 @@ export function CreateMarketplaceItemModal({
   onClose,
   onSubmit,
 }: CreateMarketplaceItemModalProps) {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
 
   const [title, setTitle] = useState('');

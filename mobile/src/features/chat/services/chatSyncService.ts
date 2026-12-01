@@ -1,7 +1,6 @@
 import { queryClient } from '@/services/query';
 import { chatLocalDb } from '../database/chatLocalDb';
 import { chatApiService, chatQueryKeys, MessagesPage } from './chatApiService';
-import { chatWebSocketService } from './chatWebSocketService';
 import { ChatMessage, Conversation } from '../types';
 
 /**

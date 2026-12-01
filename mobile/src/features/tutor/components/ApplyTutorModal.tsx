@@ -36,7 +36,7 @@ export function ApplyTutorModal({
   const [tutoringType, setTutoringType] = useState<TutoringType>('hybrid');
   const [subjectsText, setSubjectsText] = useState('');
   const [locationsText, setLocationsText] = useState('');
-  const [pricingType, setPricingType] = useState<PricingType>('hourly');
+  const [pricingType] = useState<PricingType>('hourly');
   const [rateText, setRateText] = useState('150');
   const [experienceText, setExperienceText] = useState('1');
   const [availability, setAvailability] = useState('');

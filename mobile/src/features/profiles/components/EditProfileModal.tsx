@@ -2,9 +2,7 @@ import React, { memo, useEffect, useRef, useState } from 'react';
 import { Image } from 'expo-image';
 import {
   ActivityIndicator,
-  Keyboard,
   Modal,
-  Platform,
   Pressable,
   Text,
   TextInput,

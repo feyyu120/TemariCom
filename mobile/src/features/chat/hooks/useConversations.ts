@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth';
-import { chatApiService, chatQueryKeys } from '../services/chatApiService';
+import { chatQueryKeys } from '../services/chatApiService';
 import { chatSyncService } from '../services/chatSyncService';
 import { chatWebSocketService } from '../services/chatWebSocketService';
-import { ChatMessage, Conversation, WSTypingPayload } from '../types';
+import { Conversation, WSTypingPayload } from '../types';
 
 export function useConversations() {
   const queryClient = useQueryClient();

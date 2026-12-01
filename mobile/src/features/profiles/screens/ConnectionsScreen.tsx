@@ -597,7 +597,7 @@ export default function ConnectionsScreen() {
                       ? direction === 'incoming'
                         ? 'When classmates invite you to connect, their requests will appear here.'
                         : 'Invitations you send to classmates appear here until accepted.'
-                      : 'Tap Connect on study materials or student profiles to build your campus network.'}
+                      : 'Tap Connect on posts or student profiles to build your campus network.'}
                   </Text>
                 </View>
               }

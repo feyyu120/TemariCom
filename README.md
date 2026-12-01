@@ -40,8 +40,8 @@ The project is structured as a **modular monolith** with a high-performance **Go
 - **User Following Network**: Follow/unfollow other students with synchronized follower and following counts.
 - **Avatar Uploads**: Direct-to-storage avatar uploads using Cloudflare R2 presigned URLs.
 
-### 2. Learning & Posts (Home Feed)
-- **Interactive Student Feed**: Unified post stream for educational resources, study notes, past exams, and lecture materials.
+### 2. Posts & Academic Feed (Home Feed)
+- **Interactive Student Feed**: Unified post stream for study notes, past exams, resources, and media uploads.
 - **Media Upload Pipeline**: Support for PDFs, Word documents, images (JPEG, PNG, HEIC, WEBP), and video with Cloudflare R2 presigned URLs and streaming multipart fallbacks.
 - **Discussion & Comments Modal**: Bottom-sheet style discussion modal with dynamic `KeyboardAvoidingView` to prevent keyboard overlap on mobile devices, comment replies, and like tracking.
 - **Social Interactions**: Likes, bookmarks, and share tracking with optimistic UI updates.
@@ -58,15 +58,14 @@ The project is structured as a **modular monolith** with a high-performance **Go
 - **1-on-1 Conversations**: Direct student messaging with conversation history.
 - **Sync & Unread Tracking**: Local cache with optimistic updates and unread count badges.
 
-### 6. Tutor & Learning Support
+### 6. Tutor & Academic Support
 - **Tutor Directory**: Browse verified campus peer tutors by subject and department.
 - **Booking Modal**: Request 1-on-1 tutoring sessions.
 - **Tutor Application**: Submit peer-tutoring credentials.
 
-### 7. Marketplace, Opportunities & Delivery
+### 7. Marketplace & Opportunities
 - **Marketplace**: Student buying/selling interface (UI implemented, backend stubs ready).
 - **Opportunities**: Internship, scholarship, and campus event cards.
-- **Delivery**: Campus peer delivery services interface.
 
 ---
 
@@ -168,8 +167,8 @@ Ensure you have the following installed on your machine:
 
 5. Verify backend health:
    ```bash
-   curl http://localhost:3000/api/v1/learning/health
-   # Response: {"module":"learning","status":"ok"}
+   curl http://localhost:3000/api/v1/posts/health
+   # Response: {"module":"post","status":"ok"}
    ```
 
 ---
@@ -186,10 +185,9 @@ psql "$DB_URL" -f migrations/002_profile_module.up.sql
 psql "$DB_URL" -f migrations/003_chat_module.up.sql
 psql "$DB_URL" -f migrations/004_lostfound_module.up.sql
 psql "$DB_URL" -f migrations/005_institution_module.up.sql
-psql "$DB_URL" -f migrations/006_learning_module_tables.up.sql
+psql "$DB_URL" -f migrations/006_post_module_tables.up.sql
 psql "$DB_URL" -f migrations/007_tutor_module.up.sql
-psql "$DB_URL" -f migrations/008_learning_comments_and_shares.up.sql
-psql "$DB_URL" -f migrations/009_user_follows.up.sql
+psql "$DB_URL" -f migrations/008_notification_module.up.sql
 ```
 
 ---
@@ -247,15 +245,13 @@ psql "$DB_URL" -f migrations/009_user_follows.up.sql
 | **Auth & Registration** | **Completed** | Google OIDC verification, auto-provisioning, SHA-256 hashed opaque session tokens. |
 | **Student Profiles** | **Completed** | Full profile CRUD, institution/department linking, avatar upload via Cloudflare R2 presigned URLs. |
 | **Followers System** | **Completed** | Bidirectional follow/unfollow with real PostgreSQL triggers and follower counts. |
-| **Learning Materials** | **Completed** | Upload PDFs, documents, images, videos to R2; filtering by subject/level; search. |
-| **Home Feed & Posts** | **Completed** | Infinite feed of learning posts and resources; like, bookmark, and share tracking. |
+| **Home Feed & Posts** | **Completed** | Infinite feed of posts, notes, PDFs, images, and videos uploaded to R2; like, bookmark, and share tracking. |
 | **Comments & Discussion** | **Completed** | Nested replies, like counters, keyboard avoidance on physical devices. |
 | **Lost & Found** | **Completed** | Report lost items with pictures, browse active items, claim items. |
 | **Chat & Messaging** | **Completed** | 1-on-1 direct messaging, conversation sync, unread badge counters. |
 | **Campus / Institution** | **Completed** | Department directory, campus maps, services catalog. |
 | **Tutors** | **Completed** | Peer tutor directory, filter by department, booking modals, tutor application form. |
 | **Marketplace** | **Partial** | Full mobile UI implemented; backend endpoints stubbed. |
-| **Delivery** | **Partial** | Frontend interfaces and data models created; live dispatch service planned. |
 | **Opportunities** | **Partial** | Opportunity cards with external links implemented in mobile client. |
 | **Administration** | **Partial** | Basic moderation endpoints available in backend; admin portal planned. |
 
@@ -274,17 +270,17 @@ All API routes are prefixed with `/api/v1`.
 - `POST /api/v1/profile/avatar/presign` - Request presigned R2 upload URL for avatar
 - `POST /api/v1/profile/users/:id/follow` - Toggle follow/unfollow a student
 
-### Learning Materials & Posts
-- `GET  /api/v1/learning/materials` - List & search materials (filters: `post_type`, `subject`, `query`)
-- `GET  /api/v1/learning/materials/:id` - Fetch single material detail
-- `POST /api/v1/learning/materials` - Create a new post / share learning resource
-- `POST /api/v1/learning/upload-url` - Request presigned Cloudflare R2 upload URL
-- `POST /api/v1/learning/upload` - Direct multipart fallback upload
-- `POST /api/v1/learning/materials/:id/like` - Toggle like on post
-- `POST /api/v1/learning/materials/:id/bookmark` - Toggle bookmark on post
-- `GET  /api/v1/learning/materials/:id/comments` - List comments for a post
-- `POST /api/v1/learning/materials/:id/comments` - Add comment or reply
-- `POST /api/v1/learning/comments/:id/like` - Toggle like on comment
+### Posts
+- `GET  /api/v1/posts` - List & search posts (filters: `post_type`, `category`, `subject`, `query`)
+- `GET  /api/v1/posts/:id` - Fetch single post detail
+- `POST /api/v1/posts` - Create a new post
+- `POST /api/v1/posts/upload-url` - Request presigned Cloudflare R2 upload URL
+- `POST /api/v1/posts/upload` - Direct multipart fallback upload
+- `POST /api/v1/posts/:id/like` - Toggle like on post
+- `POST /api/v1/posts/:id/bookmark` - Toggle bookmark on post
+- `GET  /api/v1/posts/:id/comments` - List comments for a post
+- `POST /api/v1/posts/:id/comments` - Add comment or reply
+- `POST /api/v1/posts/comments/:id/like` - Toggle like on comment
 
 ### Campus & Institution
 - `GET  /api/v1/institutions` - List supported universities & colleges
@@ -344,22 +340,22 @@ TemariCom/
 │   │   │   ├── database/                # pgx connection pool
 │   │   │   └── storage/                 # Cloudflare R2 S3 client & presigning
 │   │   ├── institution/                 # Universities, campus services, departments
-│   │   ├── learning/                    # Learning materials, comments, likes, upload
 │   │   ├── lostfound/                   # Lost & found item listings and photos
-│   │   ├── profile/                     # Student academic profile & followers
+│   │   ├── post/                        # Posts, comments, likes, bookmarks, upload
+│   │   ├── profile/                     # Student academic profile & connections
 │   │   └── tutor/                       # Peer tutor listings and bookings
 │   └── migrations/                      # Versioned PostgreSQL up/down migrations
 ├── mobile/
 │   ├── src/
 │   │   ├── app/                         # Expo Router screens
-│   │   │   ├── (tabs)/                  # Main bottom tabs: Feed, Learn, Create, Campus, Chat
+│   │   │   ├── (tabs)/                  # Main bottom tabs: Feed, Posts, Create, Campus, Chat
 │   │   │   └── _layout.tsx              # Root navigation stack & providers
 │   │   ├── components/                  # Shared UI components (TopBar, SideBar, Modals)
 │   │   ├── features/                    # Domain-driven feature packages
 │   │   │   ├── auth/                    # Google Sign-In screen, auth modal, and FAQ help modal
-│   │   │   ├── home/                    # Home feed post cards & comments modal
-│   │   │   ├── learning/                # Resource browsing, category filters, upload modal
+│   │   │   ├── home/                    # Home feed helpers, search modal & comments modal
 │   │   │   ├── lostfound/               # Lost item cards & reporting forms
+│   │   │   ├── post/                    # Post feed, category filters, details & video player
 │   │   │   ├── profiles/                # Student profile screen & edit modals
 │   │   │   └── tutor/                   # Tutor cards & booking modals
 │   │   ├── services/                    # ApiClient, TokenStorage, Storage upload
@@ -383,7 +379,7 @@ go test -v ./...
 To run tests for a specific module:
 ```bash
 cd backend
-go test -v ./internal/learning/...
+go test -v ./internal/post/...
 go test -v ./internal/chat/...
 ```
 

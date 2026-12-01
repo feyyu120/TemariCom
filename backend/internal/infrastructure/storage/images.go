@@ -29,8 +29,8 @@ var AllowedImageTypes = map[string]string{
 	"image/heif": "heif",
 }
 
-// AllowedLearningMediaTypes maps permitted learning material content types to file extensions.
-var AllowedLearningMediaTypes = map[string]string{
+// AllowedPostMediaTypes maps permitted post media content types to file extensions.
+var AllowedPostMediaTypes = map[string]string{
 	"application/pdf":    "pdf",
 	"application/msword": "doc",
 	"application/vnd.openxmlformats-officedocument.wordprocessingml.document":   "docx",
@@ -62,21 +62,6 @@ var AllowedLearningMediaTypes = map[string]string{
 	"audio/wav":                    "wav",
 	"application/zip":              "zip",
 	"application/x-zip-compressed": "zip",
-}
-
-// AllowedPostMediaTypes maps permitted MIME types for feed posts (photos, videos, pdfs).
-var AllowedPostMediaTypes = map[string]string{
-	"image/jpeg":      "jpg",
-	"image/jpg":       "jpg",
-	"image/png":       "png",
-	"image/webp":      "webp",
-	"image/gif":       "gif",
-	"image/heic":      "heic",
-	"image/heif":      "heif",
-	"video/mp4":       "mp4",
-	"video/webm":      "webm",
-	"video/quicktime": "mov",
-	"application/pdf": "pdf",
 }
 
 // ImageExtensionForContentType normalizes a MIME content type (stripping parameters)
@@ -156,57 +141,6 @@ func (r *R2Client) GenerateAvatarUploadURL(
 	return request.URL, nil
 }
 
-// GeneratePostMediaKey creates a collision-resistant storage key for feed media (photo, video, pdf).
-// Stored in PostgreSQL as posts/{userID}/{unixNano}_{rand}.{ext}
-func (r *R2Client) GeneratePostMediaKey(
-	userID string,
-	extension string,
-) string {
-	extension = strings.ToLower(strings.TrimPrefix(extension, "."))
-	if extension == "jpeg" {
-		extension = "jpg"
-	}
-	if extension == "" {
-		extension = "bin"
-	}
-	randPart := fmt.Sprintf("%06d", time.Now().UnixNano()%1000000)
-	return fmt.Sprintf(
-		"posts/%s/%d_%s.%s",
-		userID,
-		time.Now().Unix(),
-		randPart,
-		extension,
-	)
-}
-
-// GeneratePostMediaUploadURL creates a presigned PUT URL allowing clients to upload post media directly to R2.
-func (r *R2Client) GeneratePostMediaUploadURL(
-	ctx context.Context,
-	key string,
-	contentType string,
-) (string, error) {
-	contentType = strings.ToLower(strings.TrimSpace(contentType))
-	if _, ok := AllowedPostMediaTypes[contentType]; !ok {
-		return "", fmt.Errorf("%w: %s", ErrInvalidContentType, contentType)
-	}
-
-	request, err := r.PresignClient.PresignPutObject(
-		ctx,
-		&s3.PutObjectInput{
-			Bucket: aws.String(r.BucketName),
-			Key:    aws.String(key),
-		},
-		func(options *s3.PresignOptions) {
-			options.Expires = 15 * time.Minute
-		},
-	)
-	if err != nil {
-		return "", fmt.Errorf("generate post media upload URL: %w", err)
-	}
-
-	return request.URL, nil
-}
-
 // AvatarURL transforms a database-stored storage key into a full public CDN/media URL.
 // If the key is already a full URL or is empty, it returns it as-is.
 func (r *R2Client) AvatarURL(key string) string {
@@ -252,9 +186,9 @@ func (r *R2Client) GenerateLostFoundKey(
 	)
 }
 
-// GenerateLearningKey creates a collision-resistant storage key for learning materials (PDF, video, photo, etc.).
-// Stored in PostgreSQL as learning/{userID}/{unixNano}.{ext}
-func (r *R2Client) GenerateLearningKey(
+// GeneratePostKey creates a collision-resistant storage key for post media (PDF, video, photo, etc.).
+// Stored in PostgreSQL as posts/{userID}/{unixNano}.{ext}
+func (r *R2Client) GeneratePostKey(
 	userID string,
 	extension string,
 ) string {
@@ -263,15 +197,15 @@ func (r *R2Client) GenerateLearningKey(
 		extension = "bin"
 	}
 	return fmt.Sprintf(
-		"learning/%s/%d.%s",
+		"posts/%s/%d.%s",
 		userID,
 		time.Now().UnixNano(),
 		extension,
 	)
 }
 
-// GenerateLearningUploadURL creates a presigned PUT URL allowing clients to upload learning materials directly to R2.
-func (r *R2Client) GenerateLearningUploadURL(
+// GeneratePostUploadURL creates a presigned PUT URL allowing clients to upload post media directly to R2.
+func (r *R2Client) GeneratePostUploadURL(
 	ctx context.Context,
 	key string,
 	contentType string,
@@ -280,7 +214,7 @@ func (r *R2Client) GenerateLearningUploadURL(
 	if idx := strings.Index(contentType, ";"); idx != -1 {
 		contentType = strings.TrimSpace(contentType[:idx])
 	}
-	if _, ok := AllowedLearningMediaTypes[contentType]; !ok {
+	if _, ok := AllowedPostMediaTypes[contentType]; !ok {
 		return "", fmt.Errorf("%w: %s", ErrInvalidContentType, contentType)
 	}
 
@@ -295,7 +229,7 @@ func (r *R2Client) GenerateLearningUploadURL(
 		},
 	)
 	if err != nil {
-		return "", fmt.Errorf("generate learning upload URL: %w", err)
+		return "", fmt.Errorf("generate post upload URL: %w", err)
 	}
 
 	return request.URL, nil

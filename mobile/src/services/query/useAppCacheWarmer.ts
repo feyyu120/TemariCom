@@ -4,11 +4,11 @@ import { useAuth } from '@/features/auth';
 import { profileQueryKeys, profileService } from '@/features/profiles';
 import { chatQueryKeys } from '@/features/chat';
 import { notificationQueryKeys } from '@/features/notification';
-import { learningQueryKeys, learningApiService } from '@/features/learning';
+import { postQueryKeys, postApiService } from '@/features/post';
 
 /**
  * Global cache-warmer hook mounted once at the root level (_layout.tsx).
- * - Pre-warms public learning materials on app launch (requires no authentication).
+ * - Pre-warms public posts on app launch (requires no authentication).
  * - When authenticated, pre-warms /profile/me into TanStack Query.
  *   (Conversations are fetched once by ChatUnreadContext's root useQuery.)
  * - Cleans up cache on account change or logout.
@@ -19,11 +19,11 @@ export function useAppCacheWarmer() {
   const queryClient = useQueryClient();
   const prevUserIdRef = useRef<string | null>(null);
 
-  // 1. Pre-warm public learning materials on app launch
+  // 1. Pre-warm public posts on app launch
   useEffect(() => {
     queryClient.prefetchQuery({
-      queryKey: learningQueryKeys.list({}),
-      queryFn: () => learningApiService.getMaterials({}),
+      queryKey: postQueryKeys.list({}),
+      queryFn: () => postApiService.getPosts({}),
       staleTime: 10 * 60 * 1000,
     });
   }, [queryClient]);
@@ -36,9 +36,9 @@ export function useAppCacheWarmer() {
         queryClient.removeQueries({ queryKey: profileQueryKeys.all });
         queryClient.removeQueries({ queryKey: chatQueryKeys.all });
         queryClient.removeQueries({ queryKey: notificationQueryKeys.all });
-        queryClient.removeQueries({ queryKey: ['learning', 'author-connection'] });
+        queryClient.removeQueries({ queryKey: ['post', 'author-connection'] });
       } else if (prevUserIdRef.current !== null && newUserId !== null) {
-        queryClient.invalidateQueries({ queryKey: ['learning', 'author-connection'] });
+        queryClient.invalidateQueries({ queryKey: ['post', 'author-connection'] });
       }
       prevUserIdRef.current = newUserId;
     }

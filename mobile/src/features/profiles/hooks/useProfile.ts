@@ -55,9 +55,9 @@ export function syncAuthorConnectionState(
     });
   }
 
-  // Update cached learning materials matching this author in-place without refetching feeds.
-  queryClient.setQueryData(['learning', 'author-connection', targetId], status);
-  const listQueries = queryClient.getQueriesData<any[]>({ queryKey: ['learning', 'list'] });
+  // Update cached posts matching this author in-place without refetching feeds.
+  queryClient.setQueryData(['post', 'author-connection', targetId], status);
+  const listQueries = queryClient.getQueriesData<any[]>({ queryKey: ['post', 'list'] });
   listQueries.forEach(([key, oldData]) => {
     if (!Array.isArray(oldData)) return;
     queryClient.setQueryData(

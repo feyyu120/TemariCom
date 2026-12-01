@@ -77,13 +77,6 @@ export const AVAILABLE_INSTITUTIONS: Institution[] = [
 
 export const QUICK_ACCESS_ITEMS: QuickAccessAction[] = [
   {
-    id: 'delivery',
-    title: 'Delivery',
-    subtitle: 'Request delivery on campus',
-    iconName: 'bicycle-outline',
-    actionType: 'modal',
-  },
-  {
     id: 'lost_item',
     title: 'Lost Item',
     subtitle: 'Report or find lost items',

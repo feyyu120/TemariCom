@@ -43,6 +43,7 @@ Every AI agent working on the mobile codebase MUST adhere to these three rules w
 - Keep components small and focused. Extract reusable components only when reuse or clarity justifies it.
 - Do not put secrets, business-critical authorization logic, or private service credentials in the mobile bundle. Anything shipped to the client can be extracted.
 - Avoid circular imports and feature-to-feature coupling. Shared code belongs in a deliberately small shared layer.
+- **Remove placeholder files (`.gitkeep` / `.keep`) when adding code:** Before adding new files to a directory that contains a `.gitkeep` or `.keep` placeholder (for example, adding a screen, hook, component, or service inside a feature folder), delete the `.gitkeep` / `.keep` file in that directory first so no empty-folder placeholder remains alongside real files.
 
 ## Authentication, Identity, and Security
 

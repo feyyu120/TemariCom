@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme';
 import { resolveAvatarUrl } from '@/features/profiles/utils/avatarUrl';
 import { Conversation } from '../types';
-import { formatChatTimestamp, getInitials } from '../utils/chatUtils';
+import { formatChatTimestamp } from '../utils/chatUtils';
 
 interface ConversationItemProps {
   conversation: Conversation;

@@ -18,7 +18,7 @@ export const ChatSearchBar: React.FC<ChatSearchBarProps> = ({
   isLoading = false,
   placeholder = 'Search chats',
 }) => {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
 
   return (
     <View className="px-5 py-2">

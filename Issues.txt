@@ -9,6 +9,7 @@ Profile-page:
     1.don't refresh everytime open the profile page use tanstack query
     2.show posts for that users and instead of showing reposts show liked.
     3.when user click switch account(click second account) fetch profile/me the update the query
+    4.for profile edit or any input fields change the color of the placeholders(it looklike it's label)
   
  chat:
     1.direct chat UI didn't use scrollview/keyboardavoiding
