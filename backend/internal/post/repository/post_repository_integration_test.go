@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"TemariCom/internal/learning/dto"
-	"TemariCom/internal/learning/model"
-	"TemariCom/internal/learning/repository"
 	notifRepo "TemariCom/internal/notification/repository"
 	notifService "TemariCom/internal/notification/service"
+	"TemariCom/internal/post/dto"
+	"TemariCom/internal/post/model"
+	"TemariCom/internal/post/repository"
 	profileRepo "TemariCom/internal/profile/repository"
 
 	"github.com/google/uuid"
@@ -22,7 +22,7 @@ import (
 	"github.com/joho/godotenv"
 )
 
-func openLearningIntegrationDB(t *testing.T) *pgxpool.Pool {
+func openPostIntegrationDB(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	_ = godotenv.Load("../../../.env")
 
@@ -49,15 +49,15 @@ func openLearningIntegrationDB(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-func seedLearningTestUser(t *testing.T, pool *pgxpool.Pool, name string) uuid.UUID {
+func seedPostTestUser(t *testing.T, pool *pgxpool.Pool, name string) uuid.UUID {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	id := uuid.New()
 	suffix := strings.ReplaceAll(id.String()[:8], "-", "")
-	email := fmt.Sprintf("learn_it_%s@temaricom.test", suffix)
-	username := fmt.Sprintf("learn_it_%s", suffix)
+	email := fmt.Sprintf("post_it_%s@temaricom.test", suffix)
+	username := fmt.Sprintf("post_it_%s", suffix)
 
 	_, err := pool.Exec(ctx, `
 		INSERT INTO users (id, email, username, full_name, account_status)
@@ -70,43 +70,43 @@ func seedLearningTestUser(t *testing.T, pool *pgxpool.Pool, name string) uuid.UU
 	t.Cleanup(func() {
 		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cleanupCancel()
-		_, _ = pool.Exec(cleanupCtx, `DELETE FROM learning_materials WHERE user_id = $1`, id)
+		_, _ = pool.Exec(cleanupCtx, `DELETE FROM posts WHERE user_id = $1`, id)
 		_, _ = pool.Exec(cleanupCtx, `DELETE FROM notifications WHERE user_id = $1 OR actor_id = $1`, id)
 		_, _ = pool.Exec(cleanupCtx, `DELETE FROM users WHERE id = $1`, id)
 	})
 	return id
 }
 
-func TestLearningRepositoryIntegration_NoteAndConnectionStatus(t *testing.T) {
-	pool := openLearningIntegrationDB(t)
+func TestPostRepositoryIntegration_NoteAndConnectionStatus(t *testing.T) {
+	pool := openPostIntegrationDB(t)
 	ctx := context.Background()
 
-	lRepo := repository.NewLearningRepository(pool)
+	postRepo := repository.NewPostRepository(pool)
 	nSvc := notifService.NewNotificationService(notifRepo.NewNotificationRepository(pool), nil)
 	pRepo := profileRepo.NewStudentProfileRepositoryWithNotifications(pool, nSvc)
 
-	author := seedLearningTestUser(t, pool, "Note Author")
-	viewer := seedLearningTestUser(t, pool, "Feed Viewer")
+	author := seedPostTestUser(t, pool, "Note Author")
+	viewer := seedPostTestUser(t, pool, "Feed Viewer")
 
 	noteDesc := "Text note without file upload."
-	note := &model.LearningMaterial{
-		ID:               uuid.New(),
-		UserID:           author,
-		PostType:         model.PostTypeOther,
-		Title:            "Operating Systems Study Note",
-		Description:      &noteDesc,
-		MaterialCategory: model.CategoryLectureNote,
-		IsPublic:         true,
-		Status:           model.StatusPublished,
-		Tags:             []string{"os", "notes"},
+	note := &model.Post{
+		ID:          uuid.New(),
+		UserID:      author,
+		PostType:    model.PostTypeOther,
+		Title:       "Operating Systems Study Note",
+		Description: &noteDesc,
+		Category:    model.CategoryLectureNote,
+		IsPublic:    true,
+		Status:      model.StatusPublished,
+		Tags:        []string{"os", "notes"},
 	}
 
-	if err := lRepo.Create(ctx, note); err != nil {
+	if err := postRepo.Create(ctx, note); err != nil {
 		t.Fatalf("Create text note failed: %v", err)
 	}
 
 	// Before connecting: caller sees connection_status=none, is_following_author=false
-	detail, err := lRepo.GetByID(ctx, note.ID, &viewer)
+	detail, err := postRepo.GetByID(ctx, note.ID, &viewer)
 	if err != nil {
 		t.Fatalf("GetByID failed: %v", err)
 	}
@@ -118,7 +118,7 @@ func TestLearningRepositoryIntegration_NoteAndConnectionStatus(t *testing.T) {
 	if _, err := pRepo.SendConnectionRequest(ctx, viewer, author); err != nil {
 		t.Fatalf("SendConnectionRequest failed: %v", err)
 	}
-	detailPending, err := lRepo.GetByID(ctx, note.ID, &viewer)
+	detailPending, err := postRepo.GetByID(ctx, note.ID, &viewer)
 	if err != nil {
 		t.Fatalf("GetByID pending failed: %v", err)
 	}
@@ -130,7 +130,7 @@ func TestLearningRepositoryIntegration_NoteAndConnectionStatus(t *testing.T) {
 	if _, err := pRepo.AcceptConnectionRequest(ctx, author, viewer); err != nil {
 		t.Fatalf("AcceptConnectionRequest failed: %v", err)
 	}
-	listItems, _, err := lRepo.List(ctx, dto.ListLearningMaterialsFilter{UserID: &author, Status: "published"}, &viewer)
+	listItems, _, err := postRepo.List(ctx, dto.ListPostsFilter{UserID: &author, Status: "published"}, &viewer)
 	if err != nil {
 		t.Fatalf("List failed: %v", err)
 	}
@@ -139,24 +139,34 @@ func TestLearningRepositoryIntegration_NoteAndConnectionStatus(t *testing.T) {
 	}
 
 	// Comment & comment-like triggers update counts atomically
-	comment := &model.LearningComment{
-		MaterialID: note.ID,
-		UserID:     viewer,
-		Content:    "Super helpful summary!",
+	comment := &model.PostComment{
+		PostID:  note.ID,
+		UserID:  viewer,
+		Content: "Super helpful summary!",
 	}
-	if err := lRepo.CreateComment(ctx, comment); err != nil {
+	if err := postRepo.CreateComment(ctx, comment); err != nil {
 		t.Fatalf("CreateComment failed: %v", err)
 	}
-	liked, likeCnt, err := lRepo.ToggleCommentLike(ctx, comment.ID, author)
+	liked, likeCnt, err := postRepo.ToggleCommentLike(ctx, comment.ID, author)
 	if err != nil || !liked || likeCnt != 1 {
 		t.Fatalf("ToggleCommentLike failed: liked=%v cnt=%d err=%v", liked, likeCnt, err)
 	}
 
-	afterComment, err := lRepo.GetByID(ctx, note.ID, &viewer)
+	afterComment, err := postRepo.GetByID(ctx, note.ID, &viewer)
 	if err != nil {
 		t.Fatalf("GetByID after comment failed: %v", err)
 	}
 	if afterComment.CommentCount != 1 {
 		t.Fatalf("expected comment_count trigger to set 1, got %d", afterComment.CommentCount)
+	}
+
+	// Post like & bookmark toggles persist accurately in post_likes / post_bookmarks
+	likedPost, likeTotal, err := postRepo.ToggleLike(ctx, note.ID, viewer)
+	if err != nil || !likedPost || likeTotal != 1 {
+		t.Fatalf("ToggleLike failed: liked=%v total=%d err=%v", likedPost, likeTotal, err)
+	}
+	bookmarkedPost, bmTotal, err := postRepo.ToggleBookmark(ctx, note.ID, viewer)
+	if err != nil || !bookmarkedPost || bmTotal != 1 {
+		t.Fatalf("ToggleBookmark failed: bookmarked=%v total=%d err=%v", bookmarkedPost, bmTotal, err)
 	}
 }
