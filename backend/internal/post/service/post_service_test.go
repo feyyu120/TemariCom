@@ -8,47 +8,47 @@ import (
 	"time"
 
 	"TemariCom/internal/infrastructure/storage"
-	"TemariCom/internal/learning/dto"
-	"TemariCom/internal/learning/model"
-	"TemariCom/internal/learning/repository"
-	"TemariCom/internal/learning/service"
+	"TemariCom/internal/post/dto"
+	"TemariCom/internal/post/model"
+	"TemariCom/internal/post/repository"
+	"TemariCom/internal/post/service"
 
 	"github.com/google/uuid"
 )
 
-type mockLearningRepo struct {
-	materials map[uuid.UUID]*model.LearningMaterial
+type mockPostRepo struct {
+	posts     map[uuid.UUID]*model.Post
 	likes     map[string]bool
 	bookmarks map[string]bool
 	subjects  []string
 }
 
-func newMockLearningRepo() *mockLearningRepo {
-	return &mockLearningRepo{
-		materials: make(map[uuid.UUID]*model.LearningMaterial),
+func newMockPostRepo() *mockPostRepo {
+	return &mockPostRepo{
+		posts:     make(map[uuid.UUID]*model.Post),
 		likes:     make(map[string]bool),
 		bookmarks: make(map[string]bool),
 		subjects:  []string{"Python Programming", "Calculus", "Physics", "Data Structures"},
 	}
 }
 
-func (m *mockLearningRepo) Create(ctx context.Context, item *model.LearningMaterial) error {
+func (m *mockPostRepo) Create(ctx context.Context, item *model.Post) error {
 	if item.ID == uuid.Nil {
 		item.ID = uuid.New()
 	}
 	item.CreatedAt = time.Now()
 	item.UpdatedAt = time.Now()
-	m.materials[item.ID] = item
+	m.posts[item.ID] = item
 	return nil
 }
 
-func (m *mockLearningRepo) GetByID(ctx context.Context, id uuid.UUID, callerID *uuid.UUID) (*model.LearningMaterialDetail, error) {
-	item, ok := m.materials[id]
+func (m *mockPostRepo) GetByID(ctx context.Context, id uuid.UUID, callerID *uuid.UUID) (*model.PostDetail, error) {
+	item, ok := m.posts[id]
 	if !ok {
 		return nil, repository.ErrNotFound
 	}
-	detail := &model.LearningMaterialDetail{
-		LearningMaterial: *item,
+	detail := &model.PostDetail{
+		Post: *item,
 		Author: model.AuthorInfo{
 			ID:       item.UserID,
 			FullName: "Test Student",
@@ -69,16 +69,16 @@ func (m *mockLearningRepo) GetByID(ctx context.Context, id uuid.UUID, callerID *
 	return detail, nil
 }
 
-func (m *mockLearningRepo) List(ctx context.Context, filter dto.ListLearningMaterialsFilter, callerID *uuid.UUID) ([]*model.LearningMaterialDetail, int64, error) {
-	var list []*model.LearningMaterialDetail
-	for _, item := range m.materials {
+func (m *mockPostRepo) List(ctx context.Context, filter dto.ListPostsFilter, callerID *uuid.UUID) ([]*model.PostDetail, int64, error) {
+	var list []*model.PostDetail
+	for _, item := range m.posts {
 		if filter.UserID != nil && item.UserID != *filter.UserID {
 			continue
 		}
 		if filter.PostType != "" && string(item.PostType) != filter.PostType {
 			continue
 		}
-		if filter.MaterialCategory != "" && string(item.MaterialCategory) != filter.MaterialCategory {
+		if filter.Category != "" && string(item.Category) != filter.Category {
 			continue
 		}
 		if filter.Query != "" {
@@ -95,8 +95,8 @@ func (m *mockLearningRepo) List(ctx context.Context, filter dto.ListLearningMate
 	return list, int64(len(list)), nil
 }
 
-func (m *mockLearningRepo) Update(ctx context.Context, item *model.LearningMaterial) error {
-	existing, ok := m.materials[item.ID]
+func (m *mockPostRepo) Update(ctx context.Context, item *model.Post) error {
+	existing, ok := m.posts[item.ID]
 	if !ok {
 		return repository.ErrNotFound
 	}
@@ -104,28 +104,28 @@ func (m *mockLearningRepo) Update(ctx context.Context, item *model.LearningMater
 		return repository.ErrUnauthorized
 	}
 	item.UpdatedAt = time.Now()
-	m.materials[item.ID] = item
+	m.posts[item.ID] = item
 	return nil
 }
 
-func (m *mockLearningRepo) Delete(ctx context.Context, id uuid.UUID, userID uuid.UUID) error {
-	existing, ok := m.materials[id]
+func (m *mockPostRepo) Delete(ctx context.Context, id uuid.UUID, userID uuid.UUID) error {
+	existing, ok := m.posts[id]
 	if !ok {
 		return repository.ErrNotFound
 	}
 	if existing.UserID != userID {
 		return repository.ErrUnauthorized
 	}
-	delete(m.materials, id)
+	delete(m.posts, id)
 	return nil
 }
 
-func (m *mockLearningRepo) ToggleLike(ctx context.Context, materialID uuid.UUID, userID uuid.UUID) (bool, int64, error) {
-	item, ok := m.materials[materialID]
+func (m *mockPostRepo) ToggleLike(ctx context.Context, postID uuid.UUID, userID uuid.UUID) (bool, int64, error) {
+	item, ok := m.posts[postID]
 	if !ok {
 		return false, 0, repository.ErrNotFound
 	}
-	key := materialID.String() + ":" + userID.String()
+	key := postID.String() + ":" + userID.String()
 	if m.likes[key] {
 		delete(m.likes, key)
 		if item.LikeCount > 0 {
@@ -138,12 +138,12 @@ func (m *mockLearningRepo) ToggleLike(ctx context.Context, materialID uuid.UUID,
 	return true, item.LikeCount, nil
 }
 
-func (m *mockLearningRepo) ToggleBookmark(ctx context.Context, materialID uuid.UUID, userID uuid.UUID) (bool, int64, error) {
-	item, ok := m.materials[materialID]
+func (m *mockPostRepo) ToggleBookmark(ctx context.Context, postID uuid.UUID, userID uuid.UUID) (bool, int64, error) {
+	item, ok := m.posts[postID]
 	if !ok {
 		return false, 0, repository.ErrNotFound
 	}
-	key := materialID.String() + ":" + userID.String()
+	key := postID.String() + ":" + userID.String()
 	if m.bookmarks[key] {
 		delete(m.bookmarks, key)
 		if item.BookmarkCount > 0 {
@@ -156,61 +156,61 @@ func (m *mockLearningRepo) ToggleBookmark(ctx context.Context, materialID uuid.U
 	return true, item.BookmarkCount, nil
 }
 
-func (m *mockLearningRepo) GetDistinctSubjects(ctx context.Context, limit int) ([]string, error) {
+func (m *mockPostRepo) GetDistinctSubjects(ctx context.Context, limit int) ([]string, error) {
 	return m.subjects, nil
 }
 
-func (m *mockLearningRepo) ListComments(ctx context.Context, materialID uuid.UUID, callerID *uuid.UUID, limit, offset int) ([]*model.LearningComment, int64, error) {
-	return []*model.LearningComment{}, 0, nil
+func (m *mockPostRepo) ListComments(ctx context.Context, postID uuid.UUID, callerID *uuid.UUID, limit, offset int) ([]*model.PostComment, int64, error) {
+	return []*model.PostComment{}, 0, nil
 }
 
-func (m *mockLearningRepo) CreateComment(ctx context.Context, comment *model.LearningComment) error {
+func (m *mockPostRepo) CreateComment(ctx context.Context, comment *model.PostComment) error {
 	comment.ID = uuid.New()
 	return nil
 }
 
-func (m *mockLearningRepo) ToggleCommentLike(ctx context.Context, commentID uuid.UUID, userID uuid.UUID) (bool, int64, error) {
+func (m *mockPostRepo) ToggleCommentLike(ctx context.Context, commentID uuid.UUID, userID uuid.UUID) (bool, int64, error) {
 	return true, 1, nil
 }
 
-func setupTestService() (service.LearningService, *mockLearningRepo) {
-	repo := newMockLearningRepo()
+func setupTestService() (service.PostService, *mockPostRepo) {
+	repo := newMockPostRepo()
 	r2Client := &storage.R2Client{
 		BucketName:   "test-bucket",
 		MediaBaseURL: "https://media.temaricom.com",
 	}
-	svc := service.NewLearningService(repo, r2Client)
+	svc := service.NewPostService(repo, r2Client)
 	return svc, repo
 }
 
-func TestCreateMaterial_Success(t *testing.T) {
+func TestCreatePost_Success(t *testing.T) {
 	svc, _ := setupTestService()
 	ctx := context.Background()
 	authorID := uuid.New()
 
 	desc := "Complete python mid-term examination questions with answer keys."
 	subject := "Computer Science"
-	mediaKey := "learning/" + authorID.String() + "/123.pdf"
+	mediaKey := "posts/" + authorID.String() + "/123.pdf"
 	mediaName := "python_exam_2023.pdf"
 	mediaType := "application/pdf"
 	var mediaSize int64 = 2048576
 
-	req := dto.CreateLearningMaterialRequest{
-		PostType:         "pdf",
-		Title:            "Python Programming Past Exam 2023",
-		Description:      &desc,
-		Subject:          &subject,
-		MaterialCategory: "past_exam",
-		MediaKey:         &mediaKey,
-		MediaName:        &mediaName,
-		MediaType:        &mediaType,
-		MediaSize:        &mediaSize,
-		Tags:             []string{"#python", "#past-exam", "programming", "PYTHON"},
+	req := dto.CreatePostRequest{
+		PostType:    "pdf",
+		Title:       "Python Programming Past Exam 2023",
+		Description: &desc,
+		Subject:     &subject,
+		Category:    "past_exam",
+		MediaKey:    &mediaKey,
+		MediaName:   &mediaName,
+		MediaType:   &mediaType,
+		MediaSize:   &mediaSize,
+		Tags:        []string{"#python", "#past-exam", "programming", "PYTHON"},
 	}
 
-	detail, err := svc.CreateMaterial(ctx, authorID, req)
+	detail, err := svc.CreatePost(ctx, authorID, req)
 	if err != nil {
-		t.Fatalf("unexpected error creating material: %v", err)
+		t.Fatalf("unexpected error creating post: %v", err)
 	}
 
 	if detail.Title != req.Title {
@@ -219,13 +219,13 @@ func TestCreateMaterial_Success(t *testing.T) {
 	if detail.PostType != model.PostTypePDF {
 		t.Errorf("expected post_type pdf, got %q", detail.PostType)
 	}
-	if detail.MaterialCategory != model.CategoryPastExam {
-		t.Errorf("expected category past_exam, got %q", detail.MaterialCategory)
+	if detail.Category != model.CategoryPastExam {
+		t.Errorf("expected category past_exam, got %q", detail.Category)
 	}
 	if detail.Status != model.StatusPublished {
 		t.Errorf("expected default status published, got %q", detail.Status)
 	}
-	if detail.MediaURL == "" || !strings.Contains(detail.MediaURL, "https://media.temaricom.com/learning/") {
+	if detail.MediaURL == "" || !strings.Contains(detail.MediaURL, "https://media.temaricom.com/posts/") {
 		t.Errorf("expected CDN media URL, got %q", detail.MediaURL)
 	}
 
@@ -235,22 +235,22 @@ func TestCreateMaterial_Success(t *testing.T) {
 	}
 }
 
-func TestCreateMaterial_LinkPost(t *testing.T) {
+func TestCreatePost_LinkPost(t *testing.T) {
 	svc, _ := setupTestService()
 	ctx := context.Background()
 	authorID := uuid.New()
 
 	extURL := "https://mit.edu/courses/python-intro"
-	req := dto.CreateLearningMaterialRequest{
-		PostType:         "link",
-		Title:            "MIT Python OpenCourseWare",
-		MaterialCategory: "video_lecture",
-		ExternalURL:      &extURL,
+	req := dto.CreatePostRequest{
+		PostType:    "link",
+		Title:       "MIT Python OpenCourseWare",
+		Category:    "video_lecture",
+		ExternalURL: &extURL,
 	}
 
-	detail, err := svc.CreateMaterial(ctx, authorID, req)
+	detail, err := svc.CreatePost(ctx, authorID, req)
 	if err != nil {
-		t.Fatalf("unexpected error creating link material: %v", err)
+		t.Fatalf("unexpected error creating link post: %v", err)
 	}
 
 	if detail.PostType != model.PostTypeLink {
@@ -264,93 +264,93 @@ func TestCreateMaterial_LinkPost(t *testing.T) {
 	}
 }
 
-func TestCreateMaterial_ValidationErrors(t *testing.T) {
+func TestCreatePost_ValidationErrors(t *testing.T) {
 	svc, _ := setupTestService()
 	ctx := context.Background()
 	authorID := uuid.New()
-	mediaKey := "learning/1/2.pdf"
+	mediaKey := "posts/1/2.pdf"
 
 	// Short title
-	_, err := svc.CreateMaterial(ctx, authorID, dto.CreateLearningMaterialRequest{
-		PostType:         "pdf",
-		Title:            "",
-		MaterialCategory: "lecture_note",
-		MediaKey:         &mediaKey,
+	_, err := svc.CreatePost(ctx, authorID, dto.CreatePostRequest{
+		PostType: "pdf",
+		Title:    "",
+		Category: "lecture_note",
+		MediaKey: &mediaKey,
 	})
 	if err == nil {
 		t.Error("expected error for empty title, got nil")
 	}
 
 	// Missing/invalid post type
-	_, err = svc.CreateMaterial(ctx, authorID, dto.CreateLearningMaterialRequest{
-		PostType:         "invalid_type",
-		Title:            "Valid Title",
-		MaterialCategory: "lecture_note",
+	_, err = svc.CreatePost(ctx, authorID, dto.CreatePostRequest{
+		PostType: "invalid_type",
+		Title:    "Valid Title",
+		Category: "lecture_note",
 	})
 	if err == nil {
 		t.Error("expected error for invalid post type, got nil")
 	}
 
 	// Missing/invalid category
-	_, err = svc.CreateMaterial(ctx, authorID, dto.CreateLearningMaterialRequest{
-		PostType:         "pdf",
-		Title:            "Valid Title",
-		MaterialCategory: "invalid_category",
+	_, err = svc.CreatePost(ctx, authorID, dto.CreatePostRequest{
+		PostType: "pdf",
+		Title:    "Valid Title",
+		Category: "invalid_category",
 	})
 	if err == nil {
 		t.Error("expected error for invalid category, got nil")
 	}
 
-	// Invalid post type
-	_, err = svc.CreateMaterial(ctx, authorID, dto.CreateLearningMaterialRequest{
-		PostType:         "invalid_type",
-		Title:            "Valid Title",
-		MaterialCategory: "lecture_note",
-		MediaKey:         &mediaKey,
+	// Invalid post type with media
+	_, err = svc.CreatePost(ctx, authorID, dto.CreatePostRequest{
+		PostType: "invalid_type",
+		Title:    "Valid Title",
+		Category: "lecture_note",
+		MediaKey: &mediaKey,
 	})
 	if err == nil {
 		t.Error("expected error for invalid post type, got nil")
 	}
 
-	// Invalid category
-	_, err = svc.CreateMaterial(ctx, authorID, dto.CreateLearningMaterialRequest{
-		PostType:         "pdf",
-		Title:            "Valid Title",
-		MaterialCategory: "invalid_cat",
-		MediaKey:         &mediaKey,
+	// Invalid category with media
+	_, err = svc.CreatePost(ctx, authorID, dto.CreatePostRequest{
+		PostType: "pdf",
+		Title:    "Valid Title",
+		Category: "invalid_cat",
+		MediaKey: &mediaKey,
 	})
 	if err == nil {
 		t.Error("expected error for invalid category, got nil")
 	}
 }
 
-func TestSearchMaterials(t *testing.T) {
+func TestSearchPosts(t *testing.T) {
 	svc, _ := setupTestService()
 	ctx := context.Background()
 	authorID := uuid.New()
 
 	pySubject := "Python"
 	calcSubject := "Calculus"
-	k1 := "learning/1/1.pdf"
-	k2 := "learning/1/2.docx"
+	k1 := "posts/1/1.pdf"
+	k2 := "posts/1/2.docx"
 
-	_, _ = svc.CreateMaterial(ctx, authorID, dto.CreateLearningMaterialRequest{
-		PostType:         "pdf",
-		Title:            "Python Past Exam 2023",
-		Subject:          &pySubject,
-		MaterialCategory: "past_exam",
-		MediaKey:         &k1,
+	_, _ = svc.CreatePost(ctx, authorID, dto.CreatePostRequest{
+		PostType: "pdf",
+		Title:    "Python Past Exam 2023",
+		Subject:  &pySubject,
+		Category: "past_exam",
+		MediaKey: &k1,
 	})
-	_, _ = svc.CreateMaterial(ctx, authorID, dto.CreateLearningMaterialRequest{
-		PostType:         "document",
-		Title:            "Calculus Integration Summary",
-		Subject:          &calcSubject,
-		MaterialCategory: "summary",
-		MediaKey:         &k2,
+	_, _ = svc.CreatePost(ctx, authorID, dto.CreatePostRequest{
+		PostType: "document",
+		Title:    "Calculus Integration Summary",
+		Subject:  &calcSubject,
+		Category: "summary",
+		MediaKey: &k2,
 	})
 
 	// Search for "python"
-	results, total, err := svc.ListMaterials(ctx, dto.ListLearningMaterialsFilter{Query: "python"}, nil)
+	results, total, err := svc.ListPosts(ctx, dto.ListPostsFilter{Query: "python"}, nil)
 	if err != nil {
 		t.Fatalf("unexpected search error: %v", err)
 	}
@@ -367,16 +367,16 @@ func TestInteractions_LikeAndBookmark(t *testing.T) {
 	ctx := context.Background()
 	authorID := uuid.New()
 	studentID := uuid.New()
-	mediaKey := "learning/1/manual.pdf"
+	mediaKey := "posts/1/manual.pdf"
 
-	item, err := svc.CreateMaterial(ctx, authorID, dto.CreateLearningMaterialRequest{
-		PostType:         "pdf",
-		Title:            "Data Structures Lab Manual",
-		MaterialCategory: "lab_manual",
-		MediaKey:         &mediaKey,
+	item, err := svc.CreatePost(ctx, authorID, dto.CreatePostRequest{
+		PostType: "pdf",
+		Title:    "Data Structures Lab Manual",
+		Category: "lab_manual",
+		MediaKey: &mediaKey,
 	})
 	if err != nil {
-		t.Fatalf("failed to create material: %v", err)
+		t.Fatalf("failed to create post: %v", err)
 	}
 
 	// 1. Toggle like ON
@@ -412,32 +412,32 @@ func TestUpdateAndDelete_Ownership(t *testing.T) {
 	ctx := context.Background()
 	ownerID := uuid.New()
 	intruderID := uuid.New()
-	mediaKey := "learning/1/sheet.pdf"
+	mediaKey := "posts/1/sheet.pdf"
 
-	item, _ := svc.CreateMaterial(ctx, ownerID, dto.CreateLearningMaterialRequest{
-		PostType:         "pdf",
-		Title:            "Physics Formula Sheet",
-		MaterialCategory: "summary",
-		MediaKey:         &mediaKey,
+	item, _ := svc.CreatePost(ctx, ownerID, dto.CreatePostRequest{
+		PostType: "pdf",
+		Title:    "Physics Formula Sheet",
+		Category: "summary",
+		MediaKey: &mediaKey,
 	})
 
 	// Non-owner update should fail
 	newTitle := "Hacked Title"
-	_, err := svc.UpdateMaterial(ctx, item.ID, intruderID, dto.UpdateLearningMaterialRequest{
+	_, err := svc.UpdatePost(ctx, item.ID, intruderID, dto.UpdatePostRequest{
 		Title: &newTitle,
 	})
 	if err == nil {
-		t.Error("expected error when intruder updates material, got nil")
+		t.Error("expected error when intruder updates post, got nil")
 	}
 
 	// Non-owner delete should fail
-	err = svc.DeleteMaterial(ctx, item.ID, intruderID)
+	err = svc.DeletePost(ctx, item.ID, intruderID)
 	if err == nil {
-		t.Error("expected error when intruder deletes material, got nil")
+		t.Error("expected error when intruder deletes post, got nil")
 	}
 
 	// Owner update should succeed
-	updated, err := svc.UpdateMaterial(ctx, item.ID, ownerID, dto.UpdateLearningMaterialRequest{
+	updated, err := svc.UpdatePost(ctx, item.ID, ownerID, dto.UpdatePostRequest{
 		Title: &newTitle,
 	})
 	if err != nil {
@@ -448,29 +448,29 @@ func TestUpdateAndDelete_Ownership(t *testing.T) {
 	}
 
 	// Owner delete should succeed
-	err = svc.DeleteMaterial(ctx, item.ID, ownerID)
+	err = svc.DeletePost(ctx, item.ID, ownerID)
 	if err != nil {
 		t.Fatalf("owner delete failed: %v", err)
 	}
 
 	// Confirm item is gone
-	_, err = svc.GetMaterial(ctx, item.ID, nil)
+	_, err = svc.GetPost(ctx, item.ID, nil)
 	if !errors.Is(err, repository.ErrNotFound) {
 		t.Errorf("expected ErrNotFound after deletion, got %v", err)
 	}
 }
 
-func TestCreateMaterial_WithoutFileNormalizesToNote(t *testing.T) {
+func TestCreatePost_WithoutFileNormalizesToNote(t *testing.T) {
 	svc, _ := setupTestService()
 	ctx := context.Background()
 	authorID := uuid.New()
 
 	desc := "Quick exam tip summary without attachments."
-	detail, err := svc.CreateMaterial(ctx, authorID, dto.CreateLearningMaterialRequest{
-		PostType:         "pdf",
-		Title:            "Linear Algebra Study Note",
-		Description:      &desc,
-		MaterialCategory: "other",
+	detail, err := svc.CreatePost(ctx, authorID, dto.CreatePostRequest{
+		PostType:    "pdf",
+		Title:       "Linear Algebra Study Note",
+		Description: &desc,
+		Category:    "other",
 	})
 	if err != nil {
 		t.Fatalf("unexpected error creating note without attachment: %v", err)
@@ -478,18 +478,18 @@ func TestCreateMaterial_WithoutFileNormalizesToNote(t *testing.T) {
 	if detail.PostType != model.PostTypeOther {
 		t.Errorf("expected post_type %q when no file is uploaded, got %q", model.PostTypeOther, detail.PostType)
 	}
-	if detail.MaterialCategory != model.CategoryLectureNote {
-		t.Errorf("expected category %q when no file is uploaded, got %q", model.CategoryLectureNote, detail.MaterialCategory)
+	if detail.Category != model.CategoryLectureNote {
+		t.Errorf("expected category %q when no file is uploaded, got %q", model.CategoryLectureNote, detail.Category)
 	}
 	if detail.MediaURL != "" {
 		t.Errorf("expected empty media_url when no file is uploaded, got %q", detail.MediaURL)
 	}
 
-	explicitSummary, err := svc.CreateMaterial(ctx, authorID, dto.CreateLearningMaterialRequest{
-		PostType:         "photo",
-		Title:            "Thermodynamics Quick Summary",
-		Description:      &desc,
-		MaterialCategory: "summary",
+	explicitSummary, err := svc.CreatePost(ctx, authorID, dto.CreatePostRequest{
+		PostType:    "photo",
+		Title:       "Thermodynamics Quick Summary",
+		Description: &desc,
+		Category:    "summary",
 	})
 	if err != nil {
 		t.Fatalf("unexpected error creating summary without attachment: %v", err)
@@ -497,8 +497,8 @@ func TestCreateMaterial_WithoutFileNormalizesToNote(t *testing.T) {
 	if explicitSummary.PostType != model.PostTypeOther {
 		t.Errorf("expected post_type %q for fileless photo request, got %q", model.PostTypeOther, explicitSummary.PostType)
 	}
-	if explicitSummary.MaterialCategory != model.CategorySummary {
-		t.Errorf("expected explicit category %q to be preserved, got %q", model.CategorySummary, explicitSummary.MaterialCategory)
+	if explicitSummary.Category != model.CategorySummary {
+		t.Errorf("expected explicit category %q to be preserved, got %q", model.CategorySummary, explicitSummary.Category)
 	}
 }
 
