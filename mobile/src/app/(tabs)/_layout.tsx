@@ -64,9 +64,9 @@ export default function TabsLayout() {
         }}
       />
 
-      {/* Hidden Learn Tab (Integrated directly into Home) */}
+      {/* Hidden Posts Tab (Integrated directly into Home) */}
       <Tabs.Screen
-        name="learn"
+        name="posts"
         options={{
           href: null,
         }}

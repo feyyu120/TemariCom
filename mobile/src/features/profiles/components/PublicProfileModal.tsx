@@ -25,19 +25,19 @@ import { resolveAvatarUrl } from '../utils/avatarUrl';
 import { AcademicInfoCards } from './AcademicInfoCards';
 import ProfileSkeleton from './ProfileSkeleton';
 import {
-  learningApiService,
-  learningQueryKeys,
-  LearningMaterial,
-  LearningMaterialCard,
-  LearningCardSkeleton,
-} from '@/features/learning';
+  Post,
+  PostCard,
+  PostCardSkeleton,
+  postApiService,
+  postQueryKeys,
+} from '@/features/post';
 import { chatApiService, Conversation, DirectChatModal } from '@/features/chat';
 
 interface PublicProfileModalProps {
   visible: boolean;
   userId: string | null;
   onClose: () => void;
-  onPostPress?: (material: LearningMaterial) => void;
+  onPostPress?: (post: Post) => void;
   onAuthRequired?: () => void;
 }
 
@@ -73,13 +73,13 @@ export const PublicProfileModal = memo(function PublicProfileModal({
 
   // 2. Fetch real user posts from backend (filtering by this user's ID)
   const {
-    data: userMaterials = [],
+    data: userPosts = [],
     isLoading: isPostsLoading,
     refetch: refetchPosts,
     isRefetching: isPostsRefetching,
   } = useQuery({
-    queryKey: userId ? learningQueryKeys.list({ userId }) : ['learning', 'list', 'none'],
-    queryFn: () => (userId ? learningApiService.getMaterials({ userId }) : []),
+    queryKey: userId ? postQueryKeys.list({ userId }) : ['post', 'list', 'none'],
+    queryFn: () => (userId ? postApiService.getPosts({ userId }) : []),
     enabled: Boolean(visible && userId),
     staleTime: 5 * 60 * 1000,
   });
@@ -535,19 +535,19 @@ export const PublicProfileModal = memo(function PublicProfileModal({
                     style={{ color: colors.textPrimary }}
                     className="text-sm font-bold tracking-wide"
                   >
-                    Posts ({userMaterials.length})
+                    Posts ({userPosts.length})
                   </Text>
                 </View>
               </View>
 
               {/* Posts Feed for this Student */}
               <View className="pt-1">
-                {isPostsLoading && userMaterials.length === 0 ? (
+                {isPostsLoading && userPosts.length === 0 ? (
                   <View className="py-4">
-                    <LearningCardSkeleton />
-                    <LearningCardSkeleton />
+                    <PostCardSkeleton />
+                    <PostCardSkeleton />
                   </View>
-                ) : userMaterials.length === 0 ? (
+                ) : userPosts.length === 0 ? (
                   <View className="py-12 items-center justify-center px-6">
                     <Ionicons
                       name="document-text-outline"
@@ -558,14 +558,14 @@ export const PublicProfileModal = memo(function PublicProfileModal({
                       style={{ color: colors.textSecondary }}
                       className="text-xs font-medium mt-2 text-center"
                     >
-                      This student hasn&apos;t published any study materials yet.
+                      This student hasn&apos;t published any posts yet.
                     </Text>
                   </View>
                 ) : (
-                  userMaterials.map((post) => (
-                    <LearningMaterialCard
+                  userPosts.map((post) => (
+                    <PostCard
                       key={post.id}
-                      material={post}
+                      post={post}
                       onPress={() => onPostPress?.(post)}
                       commentsCount={post.commentCount}
                     />

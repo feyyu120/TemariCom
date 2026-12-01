@@ -3,7 +3,7 @@ import { TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme';
 
-interface LearningSearchBarProps {
+interface PostSearchBarProps {
   value: string;
   onChangeText: (text: string) => void;
   onClear?: () => void;
@@ -11,13 +11,13 @@ interface LearningSearchBarProps {
   placeholder?: string;
 }
 
-export function LearningSearchBar({
+export function PostSearchBar({
   value,
   onChangeText,
   onClear,
   onSubmit,
   placeholder = 'Search notes, PDFs, videos, books...',
-}: LearningSearchBarProps) {
+}: PostSearchBarProps) {
   const { colors } = useTheme();
 
   return (

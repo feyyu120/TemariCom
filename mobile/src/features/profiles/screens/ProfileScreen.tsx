@@ -18,15 +18,15 @@ import { useAuth } from '@/features/auth/context/AuthContext';
 import { PremiumModal } from '@/components/common/PremiumModal';
 import { TikTokCommentsModal } from '@/features/home';
 import {
-  LearningCardSkeleton,
-  LearningDetailModal,
-  LearningMaterial,
-  LearningMaterialCard,
-  learningApiService,
-  learningQueryKeys,
+  Post,
+  PostCard,
+  PostCardSkeleton,
+  PostDetailModal,
+  postApiService,
+  postQueryKeys,
   useToggleBookmark,
   useToggleLike,
-} from '@/features/learning';
+} from '@/features/post';
 import {
   AcademicInfoCards,
   EditProfileModal,
@@ -74,10 +74,10 @@ export default function ProfileScreen() {
   const [authModalVisible, setAuthModalVisible] = useState(false);
   const [premiumModalVisible, setPremiumModalVisible] = useState(false);
 
-  // Material Interaction States
-  const [selectedMaterial, setSelectedMaterial] = useState<LearningMaterial | null>(null);
+  // Post Interaction States
+  const [selectedPost, setSelectedPost] = useState<Post | null>(null);
   const [isDetailModalVisible, setIsDetailModalVisible] = useState(false);
-  const [commentsMaterial, setCommentsMaterial] = useState<LearningMaterial | null>(null);
+  const [commentsPost, setCommentsPost] = useState<Post | null>(null);
   const [isCommentsVisible, setIsCommentsVisible] = useState(false);
   const [publicProfileAuthorId, setPublicProfileAuthorId] = useState<string | null>(null);
   const [isPublicProfileVisible, setIsPublicProfileVisible] = useState(false);
@@ -111,8 +111,8 @@ export default function ProfileScreen() {
     isLoading: isMyPostsLoading,
     refetch: refetchMyPosts,
   } = useQuery({
-    queryKey: user?.id ? learningQueryKeys.list({ userId: user.id }) : ['learning', 'list', 'my_posts'],
-    queryFn: () => (user?.id ? learningApiService.getMaterials({ userId: user.id }) : []),
+    queryKey: user?.id ? postQueryKeys.list({ userId: user.id }) : ['post', 'list', 'my_posts'],
+    queryFn: () => (user?.id ? postApiService.getPosts({ userId: user.id }) : []),
     enabled: Boolean(isAuthenticated && user?.id && activeTab === 'posts'),
     staleTime: 5 * 60 * 1000,
     refetchOnMount: false,
@@ -125,15 +125,15 @@ export default function ProfileScreen() {
     isLoading: isSavedLoading,
     refetch: refetchSaved,
   } = useQuery({
-    queryKey: ['learning', 'list', 'saved', user?.id],
-    queryFn: () => learningApiService.getMaterials({ bookmarkedOnly: true }),
+    queryKey: ['post', 'list', 'saved', user?.id],
+    queryFn: () => postApiService.getPosts({ bookmarkedOnly: true }),
     enabled: Boolean(isAuthenticated && user?.id && activeTab === 'saved'),
     staleTime: 5 * 60 * 1000,
     refetchOnMount: false,
     refetchOnWindowFocus: false,
   });
 
-  // Material Mutations
+  // Post Mutations
   const toggleLikeMutation = useToggleLike();
   const toggleBookmarkMutation = useToggleBookmark();
 
@@ -346,21 +346,21 @@ export default function ProfileScreen() {
               savedCount={savedPosts.length}
             />
 
-            {/* 5. Tab Content: Real Posts vs Real Saved Materials */}
+            {/* 5. Tab Content: Real Posts vs Real Saved Posts */}
             {activeTab === 'posts' ? (
               isMyPostsLoading && myPosts.length === 0 ? (
                 <View className="py-4">
-                  <LearningCardSkeleton />
-                  <LearningCardSkeleton />
+                  <PostCardSkeleton />
+                  <PostCardSkeleton />
                 </View>
               ) : myPosts.length > 0 ? (
                 <View className="pt-3">
                   {myPosts.map((post) => (
-                    <LearningMaterialCard
+                    <PostCard
                       key={post.id}
-                      material={post}
+                      post={post}
                       onPress={() => {
-                        setSelectedMaterial(post);
+                        setSelectedPost(post);
                         setIsDetailModalVisible(true);
                       }}
                       onAuthorPress={() => {
@@ -369,7 +369,7 @@ export default function ProfileScreen() {
                       onLikePress={() => toggleLikeMutation.mutate(post.id)}
                       onBookmarkPress={() => toggleBookmarkMutation.mutate(post.id)}
                       onCommentsPress={() => {
-                        setCommentsMaterial(post);
+                        setCommentsPost(post);
                         setIsCommentsVisible(true);
                       }}
                       commentsCount={post.commentCount}
@@ -404,20 +404,20 @@ export default function ProfileScreen() {
                 </View>
               )
             ) : (
-              /* Saved Materials Tab */
+              /* Saved Posts Tab */
               isSavedLoading && savedPosts.length === 0 ? (
                 <View className="py-4">
-                  <LearningCardSkeleton />
-                  <LearningCardSkeleton />
+                  <PostCardSkeleton />
+                  <PostCardSkeleton />
                 </View>
               ) : savedPosts.length > 0 ? (
                 <View className="pt-3">
                   {savedPosts.map((post) => (
-                    <LearningMaterialCard
+                    <PostCard
                       key={post.id}
-                      material={post}
+                      post={post}
                       onPress={() => {
-                        setSelectedMaterial(post);
+                        setSelectedPost(post);
                         setIsDetailModalVisible(true);
                       }}
                       onAuthorPress={(authorId) => {
@@ -429,7 +429,7 @@ export default function ProfileScreen() {
                       onLikePress={() => toggleLikeMutation.mutate(post.id)}
                       onBookmarkPress={() => toggleBookmarkMutation.mutate(post.id)}
                       onCommentsPress={() => {
-                        setCommentsMaterial(post);
+                        setCommentsPost(post);
                         setIsCommentsVisible(true);
                       }}
                       commentsCount={post.commentCount}
@@ -467,19 +467,19 @@ export default function ProfileScreen() {
         )}
 
         {/* ================= MODALS ================= */}
-        {/* Learning Detail Modal */}
-        <LearningDetailModal
+        {/* Post Detail Modal */}
+        <PostDetailModal
           visible={isDetailModalVisible}
-          material={selectedMaterial}
+          post={selectedPost}
           onClose={() => {
             setIsDetailModalVisible(false);
-            setSelectedMaterial(null);
+            setSelectedPost(null);
           }}
           onToggleLike={() => {
-            if (selectedMaterial) toggleLikeMutation.mutate(selectedMaterial.id);
+            if (selectedPost) toggleLikeMutation.mutate(selectedPost.id);
           }}
           onToggleBookmark={() => {
-            if (selectedMaterial) toggleBookmarkMutation.mutate(selectedMaterial.id);
+            if (selectedPost) toggleBookmarkMutation.mutate(selectedPost.id);
           }}
         />
 
@@ -488,11 +488,11 @@ export default function ProfileScreen() {
           visible={isCommentsVisible}
           onClose={() => {
             setIsCommentsVisible(false);
-            setCommentsMaterial(null);
+            setCommentsPost(null);
           }}
-          postId={commentsMaterial?.id || null}
-          postTitleOrAuthor={commentsMaterial?.title}
-          totalCommentsCount={commentsMaterial?.commentCount || 0}
+          postId={commentsPost?.id || null}
+          postTitleOrAuthor={commentsPost?.title}
+          totalCommentsCount={commentsPost?.commentCount || 0}
         />
 
         {/* Public Profile Modal (when tapping other author's avatar in Saved items) */}

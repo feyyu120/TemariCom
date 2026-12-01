@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { Skeleton, SkeletonCircle, SkeletonText } from '@/components/common';
 import { useTheme } from '@/theme';
 
-export function LearningCardSkeleton() {
+export function PostCardSkeleton() {
   const { colors } = useTheme();
 
   return (

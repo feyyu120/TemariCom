@@ -10,7 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useVideoPlayer, VideoPlayer, VideoView } from 'expo-video';
 
-interface LearningVideoPlayerModalProps {
+interface PostVideoPlayerModalProps {
   visible: boolean;
   videoUrl: string | null;
   title: string;
@@ -18,13 +18,13 @@ interface LearningVideoPlayerModalProps {
   onClose: () => void;
 }
 
-export function LearningVideoPlayerModal({
+export function PostVideoPlayerModal({
   visible,
   videoUrl,
   title,
   authorName,
   onClose,
-}: LearningVideoPlayerModalProps) {
+}: PostVideoPlayerModalProps) {
   const insets = useSafeAreaInsets();
   const [isPlaying, setIsPlaying] = useState(true);
 

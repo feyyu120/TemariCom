@@ -5,8 +5,8 @@ import {
   PaginatedCommentsData,
   PostCommentItem,
 } from '../types';
-import { learningApiService } from '@/features/learning/services/learningApiService';
-import { LearningComment } from '@/features/learning/types';
+import { postApiService } from '@/features/post/services/postApiService';
+import { PostComment } from '@/features/post/types';
 
 export const MOCK_ANNOUNCEMENTS: Announcement[] = [
   {
@@ -93,11 +93,11 @@ export const MOCK_COMMENTS: Record<string, PostCommentItem[]> = {};
 
 const localCommentStore: Record<string, PostCommentItem[]> = {};
 
-function mapLearningCommentToPostComment(c: LearningComment): PostCommentItem {
+function mapFeedCommentToPostComment(c: PostComment): PostCommentItem {
   const name = c.author?.fullName || (c.author?.username ? `@${c.author.username}` : 'Student');
   return {
     id: c.id,
-    postId: c.materialId,
+    postId: c.postId,
     userId: c.userId,
     parentId: c.parentId || null,
     content: c.content,
@@ -152,10 +152,10 @@ export const homeService = {
 
   async fetchComments(postId: string, cursor?: string, limit: number = 50): Promise<PaginatedCommentsData> {
     try {
-      const comments = await learningApiService.getComments(postId, 1, limit);
+      const comments = await postApiService.getComments(postId, 1, limit);
       if (Array.isArray(comments)) {
         return {
-          items: comments.map(mapLearningCommentToPostComment),
+          items: comments.map(mapFeedCommentToPostComment),
           nextCursor: '',
           hasMore: false,
         };
@@ -178,13 +178,13 @@ export const homeService = {
     parentId?: string,
     authorUser?: { id: string; fullName: string; username: string; avatarUrl?: string }
   ): Promise<PostCommentItem> {
-    const c = await learningApiService.createComment(postId, content, authorUser, parentId);
-    return mapLearningCommentToPostComment(c);
+    const c = await postApiService.createComment(postId, content, authorUser, parentId);
+    return mapFeedCommentToPostComment(c);
   },
 
   async toggleCommentLike(commentId: string, currentLiked: boolean): Promise<{ isLiked: boolean; newCountDelta: number }> {
     try {
-      const res = await learningApiService.toggleCommentLike(commentId);
+      const res = await postApiService.toggleCommentLike(commentId);
       return {
         isLiked: res.active,
         newCountDelta: res.active ? 1 : -1,

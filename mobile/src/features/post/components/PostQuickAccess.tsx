@@ -2,18 +2,18 @@ import React from 'react';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme';
-import { QUICK_ACCESS_ITEMS } from '../data/mockLearningData';
+import { QUICK_ACCESS_ITEMS } from '../data/mockPostData';
 import { QuickActionItem } from '../types';
 
-interface LearningQuickAccessProps {
+interface PostQuickAccessProps {
   onActionPress: (action: QuickActionItem['action']) => void;
   activeAction?: string;
 }
 
-export function LearningQuickAccess({
+export function PostQuickAccess({
   onActionPress,
   activeAction,
-}: LearningQuickAccessProps) {
+}: PostQuickAccessProps) {
   const { colors } = useTheme();
 
   return (

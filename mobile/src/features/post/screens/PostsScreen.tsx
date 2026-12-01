@@ -19,35 +19,35 @@ import {
   AnnouncementsCarousel,
   AnnouncementsModal,
   FeedHeader,
-  MaterialFilterType,
   MOCK_ANNOUNCEMENTS,
+  PostFilterType,
   SearchScreen,
   TikTokCommentsModal,
 } from '@/features/home';
 import { useTheme } from '@/theme';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  LearningMaterial,
-  ListLearningMaterialsFilter,
+  ListPostsFilter,
+  Post,
 } from '../types';
 import {
-  learningQueryKeys,
-  useLearningMaterials,
+  postQueryKeys,
+  usePosts,
   useToggleBookmark,
   useToggleLike,
-} from '../hooks/useLearning';
-import { LearningMaterialCard } from '../components/LearningMaterialCard';
-import { LearningCardSkeleton } from '../components/LearningCardSkeleton';
-import { LearningDetailModal } from '../components/LearningDetailModal';
-import { LearningVideoPlayerModal } from '../components/LearningVideoPlayerModal';
+} from '../hooks/usePosts';
+import { PostCard } from '../components/PostCard';
+import { PostCardSkeleton } from '../components/PostCardSkeleton';
+import { PostDetailModal } from '../components/PostDetailModal';
+import { PostVideoPlayerModal } from '../components/PostVideoPlayerModal';
 
-export function LearningScreen() {
+export function PostsScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { colors, isDark } = useTheme();
   const { isAuthenticated, user } = useAuth();
   const { unreadCount: notificationUnreadCount } = useNotifications();
-  const flatListRef = useRef<FlatList<LearningMaterial>>(null);
+  const flatListRef = useRef<FlatList<Post>>(null);
 
   // Announcements State
   const [announcements] = useState<Announcement[]>(MOCK_ANNOUNCEMENTS);
@@ -58,18 +58,18 @@ export function LearningScreen() {
   const [isSearchVisible, setIsSearchVisible] = useState(false);
 
   // Dropdown Filter State: 'All' | 'Photos' | 'PDFs' | 'Videos' (Default: 'All')
-  const [activeFilter, setActiveFilter] = useState<MaterialFilterType>('All');
+  const [activeFilter, setActiveFilter] = useState<PostFilterType>('All');
 
   // Modals state
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [selectedMaterial, setSelectedMaterial] = useState<LearningMaterial | null>(null);
+  const [selectedPost, setSelectedPost] = useState<Post | null>(null);
   const [isDetailModalVisible, setIsDetailModalVisible] = useState(false);
   const [isVideoPlayerVisible, setIsVideoPlayerVisible] = useState(false);
   const [videoPlayerUrl, setVideoPlayerUrl] = useState('');
   const [videoPlayerTitle, setVideoPlayerTitle] = useState('');
   const [videoPlayerAuthor, setVideoPlayerAuthor] = useState('');
-  const [activeCommentMaterialId, setActiveCommentMaterialId] = useState<string | null>(null);
-  const [activeCommentMaterialTitle, setActiveCommentMaterialTitle] = useState<string>('');
+  const [activeCommentPostId, setActiveCommentPostId] = useState<string | null>(null);
+  const [activeCommentPostTitle, setActiveCommentPostTitle] = useState<string>('');
   const [activeCommentCount, setActiveCommentCount] = useState<number>(0);
 
   // Public Profile Modal state
@@ -87,17 +87,17 @@ export function LearningScreen() {
     setIsPublicProfileVisible(true);
   };
 
-  const handlePlayVideo = (material: LearningMaterial) => {
-    const streamUrl = material.mediaUrl || material.externalUrl || '';
+  const handlePlayVideo = (post: Post) => {
+    const streamUrl = post.mediaUrl || post.externalUrl || '';
     setVideoPlayerUrl(streamUrl);
-    setVideoPlayerTitle(material.title);
-    setVideoPlayerAuthor(material.author?.fullName || material.author?.username || '');
+    setVideoPlayerTitle(post.title);
+    setVideoPlayerAuthor(post.author?.fullName || post.author?.username || '');
     setIsVideoPlayerVisible(true);
   };
 
   // Map Dropdown Selection to Backend Query PostType
-  const filter = useMemo<ListLearningMaterialsFilter>(() => {
-    const f: ListLearningMaterialsFilter = {};
+  const filter = useMemo<ListPostsFilter>(() => {
+    const f: ListPostsFilter = {};
     if (activeFilter === 'Photos') {
       f.postType = 'photo';
     } else if (activeFilter === 'PDFs') {
@@ -109,7 +109,7 @@ export function LearningScreen() {
   }, [activeFilter]);
 
   // Backend Data Fetching via React Query hook
-  const { materials, isLoading, isFetching, isRefetching, refetch } = useLearningMaterials(filter);
+  const { posts, isLoading, isFetching, isRefetching, refetch } = usePosts(filter);
 
   // Mutations
   const toggleLikeMutation = useToggleLike();
@@ -131,8 +131,8 @@ export function LearningScreen() {
     }
   }, [activeFilter, isRefetching, isFetching, refetch]);
 
-  const handleOpenDetail = (material: LearningMaterial) => {
-    setSelectedMaterial(material);
+  const handleOpenDetail = (post: Post) => {
+    setSelectedPost(post);
     setIsDetailModalVisible(true);
   };
 
@@ -143,8 +143,8 @@ export function LearningScreen() {
     }
 
     toggleLikeMutation.mutate(id);
-    if (selectedMaterial && selectedMaterial.id === id) {
-      setSelectedMaterial((prev) =>
+    if (selectedPost && selectedPost.id === id) {
+      setSelectedPost((prev) =>
         prev
           ? {
               ...prev,
@@ -163,8 +163,8 @@ export function LearningScreen() {
     }
 
     toggleBookmarkMutation.mutate(id);
-    if (selectedMaterial && selectedMaterial.id === id) {
-      setSelectedMaterial((prev) =>
+    if (selectedPost && selectedPost.id === id) {
+      setSelectedPost((prev) =>
         prev
           ? {
               ...prev,
@@ -176,7 +176,7 @@ export function LearningScreen() {
     }
   };
 
-  const showCardSkeletons = isLoading && materials.length === 0;
+  const showCardSkeletons = isLoading && posts.length === 0;
 
   return (
     <ScreenContainer activeItem="Home">
@@ -196,7 +196,7 @@ export function LearningScreen() {
         {/* Posts Feed FlatList */}
         <FlatList
           ref={flatListRef}
-          data={showCardSkeletons ? [] : materials}
+          data={showCardSkeletons ? [] : posts}
           keyExtractor={(item) => item.id}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: 80 }}
@@ -232,16 +232,16 @@ export function LearningScreen() {
               {/* Skeletons while loading */}
               {showCardSkeletons && (
                 <View className="pt-1">
-                  <LearningCardSkeleton />
-                  <LearningCardSkeleton />
-                  <LearningCardSkeleton />
+                  <PostCardSkeleton />
+                  <PostCardSkeleton />
+                  <PostCardSkeleton />
                 </View>
               )}
             </View>
           }
           renderItem={({ item }) => (
-            <LearningMaterialCard
-              material={item}
+            <PostCard
+              post={item}
               commentsCount={item.commentCount}
               onPress={() => handleOpenDetail(item)}
               onAuthorPress={handleAuthorPress}
@@ -249,8 +249,8 @@ export function LearningScreen() {
               onBookmarkPress={() => handleToggleBookmark(item.id)}
               onAuthRequired={() => setIsAuthModalOpen(true)}
               onCommentsPress={() => {
-                setActiveCommentMaterialId(item.id);
-                setActiveCommentMaterialTitle(item.title);
+                setActiveCommentPostId(item.id);
+                setActiveCommentPostTitle(item.title);
                 setActiveCommentCount(item.commentCount || 0);
               }}
             />
@@ -289,9 +289,9 @@ export function LearningScreen() {
         <SearchScreen
           visible={isSearchVisible}
           onClose={() => setIsSearchVisible(false)}
-          onSelectMaterial={(material) => {
+          onSelectFeedPost={(post) => {
             setIsSearchVisible(false);
-            setSelectedMaterial(material);
+            setSelectedPost(post);
             setIsDetailModalVisible(true);
           }}
         />
@@ -304,27 +304,27 @@ export function LearningScreen() {
         />
 
         {/* Detailed Modal Bottom Sheet */}
-        <LearningDetailModal
+        <PostDetailModal
           visible={isDetailModalVisible}
-          material={selectedMaterial}
+          post={selectedPost}
           onClose={() => {
             setIsDetailModalVisible(false);
-            setSelectedMaterial(null);
+            setSelectedPost(null);
           }}
           onToggleLike={() => {
-            if (selectedMaterial) handleToggleLike(selectedMaterial.id);
+            if (selectedPost) handleToggleLike(selectedPost.id);
           }}
           onToggleBookmark={() => {
-            if (selectedMaterial) handleToggleBookmark(selectedMaterial.id);
+            if (selectedPost) handleToggleBookmark(selectedPost.id);
           }}
-          onPlayVideo={(mat) => {
-            handlePlayVideo(mat);
+          onPlayVideo={(p) => {
+            handlePlayVideo(p);
           }}
           onAuthRequired={() => setIsAuthModalOpen(true)}
         />
 
         {/* In-App Video Player Modal */}
-        <LearningVideoPlayerModal
+        <PostVideoPlayerModal
           visible={isVideoPlayerVisible}
           videoUrl={videoPlayerUrl}
           title={videoPlayerTitle}
@@ -348,29 +348,29 @@ export function LearningScreen() {
           }}
         />
 
-        {/* TikTok Style Comments Modal for Posts / Learning Materials */}
+        {/* TikTok Style Comments Modal for Posts */}
         <TikTokCommentsModal
-          visible={Boolean(activeCommentMaterialId)}
-          onClose={() => setActiveCommentMaterialId(null)}
-          postId={activeCommentMaterialId}
-          postTitleOrAuthor={activeCommentMaterialTitle}
+          visible={Boolean(activeCommentPostId)}
+          onClose={() => setActiveCommentPostId(null)}
+          postId={activeCommentPostId}
+          postTitleOrAuthor={activeCommentPostTitle}
           totalCommentsCount={activeCommentCount}
           onAuthRequired={() => setIsAuthModalOpen(true)}
-          onCommentAdded={(commentMaterialId) => {
+          onCommentAdded={(commentPostId) => {
             setActiveCommentCount((prev) => prev + 1);
-            queryClient.setQueriesData<LearningMaterial[]>(
-              { queryKey: learningQueryKeys.lists() },
+            queryClient.setQueriesData<Post[]>(
+              { queryKey: postQueryKeys.lists() },
               (old) => {
                 if (!old) return old;
                 return old.map((m) =>
-                  m.id === commentMaterialId
+                  m.id === commentPostId
                     ? { ...m, commentCount: (m.commentCount || 0) + 1 }
                     : m
                 );
               }
             );
-            if (selectedMaterial && selectedMaterial.id === commentMaterialId) {
-              setSelectedMaterial((prev) =>
+            if (selectedPost && selectedPost.id === commentPostId) {
+              setSelectedPost((prev) =>
                 prev ? { ...prev, commentCount: (prev.commentCount || 0) + 1 } : prev
               );
             }
@@ -385,8 +385,8 @@ export function LearningScreen() {
             setIsPublicProfileVisible(false);
             setSelectedAuthorId(null);
           }}
-          onPostPress={(material) => {
-            setSelectedMaterial(material);
+          onPostPress={(post) => {
+            setSelectedPost(post);
             setIsDetailModalVisible(true);
           }}
           onAuthRequired={() => setIsAuthModalOpen(true)}
@@ -396,4 +396,4 @@ export function LearningScreen() {
   );
 }
 
-export default LearningScreen;
+export default PostsScreen;

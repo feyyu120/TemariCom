@@ -5,18 +5,18 @@ import {
   syncConnectionCaches,
 } from '@/features/profiles/hooks/useProfile';
 import { profileService } from '@/features/profiles/services/profileService';
-import { learningApiService } from '@/features/learning/services/learningApiService';
-import { LearningMaterial, ListLearningMaterialsFilter } from '@/features/learning/types';
+import { postApiService } from '@/features/post/services/postApiService';
+import { ListPostsFilter, Post } from '@/features/post/types';
 
-export const learningQueryKeys = {
-  all: ['learning'] as const,
-  lists: () => [...learningQueryKeys.all, 'list'] as const,
-  list: (filter: ListLearningMaterialsFilter = {}) => [
-    ...learningQueryKeys.lists(),
+export const postQueryKeys = {
+  all: ['post'] as const,
+  lists: () => [...postQueryKeys.all, 'list'] as const,
+  list: (filter: ListPostsFilter = {}) => [
+    ...postQueryKeys.lists(),
     {
       query: filter.query?.trim() || '',
       postType: filter.postType || 'all',
-      materialCategory: filter.materialCategory || 'all',
+      category: filter.category || 'all',
       subject: filter.subject || 'all',
       studyLevel: filter.studyLevel || 'all',
       institutionId: filter.institutionId ?? null,
@@ -29,27 +29,27 @@ export const learningQueryKeys = {
       limit: filter.limit ?? 50,
     },
   ] as const,
-  detail: (id: string) => [...learningQueryKeys.all, 'detail', id] as const,
+  detail: (id: string) => [...postQueryKeys.all, 'detail', id] as const,
   authorConnection: (authorId: string) =>
-    [...learningQueryKeys.all, 'author-connection', authorId] as const,
+    [...postQueryKeys.all, 'author-connection', authorId] as const,
 };
 
 /**
- * Hook to retrieve learning materials with TanStack Query caching.
+ * Hook to retrieve posts with TanStack Query caching.
  */
-export function useLearningMaterials(filter: ListLearningMaterialsFilter = {}) {
+export function usePosts(filter: ListPostsFilter = {}) {
   const queryClient = useQueryClient();
-  const queryKey = learningQueryKeys.list(filter);
+  const queryKey = postQueryKeys.list(filter);
 
-  const query = useQuery<LearningMaterial[]>({
+  const query = useQuery<Post[]>({
     queryKey,
     queryFn: async () => {
-      const items = await learningApiService.getMaterials(filter);
+      const items = await postApiService.getPosts(filter);
       items.forEach((m) => {
         const authorId = m.author?.id || m.userId;
         if (authorId && m.connectionStatus) {
           queryClient.setQueryData(
-            learningQueryKeys.authorConnection(authorId),
+            postQueryKeys.authorConnection(authorId),
             m.connectionStatus
           );
         }
@@ -63,7 +63,7 @@ export function useLearningMaterials(filter: ListLearningMaterialsFilter = {}) {
   });
 
   return {
-    materials: query.data ?? [],
+    posts: query.data ?? [],
     isLoading: query.isLoading,
     isFetching: query.isFetching,
     isRefetching: query.isRefetching,
@@ -79,18 +79,18 @@ export function useToggleLike() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (id: string) => learningApiService.toggleLike(id),
+    mutationFn: (id: string) => postApiService.toggleLike(id),
     onMutate: async (id: string) => {
-      await queryClient.cancelQueries({ queryKey: learningQueryKeys.lists() });
+      await queryClient.cancelQueries({ queryKey: postQueryKeys.lists() });
 
       // Optimistically update all matching queries in the cache
-      const queries = queryClient.getQueriesData<LearningMaterial[]>({
-        queryKey: learningQueryKeys.lists(),
+      const queries = queryClient.getQueriesData<Post[]>({
+        queryKey: postQueryKeys.lists(),
       });
 
       queries.forEach(([key, oldData]) => {
         if (!oldData) return;
-        queryClient.setQueryData<LearningMaterial[]>(
+        queryClient.setQueryData<Post[]>(
           key,
           oldData.map((item) => {
             if (item.id === id) {
@@ -118,12 +118,12 @@ export function useToggleLike() {
     },
     onSuccess: (data, id) => {
       // Reconcile server response directly into cache without invalidating/refreshing
-      const queries = queryClient.getQueriesData<LearningMaterial[]>({
-        queryKey: learningQueryKeys.lists(),
+      const queries = queryClient.getQueriesData<Post[]>({
+        queryKey: postQueryKeys.lists(),
       });
       queries.forEach(([key, oldData]) => {
         if (!oldData) return;
-        queryClient.setQueryData<LearningMaterial[]>(
+        queryClient.setQueryData<Post[]>(
           key,
           oldData.map((item) => {
             if (item.id === id) {
@@ -148,17 +148,17 @@ export function useToggleBookmark() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (id: string) => learningApiService.toggleBookmark(id),
+    mutationFn: (id: string) => postApiService.toggleBookmark(id),
     onMutate: async (id: string) => {
-      await queryClient.cancelQueries({ queryKey: learningQueryKeys.lists() });
+      await queryClient.cancelQueries({ queryKey: postQueryKeys.lists() });
 
-      const queries = queryClient.getQueriesData<LearningMaterial[]>({
-        queryKey: learningQueryKeys.lists(),
+      const queries = queryClient.getQueriesData<Post[]>({
+        queryKey: postQueryKeys.lists(),
       });
 
       queries.forEach(([key, oldData]) => {
         if (!oldData) return;
-        queryClient.setQueryData<LearningMaterial[]>(
+        queryClient.setQueryData<Post[]>(
           key,
           oldData.map((item) => {
             if (item.id === id) {
@@ -187,12 +187,12 @@ export function useToggleBookmark() {
     },
     onSuccess: (data, id) => {
       // Reconcile server response directly into cache without invalidating/refreshing
-      const queries = queryClient.getQueriesData<LearningMaterial[]>({
-        queryKey: learningQueryKeys.lists(),
+      const queries = queryClient.getQueriesData<Post[]>({
+        queryKey: postQueryKeys.lists(),
       });
       queries.forEach(([key, oldData]) => {
         if (!oldData) return;
-        queryClient.setQueryData<LearningMaterial[]>(
+        queryClient.setQueryData<Post[]>(
           key,
           oldData.map((item) => {
             if (item.id === id) {
@@ -211,19 +211,19 @@ export function useToggleBookmark() {
 }
 
 /**
- * Hook for creating/uploading new learning materials.
+ * Hook for creating/uploading new posts.
  */
-export function useCreateLearningMaterial() {
+export function useCreatePost() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (payload: any) => learningApiService.createMaterial(payload),
+    mutationFn: (payload: any) => postApiService.createPost(payload),
     onSuccess: () => {
-      // Refresh active learning feeds
-      queryClient.invalidateQueries({ queryKey: learningQueryKeys.lists() });
+      // Refresh active post feeds
+      queryClient.invalidateQueries({ queryKey: postQueryKeys.lists() });
       // Ensure user's profile posts list refreshes even if ProfileScreen is inactive/unmounted
       queryClient.invalidateQueries({
-        queryKey: learningQueryKeys.lists(),
+        queryKey: postQueryKeys.lists(),
         predicate: (query) => {
           const third = query.queryKey[2];
           return Boolean(
@@ -247,9 +247,9 @@ export function useCreateLearningMaterial() {
 
 /**
  * Coordinates mutual connection actions (Connect / Cancel Request / Accept / Remove Friend)
- * from material cards/modals and keeps learning feeds + profile caches synchronized.
+ * from post cards/modals and keeps post feeds + profile caches synchronized.
  */
-export function useMaterialConnectionAction() {
+export function usePostConnectionAction() {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -293,4 +293,3 @@ export function useMaterialConnectionAction() {
     },
   });
 }
-

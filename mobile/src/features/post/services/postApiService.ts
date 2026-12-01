@@ -3,22 +3,22 @@ import { ENDPOINTS } from '@/services/api/endpoints';
 import { normalizeConnectionStatus } from '@/features/profiles/services/profileService';
 import { uploadToPresignedUrl } from '@/services/storage/imageUploadService';
 import {
-  LearningMaterial,
-  LearningComment,
-  ListLearningMaterialsFilter,
+  ListPostsFilter,
+  Post,
+  PostComment,
 } from '../types';
-import { MOCK_LEARNING_MATERIALS } from '../data/mockLearningData';
+import { MOCK_POST_ITEMS } from '../data/mockPostData';
 
 /**
- * Transforms backend snake_case response into frontend LearningMaterial model.
+ * Transforms backend snake_case response into frontend Post model.
  */
-function mapBackendMaterial(item: any): LearningMaterial {
+function mapBackendPost(item: any): Post {
   const mediaKey = item.media_key || item.mediaKey;
   const mediaUrl = item.media_url || item.mediaUrl || '';
   const thumbnailUrl = item.thumbnail_url || item.thumbnailUrl;
   const externalUrl = item.external_url || item.externalUrl;
   const rawPostType = item.post_type || item.postType || 'other';
-  const rawCategory = item.material_category || item.materialCategory || 'other';
+  const rawCategory = item.category || 'other';
   const hasMediaSource = Boolean(
     mediaUrl?.trim() || mediaKey?.trim() || thumbnailUrl?.trim() || externalUrl?.trim()
   );
@@ -30,7 +30,7 @@ function mapBackendMaterial(item: any): LearningMaterial {
     title: item.title || '',
     description: item.description || '',
     subject: item.subject || '',
-    materialCategory: !hasMediaSource && rawCategory === 'other' ? 'lecture_note' : rawCategory,
+    category: !hasMediaSource && rawCategory === 'other' ? 'lecture_note' : rawCategory,
     studyLevel: item.study_level || item.studyLevel,
     institutionId: item.institution_id || item.institutionId,
     institutionName: item.institution_name || item.institutionName,
@@ -73,10 +73,10 @@ function mapBackendMaterial(item: any): LearningMaterial {
   };
 }
 
-function mapBackendComment(item: any): LearningComment {
+function mapBackendComment(item: any): PostComment {
   return {
     id: String(item.id),
-    materialId: String(item.material_id || item.materialId || ''),
+    postId: String(item.post_id || item.postId || ''),
     userId: String(item.user_id || item.userId || ''),
     parentId: item.parent_id || item.parentId,
     content: item.content || '',
@@ -99,19 +99,19 @@ function mapBackendComment(item: any): LearningComment {
 const localLikes = new Set<string>();
 const localBookmarks = new Set<string>();
 const localFollows = new Set<string>();
-const localComments: Record<string, LearningComment[]> = {};
+const localComments: Record<string, PostComment[]> = {};
 
-export const learningApiService = {
+export const postApiService = {
   /**
-   * Retrieves materials with support for search, category filter, sorting and pagination.
+   * Retrieves posts with support for search, category filter, sorting and pagination.
    * Gracefully falls back to rich mock data if backend is offline or empty.
    */
-  async getMaterials(filter: ListLearningMaterialsFilter = {}): Promise<LearningMaterial[]> {
+  async getPosts(filter: ListPostsFilter = {}): Promise<Post[]> {
     try {
       const params: Record<string, any> = {};
       if (filter.query) params.query = filter.query;
       if (filter.postType) params.post_type = filter.postType;
-      if (filter.materialCategory) params.material_category = filter.materialCategory;
+      if (filter.category) params.category = filter.category;
       if (filter.subject) params.subject = filter.subject;
       if (filter.studyLevel) params.study_level = filter.studyLevel;
       if (filter.institutionId) params.institution_id = filter.institutionId;
@@ -123,18 +123,18 @@ export const learningApiService = {
       if (filter.page) params.page = filter.page;
       if (filter.limit) params.limit = filter.limit;
 
-      const response = await apiClient.get<any>(ENDPOINTS.LEARNING.MATERIALS, { params });
+      const response = await apiClient.get<any>(ENDPOINTS.POSTS.LIST, { params });
       const rawData = response?.data?.data !== undefined ? response.data.data : response?.data;
 
       if (Array.isArray(rawData)) {
-        return rawData.map(mapBackendMaterial);
+        return rawData.map(mapBackendPost);
       }
     } catch {
       // Gracefully fall back to local mock data
     }
 
     // Client-side filtering over mock data
-    let result = [...MOCK_LEARNING_MATERIALS];
+    let result = [...MOCK_POST_ITEMS];
 
     // Apply local likes / bookmarks state
     result = result.map((item) => ({
@@ -162,8 +162,8 @@ export const learningApiService = {
       result = result.filter((m) => m.postType === filter.postType);
     }
 
-    if (filter.materialCategory && filter.materialCategory !== 'all') {
-      result = result.filter((m) => m.materialCategory === filter.materialCategory);
+    if (filter.category && filter.category !== 'all') {
+      result = result.filter((m) => m.category === filter.category);
     }
 
     if (filter.bookmarkedOnly) {
@@ -188,20 +188,20 @@ export const learningApiService = {
   },
 
   /**
-   * Fetches single material by ID.
+   * Fetches single post by ID.
    */
-  async getMaterialById(id: string): Promise<LearningMaterial | null> {
+  async getPostById(id: string): Promise<Post | null> {
     try {
-      const response = await apiClient.get<any>(ENDPOINTS.LEARNING.MATERIAL_BY_ID(id));
+      const response = await apiClient.get<any>(ENDPOINTS.POSTS.BY_ID(id));
       const raw = response?.data?.data || response?.data;
       if (raw) {
-        return mapBackendMaterial(raw);
+        return mapBackendPost(raw);
       }
     } catch {
       // Fallback
     }
 
-    const mock = MOCK_LEARNING_MATERIALS.find((m) => m.id === id);
+    const mock = MOCK_POST_ITEMS.find((m) => m.id === id);
     if (!mock) return null;
 
     return {
@@ -213,11 +213,11 @@ export const learningApiService = {
   },
 
   /**
-   * Toggles like state on a material.
+   * Toggles like state on a post.
    */
   async toggleLike(id: string): Promise<{ active: boolean; totalCount: number }> {
     try {
-      const response = await apiClient.post<any>(ENDPOINTS.LEARNING.LIKE(id));
+      const response = await apiClient.post<any>(ENDPOINTS.POSTS.LIKE(id));
       const data = response?.data?.data || response?.data;
       if (data && typeof data.active === 'boolean') {
         return {
@@ -236,7 +236,7 @@ export const learningApiService = {
       localLikes.add(id);
     }
 
-    const item = MOCK_LEARNING_MATERIALS.find((m) => m.id === id);
+    const item = MOCK_POST_ITEMS.find((m) => m.id === id);
     const baseCount = item ? item.likeCount : 10;
     return {
       active: !isCurrentlyLiked,
@@ -245,11 +245,11 @@ export const learningApiService = {
   },
 
   /**
-   * Toggles bookmark state on a material.
+   * Toggles bookmark state on a post.
    */
   async toggleBookmark(id: string): Promise<{ active: boolean; totalCount: number }> {
     try {
-      const response = await apiClient.post<any>(ENDPOINTS.LEARNING.BOOKMARK(id));
+      const response = await apiClient.post<any>(ENDPOINTS.POSTS.BOOKMARK(id));
       const data = response?.data?.data || response?.data;
       if (data && typeof data.active === 'boolean') {
         return {
@@ -268,7 +268,7 @@ export const learningApiService = {
       localBookmarks.add(id);
     }
 
-    const item = MOCK_LEARNING_MATERIALS.find((m) => m.id === id);
+    const item = MOCK_POST_ITEMS.find((m) => m.id === id);
     const baseCount = item ? item.bookmarkCount : 5;
     return {
       active: !isCurrentlyBookmarked,
@@ -308,11 +308,11 @@ export const learningApiService = {
   },
 
   /**
-   * Fetches comments for a learning material.
+   * Fetches comments for a post.
    */
-  async getComments(materialId: string, page = 1, limit = 50): Promise<LearningComment[]> {
+  async getComments(postId: string, page = 1, limit = 50): Promise<PostComment[]> {
     try {
-      const response = await apiClient.get<any>(ENDPOINTS.LEARNING.COMMENTS(materialId), {
+      const response = await apiClient.get<any>(ENDPOINTS.POSTS.COMMENTS(postId), {
         params: { page, limit },
       });
       const raw = response?.data?.data !== undefined ? response.data.data : response?.data;
@@ -320,21 +320,21 @@ export const learningApiService = {
         return raw.map(mapBackendComment);
       }
     } catch (err) {
-      console.warn('[learningApiService.getComments] Failed to fetch comments:', err);
+      console.warn('[postApiService.getComments] Failed to fetch comments:', err);
     }
 
-    return localComments[materialId] || [];
+    return localComments[postId] || [];
   },
 
   /**
-   * Adds a new comment to a learning material.
+   * Adds a new comment to a post.
    */
   async createComment(
-    materialId: string,
+    postId: string,
     content: string,
     authorUser?: { id: string; fullName: string; username: string; avatarUrl?: string },
     parentId?: string
-  ): Promise<LearningComment> {
+  ): Promise<PostComment> {
     const isValidUuid = (val?: string | null): boolean =>
       typeof val === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(val);
 
@@ -344,13 +344,13 @@ export const learningApiService = {
     }
 
     try {
-      const response = await apiClient.post<any>(ENDPOINTS.LEARNING.COMMENTS(materialId), payload);
+      const response = await apiClient.post<any>(ENDPOINTS.POSTS.COMMENTS(postId), payload);
       const raw = response?.data?.data !== undefined ? response.data.data : response?.data;
       if (raw) {
         return mapBackendComment(raw);
       }
     } catch (err) {
-      console.warn('[learningApiService.createComment] API call failed:', err);
+      console.warn('[postApiService.createComment] API call failed:', err);
       throw err;
     }
 
@@ -362,7 +362,7 @@ export const learningApiService = {
    */
   async toggleCommentLike(commentId: string): Promise<{ active: boolean; totalCount: number }> {
     try {
-      const response = await apiClient.post<any>(ENDPOINTS.LEARNING.COMMENT_LIKE(commentId));
+      const response = await apiClient.post<any>(ENDPOINTS.POSTS.COMMENT_LIKE(commentId));
       const data = response?.data?.data || response?.data;
       if (data && typeof data.active === 'boolean') {
         return {
@@ -430,7 +430,7 @@ export const learningApiService = {
         payload.file_size = fileSize;
       }
 
-      const presignRes = await apiClient.post<any>(ENDPOINTS.LEARNING.UPLOAD_URL, payload);
+      const presignRes = await apiClient.post<any>(ENDPOINTS.POSTS.UPLOAD_URL, payload);
       const presignData = presignRes?.data?.data || presignRes?.data;
       if (presignData?.upload_url && presignData?.media_key) {
         await uploadToPresignedUrl(presignData.upload_url, fileUri, cleanMime, cleanName);
@@ -441,7 +441,7 @@ export const learningApiService = {
         };
       }
     } catch (err) {
-      console.warn('[learningApiService.uploadFile] Presigned upload failed, trying direct upload:', err);
+      console.warn('[postApiService.uploadFile] Presigned upload failed, trying direct upload:', err);
     }
 
     // 3. Fallback to direct multipart upload
@@ -453,7 +453,7 @@ export const learningApiService = {
         name: cleanName,
       } as any);
 
-      const directRes = await apiClient.post<any>(ENDPOINTS.LEARNING.UPLOAD, formData);
+      const directRes = await apiClient.post<any>(ENDPOINTS.POSTS.UPLOAD, formData);
       const directData = directRes?.data?.data || directRes?.data;
       if (directData?.media_key) {
         return {
@@ -463,10 +463,10 @@ export const learningApiService = {
         };
       }
     } catch (err) {
-      console.warn('[learningApiService.uploadFile] Direct upload failed:', err);
+      console.warn('[postApiService.uploadFile] Direct upload failed:', err);
     }
 
-    const mockKey = `learning/offline/${Date.now()}_${cleanName}`;
+    const mockKey = `posts/offline/${Date.now()}_${cleanName}`;
     return {
       mediaKey: mockKey,
       publicUrl: fileUri,
@@ -475,14 +475,14 @@ export const learningApiService = {
   },
 
   /**
-   * Creates a new learning material post.
+   * Creates a new post.
    */
-  async createMaterial(payload: any): Promise<LearningMaterial> {
+  async createPost(payload: any): Promise<Post> {
     try {
-      const response = await apiClient.post<any>(ENDPOINTS.LEARNING.MATERIALS, payload);
+      const response = await apiClient.post<any>(ENDPOINTS.POSTS.LIST, payload);
       const raw = response?.data?.data || response?.data;
       if (raw) {
-        return mapBackendMaterial(raw);
+        return mapBackendPost(raw);
       }
     } catch {
       // Offline fallback
@@ -492,14 +492,14 @@ export const learningApiService = {
     const hasFallbackMedia = Boolean(
       fallbackMediaUrl || payload.media_key || payload.external_url || payload.externalUrl
     );
-    const newMaterial: LearningMaterial = {
+    const newPost: Post = {
       id: 'local_' + Date.now(),
       userId: 'current_user',
       postType: hasFallbackMedia ? payload.post_type || payload.postType || 'other' : 'other',
       title: payload.title,
       description: payload.description,
       subject: payload.subject,
-      materialCategory: payload.material_category || payload.materialCategory || 'lecture_note',
+      category: payload.category || 'lecture_note',
       studyLevel: payload.study_level || payload.studyLevel,
       institutionName: 'ASTU',
       departmentName: 'Computer Science',
@@ -523,7 +523,7 @@ export const learningApiService = {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
-    MOCK_LEARNING_MATERIALS.unshift(newMaterial);
-    return newMaterial;
+    MOCK_POST_ITEMS.unshift(newPost);
+    return newPost;
   },
 };

@@ -17,16 +17,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { VerificationBadge } from '@/components/common/VerificationBadge';
 import { useTheme } from '@/theme';
 import {
-  getMaterialMediaPresentation,
-  LearningMaterial,
-  learningApiService,
-} from '@/features/learning';
+  getPostMediaPresentation,
+  Post,
+  postApiService,
+} from '@/features/post';
 
 export interface SearchScreenProps {
   visible: boolean;
   onClose: () => void;
   onSelectPost?: (postId: string) => void;
-  onSelectMaterial?: (material: LearningMaterial) => void;
+  onSelectFeedPost?: (post: Post) => void;
   posts?: any[];
   stories?: any[];
 }
@@ -36,7 +36,7 @@ const DEFAULT_RECENT_SEARCHES: string[] = [];
 const TRENDING_TOPICS = [
   '#FinalExams',
   '#ComputerScience',
-  '#CampusDelivery',
+  '#Marketplace',
   '#Internships',
   '#CampusLife',
   '#StudyTips',
@@ -47,13 +47,13 @@ export const SearchScreen = memo(function SearchScreen({
   visible,
   onClose,
   onSelectPost,
-  onSelectMaterial,
+  onSelectFeedPost,
 }: SearchScreenProps) {
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
   const [query, setQuery] = useState('');
   const [recentSearches, setRecentSearches] = useState<string[]>(DEFAULT_RECENT_SEARCHES);
-  const [searchResults, setSearchResults] = useState<LearningMaterial[]>([]);
+  const [searchResults, setSearchResults] = useState<Post[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const inputRef = useRef<any>(null);
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -91,7 +91,7 @@ export const SearchScreen = memo(function SearchScreen({
     setIsLoading(true);
     searchTimerRef.current = setTimeout(async () => {
       try {
-        const data = await learningApiService.getMaterials({ query: trimmed });
+        const data = await postApiService.getPosts({ query: trimmed });
         setSearchResults(data);
       } catch (err) {
         console.warn('[SearchScreen] Search error:', err);
@@ -108,8 +108,8 @@ export const SearchScreen = memo(function SearchScreen({
   }, [onClose]);
 
   const handleSelectResult = useCallback(
-    (material: LearningMaterial, textToSave?: string) => {
-      const term = textToSave || material.title;
+    (post: Post, textToSave?: string) => {
+      const term = textToSave || post.title;
       if (term && term.trim().length > 0) {
         setRecentSearches((prev) => {
           const filtered = prev.filter((s) => s.toLowerCase() !== term.toLowerCase());
@@ -119,13 +119,13 @@ export const SearchScreen = memo(function SearchScreen({
       Keyboard.dismiss();
       onClose();
 
-      if (onSelectMaterial) {
-        onSelectMaterial(material);
+      if (onSelectFeedPost) {
+        onSelectFeedPost(post);
       } else if (onSelectPost) {
-        onSelectPost(material.id);
+        onSelectPost(post.id);
       }
     },
-    [onSelectMaterial, onSelectPost, onClose]
+    [onSelectFeedPost, onSelectPost, onClose]
   );
 
   const handleRemoveRecent = useCallback((itemToRemove: string) => {
@@ -369,7 +369,7 @@ export const SearchScreen = memo(function SearchScreen({
                   No results found
                 </Text>
                 <Text className="text-xs text-center text-textSecondary-light dark:text-textSecondary leading-relaxed">
-                  We couldn&apos;t find any materials matching &quot;{query}&quot;. Try checking your spelling or searching for a different keyword.
+                  We couldn&apos;t find any posts matching &quot;{query}&quot;. Try checking your spelling or searching for a different keyword.
                 </Text>
               </View>
             ) : (
@@ -380,14 +380,14 @@ export const SearchScreen = memo(function SearchScreen({
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
-                renderItem={({ item: mat }) => {
-                  const authorName = mat.author?.fullName || mat.author?.username || 'Student';
-                  const campusInfo = mat.institutionName || mat.departmentName || mat.subject || 'Campus Material';
-                  const { hasAttachedFile, isVideo, badgeLabel } = getMaterialMediaPresentation(mat);
+                renderItem={({ item: postItem }) => {
+                  const authorName = postItem.author?.fullName || postItem.author?.username || 'Student';
+                  const campusInfo = postItem.institutionName || postItem.departmentName || postItem.subject || 'Campus Post';
+                  const { hasAttachedFile, isVideo, badgeLabel } = getPostMediaPresentation(postItem);
 
                   return (
                     <Pressable
-                      onPress={() => handleSelectResult(mat, query)}
+                      onPress={() => handleSelectResult(postItem, query)}
                       style={({ pressed }) => [
                         styles.resultItem,
                         {
@@ -405,9 +405,9 @@ export const SearchScreen = memo(function SearchScreen({
                         {/* Left: Author avatar & snippet */}
                         <View className="flex-row flex-1 mr-3">
                           {/* Avatar */}
-                          {mat.author?.avatarUrl ? (
+                          {postItem.author?.avatarUrl ? (
                             <Image
-                              source={{ uri: mat.author.avatarUrl }}
+                              source={{ uri: postItem.author.avatarUrl }}
                               className="w-10 h-10 rounded-full mr-3 mt-0.5 shadow-sm"
                               resizeMode="cover"
                             />
@@ -433,7 +433,7 @@ export const SearchScreen = memo(function SearchScreen({
                               >
                                 {authorName}
                               </Text>
-                              {mat.isVerified && (
+                              {postItem.isVerified && (
                                 <VerificationBadge size={13} className="ml-0.5" />
                               )}
                               <Text className="text-[11px] text-textTertiary-light dark:text-textTertiary ml-1.5">
@@ -449,7 +449,7 @@ export const SearchScreen = memo(function SearchScreen({
                             </Text>
 
                             {/* Highlighted snippet */}
-                            {renderHighlightedText(mat.title, query)}
+                            {renderHighlightedText(postItem.title, query)}
                           </View>
                         </View>
 

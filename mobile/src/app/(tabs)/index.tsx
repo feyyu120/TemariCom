@@ -1,3 +1,3 @@
-import { LearningScreen } from '@/features/learning';
+import { PostsScreen } from '@/features/post';
 
-export default LearningScreen;
+export default PostsScreen;

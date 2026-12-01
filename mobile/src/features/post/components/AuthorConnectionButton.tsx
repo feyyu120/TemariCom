@@ -5,9 +5,9 @@ import { useAuth } from '@/features/auth/context/AuthContext';
 import { ConnectionStatus } from '@/features/profiles/types';
 import { useTheme } from '@/theme';
 import {
-  learningQueryKeys,
-  useMaterialConnectionAction,
-} from '../hooks/useLearning';
+  postQueryKeys,
+  usePostConnectionAction,
+} from '../hooks/usePosts';
 
 interface AuthorConnectionButtonProps {
   authorId: string;
@@ -27,14 +27,14 @@ export const AuthorConnectionButton = memo(function AuthorConnectionButton({
   const { colors } = useTheme();
   const { isAuthenticated, user } = useAuth();
   const queryClient = useQueryClient();
-  const connectionMutation = useMaterialConnectionAction();
+  const connectionMutation = usePostConnectionAction();
 
   // Shared zero-fetch cache entry keeps cards, modals, and feeds synced for the same author.
   const { data: cachedStatus } = useQuery<ConnectionStatus | undefined>({
-    queryKey: learningQueryKeys.authorConnection(authorId),
+    queryKey: postQueryKeys.authorConnection(authorId),
     queryFn: () =>
       queryClient.getQueryData<ConnectionStatus>(
-        learningQueryKeys.authorConnection(authorId)
+        postQueryKeys.authorConnection(authorId)
       ),
     enabled: false,
   });

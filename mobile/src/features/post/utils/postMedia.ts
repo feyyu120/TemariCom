@@ -1,6 +1,6 @@
-import { LearningMaterial } from '../types';
+import { Post } from '../types';
 
-export interface MaterialMediaPresentation {
+export interface PostMediaPresentation {
   hasValidMediaUrl: boolean;
   hasValidThumbnailUrl: boolean;
   hasExternalUrl: boolean;
@@ -28,16 +28,14 @@ function isRenderableUri(value?: string): boolean {
 }
 
 /**
- * Normalizes how a learning post should present media, icons, and labels so
+ * Normalizes how a post should present media, icons, and labels so
  * posts without uploaded files render cleanly as Notes instead of empty media cards or PDFs.
  */
-export function getMaterialMediaPresentation(
-  material: LearningMaterial
-): MaterialMediaPresentation {
-  const trimmedMediaUrl = material.mediaUrl?.trim() || '';
-  const trimmedThumbnailUrl = material.thumbnailUrl?.trim() || '';
-  const trimmedExternalUrl = material.externalUrl?.trim() || '';
-  const trimmedMediaKey = material.mediaKey?.trim() || '';
+export function getPostMediaPresentation(post: Post): PostMediaPresentation {
+  const trimmedMediaUrl = post.mediaUrl?.trim() || '';
+  const trimmedThumbnailUrl = post.thumbnailUrl?.trim() || '';
+  const trimmedExternalUrl = post.externalUrl?.trim() || '';
+  const trimmedMediaKey = post.mediaKey?.trim() || '';
 
   const hasValidMediaUrl = isRenderableUri(trimmedMediaUrl);
   const hasValidThumbnailUrl = isRenderableUri(trimmedThumbnailUrl);
@@ -47,16 +45,16 @@ export function getMaterialMediaPresentation(
   );
 
   const isNote = !hasAttachedFile;
-  const isVideo = hasAttachedFile && material.postType === 'video';
+  const isVideo = hasAttachedFile && post.postType === 'video';
   const isPdf =
     hasAttachedFile &&
-    (material.postType === 'pdf' || material.postType === 'document');
+    (post.postType === 'pdf' || post.postType === 'document');
 
   const lowerUrl = trimmedMediaUrl.toLowerCase();
-  const lowerName = (material.mediaName || '').toLowerCase();
-  const lowerMime = (material.mediaType || '').toLowerCase();
+  const lowerName = (post.mediaName || '').toLowerCase();
+  const lowerMime = (post.mediaType || '').toLowerCase();
   const looksLikeImage =
-    material.postType === 'photo' ||
+    post.postType === 'photo' ||
     lowerMime.startsWith('image/') ||
     IMAGE_EXT_REGEX.test(lowerUrl) ||
     IMAGE_EXT_REGEX.test(lowerName);
@@ -71,7 +69,7 @@ export function getMaterialMediaPresentation(
 
   let badgeLabel = 'Note';
   if (isNote) {
-    switch (material.materialCategory) {
+    switch (post.category) {
       case 'past_exam':
         badgeLabel = 'Past Exam';
         break;
@@ -95,7 +93,7 @@ export function getMaterialMediaPresentation(
         break;
     }
   } else {
-    switch (material.materialCategory) {
+    switch (post.category) {
       case 'past_exam':
         badgeLabel = 'Past Exam';
         break;
@@ -113,18 +111,18 @@ export function getMaterialMediaPresentation(
         break;
       case 'lecture_note':
         badgeLabel =
-          material.postType === 'pdf'
+          post.postType === 'pdf'
             ? 'PDF'
-            : material.postType === 'photo'
+            : post.postType === 'photo'
               ? 'Photo'
               : 'Lecture Note';
         break;
       default:
-        if (material.postType === 'pdf') badgeLabel = 'PDF';
-        else if (material.postType === 'document') badgeLabel = 'Document';
+        if (post.postType === 'pdf') badgeLabel = 'PDF';
+        else if (post.postType === 'document') badgeLabel = 'Document';
         else if (isVideo) badgeLabel = 'Video';
         else if (isPhoto) badgeLabel = 'Photo';
-        else if (material.postType === 'link') badgeLabel = 'Link';
+        else if (post.postType === 'link') badgeLabel = 'Link';
         else badgeLabel = 'Post';
         break;
     }

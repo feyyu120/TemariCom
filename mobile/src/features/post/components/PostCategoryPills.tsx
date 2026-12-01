@@ -1,18 +1,18 @@
 import React from 'react';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useTheme } from '@/theme';
-import { CATEGORY_PILLS } from '../data/mockLearningData';
+import { CATEGORY_PILLS } from '../data/mockPostData';
 import { CategoryPillFilter } from '../types';
 
-interface LearningCategoryPillsProps {
+interface PostCategoryPillsProps {
   selectedCategory: CategoryPillFilter;
   onSelectCategory: (category: CategoryPillFilter) => void;
 }
 
-export function LearningCategoryPills({
+export function PostCategoryPills({
   selectedCategory,
   onSelectCategory,
-}: LearningCategoryPillsProps) {
+}: PostCategoryPillsProps) {
   const { colors } = useTheme();
 
   return (

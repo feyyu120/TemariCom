@@ -10,12 +10,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/theme';
 
-export type MaterialFilterType = 'All' | 'Photos' | 'PDFs' | 'Videos';
+export type PostFilterType = 'All' | 'Photos' | 'PDFs' | 'Videos';
 
 export interface FeedHeaderProps {
   title?: string;
-  activeFilter?: MaterialFilterType;
-  onFilterChange?: (filter: MaterialFilterType) => void;
+  activeFilter?: PostFilterType;
+  onFilterChange?: (filter: PostFilterType) => void;
   // Backward compatibility props
   activeCategory?: string;
   onCategoryChange?: (category: any) => void;
@@ -24,7 +24,7 @@ export interface FeedHeaderProps {
 }
 
 interface FilterOption {
-  label: MaterialFilterType;
+  label: PostFilterType;
   icon: keyof typeof Ionicons.glyphMap;
 }
 
@@ -36,7 +36,7 @@ const FILTER_OPTIONS: FilterOption[] = [
 ];
 
 export const FeedHeader: React.FC<FeedHeaderProps> = ({
-  title = 'Materials',
+  title = 'Posts',
   activeFilter = 'All',
   onFilterChange,
   activeCategory,
@@ -49,9 +49,9 @@ export const FeedHeader: React.FC<FeedHeaderProps> = ({
   const [buttonY, setButtonY] = useState(0);
   const buttonRef = useRef<any>(null);
 
-  const currentFilter: MaterialFilterType = (activeFilter as MaterialFilterType) || 'All';
+  const currentFilter: PostFilterType = (activeFilter as PostFilterType) || 'All';
 
-  const handleSelect = (option: MaterialFilterType) => {
+  const handleSelect = (option: PostFilterType) => {
     setIsDropdownOpen(false);
     onFilterChange?.(option);
     onCategoryChange?.(option);

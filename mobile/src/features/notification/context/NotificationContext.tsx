@@ -129,7 +129,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
           );
         });
 
-        // Sync social graph & feed connection badges in-place without refetching all learning feeds
+        // Sync social graph & feed connection badges in-place without refetching all post feeds
         if (
           incoming.type === 'connection_request' ||
           incoming.type === 'connection_accepted'
@@ -232,7 +232,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
         }
 
         if (CONNECTION_SYNC_REASONS.has(reason)) {
-          queryClient.removeQueries({ queryKey: ['learning', 'author-connection'] });
+          queryClient.removeQueries({ queryKey: ['post', 'author-connection'] });
           queryClient.invalidateQueries({ queryKey: profileQueryKeys.me() });
           queryClient.invalidateQueries({ queryKey: profileQueryKeys.connectionsAll() });
           queryClient.invalidateQueries({ queryKey: profileQueryKeys.requestsAll() });

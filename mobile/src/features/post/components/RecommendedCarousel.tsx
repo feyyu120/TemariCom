@@ -2,7 +2,7 @@ import React from 'react';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme';
-import { RECOMMENDED_COURSES } from '../data/mockLearningData';
+import { RECOMMENDED_COURSES } from '../data/mockPostData';
 import { RecommendedCourse } from '../types';
 
 interface RecommendedCarouselProps {

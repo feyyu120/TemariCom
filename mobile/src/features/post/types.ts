@@ -9,7 +9,7 @@ export type PostType =
   | 'link'
   | 'other';
 
-export type MaterialCategory =
+export type PostCategory =
   | 'lecture_note'
   | 'past_exam'
   | 'textbook'
@@ -39,14 +39,14 @@ export interface AuthorInfo {
   institutionName?: string;
 }
 
-export interface LearningMaterial {
+export interface Post {
   id: string;
   userId: string;
   postType: PostType;
   title: string;
   description?: string;
   subject?: string;
-  materialCategory: MaterialCategory;
+  category: PostCategory;
   studyLevel?: string;
   institutionId?: number;
   institutionName?: string;
@@ -84,9 +84,9 @@ export interface LearningMaterial {
   updatedAt: string;
 }
 
-export interface LearningComment {
+export interface PostComment {
   id: string;
-  materialId: string;
+  postId: string;
   userId: string;
   parentId?: string;
   content: string;
@@ -97,10 +97,10 @@ export interface LearningComment {
   updatedAt: string;
 }
 
-export interface ListLearningMaterialsFilter {
+export interface ListPostsFilter {
   query?: string;
   postType?: string;
-  materialCategory?: string;
+  category?: string;
   subject?: string;
   studyLevel?: string;
   institutionId?: number;

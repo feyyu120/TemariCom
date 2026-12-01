@@ -68,7 +68,7 @@ export const ChatMessagesSkeleton: React.FC = () => {
 };
 
 /**
- * Campus Screen Skeleton (Clubs, Announcements, Campus Delivery)
+ * Campus Screen Skeleton (Clubs, Announcements, Campus Services)
  */
 export const CampusSkeleton: React.FC = () => {
   return (
@@ -115,9 +115,9 @@ export const CampusSkeleton: React.FC = () => {
 };
 
 /**
- * Learn Screen Skeleton (Courses, Resources, Tutor Booking)
+ * Posts Screen Skeleton
  */
-export const LearnSkeleton: React.FC = () => {
+export const PostsSkeleton: React.FC = () => {
   return (
     <ScrollView
       showsVerticalScrollIndicator={false}
@@ -137,10 +137,10 @@ export const LearnSkeleton: React.FC = () => {
       {/* Section Header */}
       <SkeletonText width={150} height={18} className="mb-3" />
 
-      {/* Course Cards */}
+      {/* Feed Cards */}
       <View className="gap-3.5">
         {[...Array(3)].map((_, i) => (
-          <SkeletonCard key={`learn-card-${i}`}>
+          <SkeletonCard key={`post-card-${i}`}>
             <View className="flex-row justify-between items-start mb-2.5">
               <View className="flex-1 mr-2">
                 <Skeleton width={60} height={18} borderRadius={6} className="mb-2" />

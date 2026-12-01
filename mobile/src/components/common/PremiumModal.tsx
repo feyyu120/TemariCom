@@ -105,7 +105,7 @@ export function PremiumModal({
                     Verified Gold Star Badge
                   </Text>
                   <Text className="text-xs text-textSecondary-light dark:text-textSecondary">
-                    Stand out in tutor searches and campus delivery
+                    Stand out in tutor searches and marketplace listings
                   </Text>
                 </View>
               </View>
@@ -116,10 +116,10 @@ export function PremiumModal({
                 </View>
                 <View className="flex-1">
                   <Text className="text-sm font-bold text-textPrimary-light dark:text-textPrimary">
-                    Priority Support & Delivery
+                    Priority Campus Support
                   </Text>
                   <Text className="text-xs text-textSecondary-light dark:text-textSecondary">
-                    Direct assistance and zero fees on campus delivery
+                    Direct assistance and priority visibility in marketplace listings
                   </Text>
                 </View>
               </View>

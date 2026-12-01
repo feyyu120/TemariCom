@@ -3,12 +3,12 @@ import { Image, Share, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { useTheme } from '@/theme';
-import { LearningMaterial } from '../types';
-import { getMaterialMediaPresentation } from '../utils/materialMedia';
+import { Post } from '../types';
+import { getPostMediaPresentation } from '../utils/postMedia';
 import { AuthorConnectionButton } from './AuthorConnectionButton';
 
-interface LearningMaterialCardProps {
-  material: LearningMaterial;
+interface PostCardProps {
+  post: Post;
   onPress: () => void;
   onAuthorPress?: (authorId: string) => void;
   onLikePress?: () => void;
@@ -19,8 +19,8 @@ interface LearningMaterialCardProps {
   commentsCount?: number;
 }
 
-export function LearningMaterialCard({
-  material,
+export function PostCard({
+  post,
   onPress,
   onAuthorPress,
   onLikePress,
@@ -29,7 +29,7 @@ export function LearningMaterialCard({
   onSharePress,
   onAuthRequired,
   commentsCount,
-}: LearningMaterialCardProps) {
+}: PostCardProps) {
   const { colors, shadows } = useTheme();
   const { user } = useAuth();
 
@@ -41,7 +41,7 @@ export function LearningMaterialCard({
     isImageMedia,
     imagePreviewUrl,
     badgeLabel,
-  } = getMaterialMediaPresentation(material);
+  } = getPostMediaPresentation(post);
 
   // Format duration into hh:mm:ss or mm:ss
   const formatDuration = (seconds?: number) => {
@@ -65,12 +65,12 @@ export function LearningMaterialCard({
 
   // Author details
   const authorName =
-    material.author?.fullName?.trim() ||
-    (material.author?.username?.trim() ? `@${material.author.username.trim()}` : '');
+    post.author?.fullName?.trim() ||
+    (post.author?.username?.trim() ? `@${post.author.username.trim()}` : '');
   const authorInitial = authorName ? authorName.replace(/^@/, '').charAt(0).toUpperCase() : 'U';
 
-  const authorId = material.author?.id || material.userId;
-  const isOwnPost = Boolean(user && user.id && (user.id === authorId || user.id === material.userId));
+  const authorId = post.author?.id || post.userId;
+  const isOwnPost = Boolean(user && user.id && (user.id === authorId || user.id === post.userId));
   const showConnectButton = !isOwnPost && Boolean(authorId);
 
   const handleAuthorPress = () => {
@@ -79,8 +79,8 @@ export function LearningMaterialCard({
     }
   };
 
-  const institution = material.institutionName?.trim() || '';
-  const department = material.departmentName?.trim() || '';
+  const institution = post.institutionName?.trim() || '';
+  const department = post.departmentName?.trim() || '';
   const institutionSubline = institution
     ? department
       ? `${institution} • ${department}`
@@ -94,10 +94,10 @@ export function LearningMaterialCard({
     }
     try {
       await Share.share({
-        message: `${material.title} — Check out this study material on TemariCom!`,
+        message: `${post.title} — Check out this post on TemariCom!`,
       });
     } catch (err) {
-      console.warn('[LearningMaterialCard] Share failed:', err);
+      console.warn('[PostCard] Share failed:', err);
     }
   };
 
@@ -112,7 +112,7 @@ export function LearningMaterialCard({
       className="mx-4 mb-4 rounded-2xl"
     >
       <View className="rounded-2xl overflow-hidden">
-      {/* 1. Upper Content: Media, Title, Tags, Description (Tapping opens resource detail) */}
+      {/* 1. Upper Content: Media, Title, Tags, Description (Tapping opens post detail) */}
       <TouchableOpacity activeOpacity={0.92} onPress={onPress}>
         {/* Media Thumbnail / Banner Header (Only shown when a file, photo, video, or link is attached) */}
         {hasAttachedFile && (
@@ -130,12 +130,12 @@ export function LearningMaterialCard({
                   size={48}
                   color="#94A3B8"
                 />
-                {Boolean(material.mediaName) && (
+                {Boolean(post.mediaName) && (
                   <Text
                     numberOfLines={1}
                     className="text-xs font-medium text-slate-300 mt-2 text-center"
                   >
-                    {material.mediaName}
+                    {post.mediaName}
                   </Text>
                 )}
               </View>
@@ -155,7 +155,7 @@ export function LearningMaterialCard({
             </View>
 
             {/* Duration Badge (Video) */}
-            {isVideo && material.durationSeconds && (
+            {isVideo && post.durationSeconds && (
               <View className="absolute bottom-2.5 right-3 bg-black/80 px-2 py-0.5 rounded-md flex-row items-center">
                 <Ionicons
                   name="time-outline"
@@ -164,13 +164,13 @@ export function LearningMaterialCard({
                   style={{ marginRight: 4 }}
                 />
                 <Text className="text-[11px] font-medium text-white">
-                  {formatDuration(material.durationSeconds)}
+                  {formatDuration(post.durationSeconds)}
                 </Text>
               </View>
             )}
 
             {/* Page Count Badge (PDF) */}
-            {isPdf && material.pageCount && (
+            {isPdf && post.pageCount && (
               <View className="absolute bottom-2.5 right-3 bg-black/80 px-2 py-0.5 rounded-md flex-row items-center">
                 <Ionicons
                   name="reader-outline"
@@ -179,7 +179,7 @@ export function LearningMaterialCard({
                   style={{ marginRight: 4 }}
                 />
                 <Text className="text-[11px] font-medium text-white">
-                  {material.pageCount} Pages
+                  {post.pageCount} Pages
                 </Text>
               </View>
             )}
@@ -215,9 +215,9 @@ export function LearningMaterialCard({
           )}
 
           {/* Tags / Subject */}
-          {material.tags && material.tags.length > 0 && (
+          {post.tags && post.tags.length > 0 && (
             <View className="flex-row flex-wrap gap-1.5 mb-1.5">
-              {material.tags.slice(0, 3).map((tag, idx) => (
+              {post.tags.slice(0, 3).map((tag, idx) => (
                 <View
                   key={idx}
                   style={{
@@ -243,17 +243,17 @@ export function LearningMaterialCard({
             style={{ color: colors.textPrimary }}
             className="text-base font-bold leading-tight mb-1"
           >
-            {material.title}
+            {post.title}
           </Text>
 
           {/* Description snippet: fuller preview for text notes, compact 1-line for media cards */}
-          {material.description ? (
+          {post.description ? (
             <Text
               numberOfLines={hasAttachedFile ? 1 : 3}
               style={{ color: colors.textSecondary }}
               className="text-xs leading-relaxed mb-1.5"
             >
-              {material.description}
+              {post.description}
             </Text>
           ) : null}
         </View>
@@ -261,7 +261,7 @@ export function LearningMaterialCard({
 
       {/* 2. Middle & Footer Row: Separate Author profile touch + Actions */}
       <View className="px-3.5 pb-3">
-        {/* Author row with Follow button (Tapping author opens their profile) */}
+        {/* Author row with Connect button (Tapping author opens their profile) */}
         <View
           className="flex-row items-center justify-between mb-2 pt-2 border-t border-dashed"
           style={{ borderColor: colors.borderSubtle }}
@@ -271,9 +271,9 @@ export function LearningMaterialCard({
             onPress={handleAuthorPress}
             className="flex-row items-center flex-1 mr-2"
           >
-            {material.author?.avatarUrl ? (
+            {post.author?.avatarUrl ? (
               <Image
-                source={{ uri: material.author.avatarUrl }}
+                source={{ uri: post.author.avatarUrl }}
                 className="w-7 h-7 rounded-full mr-2"
               />
             ) : (
@@ -295,7 +295,7 @@ export function LearningMaterialCard({
                 >
                   {authorName}
                 </Text>
-                {material.isVerified && (
+                {post.isVerified && (
                   <Ionicons name="checkmark-circle" size={13} color="#10B981" />
                 )}
               </View>
@@ -316,14 +316,14 @@ export function LearningMaterialCard({
             <AuthorConnectionButton
               authorId={authorId}
               authorName={authorName}
-              status={material.connectionStatus}
+              status={post.connectionStatus}
               onAuthRequired={onAuthRequired}
               compact
             />
           )}
         </View>
 
-        {/* 3. Footer Actions: Like, Comments, Views, Bookmark, Share (Repost removed) */}
+        {/* 3. Footer Actions: Like, Comments, Views, Bookmark, Share */}
         <View
           className="flex-row items-center justify-between pt-2.5 mt-1 border-t px-1"
           style={{ borderColor: colors.borderSubtle }}
@@ -335,17 +335,17 @@ export function LearningMaterialCard({
             className="flex-row items-center py-1 px-2"
           >
             <Ionicons
-              name={material.isLikedByCaller ? 'heart' : 'heart-outline'}
+              name={post.isLikedByCaller ? 'heart' : 'heart-outline'}
               size={19}
-              color={material.isLikedByCaller ? colors.danger : colors.textSecondary}
+              color={post.isLikedByCaller ? colors.danger : colors.textSecondary}
             />
             <Text
               style={{
-                color: material.isLikedByCaller ? colors.danger : colors.textSecondary,
+                color: post.isLikedByCaller ? colors.danger : colors.textSecondary,
               }}
               className="text-xs font-semibold ml-1.5"
             >
-              {material.likeCount}
+              {post.likeCount}
             </Text>
           </TouchableOpacity>
 
@@ -364,7 +364,7 @@ export function LearningMaterialCard({
               style={{ color: colors.textSecondary }}
               className="text-xs font-semibold ml-1.5"
             >
-              {commentsCount !== undefined ? commentsCount : (material.commentCount || 0)}
+              {commentsCount !== undefined ? commentsCount : (post.commentCount || 0)}
             </Text>
           </TouchableOpacity>
 
@@ -379,7 +379,7 @@ export function LearningMaterialCard({
               style={{ color: colors.textSecondary }}
               className="text-xs font-semibold ml-1.5"
             >
-              {material.viewCount || 0}
+              {post.viewCount || 0}
             </Text>
           </View>
 
@@ -390,17 +390,17 @@ export function LearningMaterialCard({
             className="flex-row items-center py-1 px-2"
           >
             <Ionicons
-              name={material.isBookmarkedByMe ? 'bookmark' : 'bookmark-outline'}
+              name={post.isBookmarkedByMe ? 'bookmark' : 'bookmark-outline'}
               size={18}
-              color={material.isBookmarkedByMe ? colors.textPrimary : colors.textSecondary}
+              color={post.isBookmarkedByMe ? colors.textPrimary : colors.textSecondary}
             />
             <Text
               style={{
-                color: material.isBookmarkedByMe ? colors.textPrimary : colors.textSecondary,
+                color: post.isBookmarkedByMe ? colors.textPrimary : colors.textSecondary,
               }}
               className="text-xs font-semibold ml-1.5"
             >
-              {material.bookmarkCount}
+              {post.bookmarkCount}
             </Text>
           </TouchableOpacity>
 

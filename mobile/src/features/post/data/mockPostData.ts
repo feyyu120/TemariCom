@@ -1,6 +1,6 @@
 import {
   CategoryPillFilter,
-  LearningMaterial,
+  Post,
   QuickActionItem,
   RecommendedCourse,
 } from '../types';
@@ -91,15 +91,15 @@ export const RECOMMENDED_COURSES: RecommendedCourse[] = [
   },
 ];
 
-export const MOCK_LEARNING_MATERIALS: LearningMaterial[] = [
+export const MOCK_POST_ITEMS: Post[] = [
   {
-    id: 'mat_1',
+    id: 'post_1',
     userId: 'user_astu_1',
     postType: 'video',
     title: 'Go Fiber Complete Tutorial',
     description: 'Build a complete REST API with Go Fiber from scratch.',
     subject: 'Backend Development',
-    materialCategory: 'video_lecture',
+    category: 'video_lecture',
     studyLevel: 'freshman',
     institutionName: 'ASTU',
     departmentName: 'Computer Science',
@@ -130,13 +130,13 @@ export const MOCK_LEARNING_MATERIALS: LearningMaterial[] = [
     updatedAt: '2026-10-21T14:30:00Z',
   },
   {
-    id: 'mat_2',
+    id: 'post_2',
     userId: 'user_aau_2',
     postType: 'pdf',
     title: 'Operating System Notes',
     description: 'Comprehensive notes for OS course with diagrams and process scheduling algorithms.',
     subject: 'Operating Systems',
-    materialCategory: 'lecture_note',
+    category: 'lecture_note',
     studyLevel: 'sophomore',
     institutionName: 'AAU',
     departmentName: 'Software Engineering',
@@ -167,13 +167,13 @@ export const MOCK_LEARNING_MATERIALS: LearningMaterial[] = [
     updatedAt: '2026-10-20T10:15:00Z',
   },
   {
-    id: 'mat_3',
+    id: 'post_3',
     userId: 'user_astu_dept',
     postType: 'pdf',
     title: 'Database Mid Exam (2024)',
     description: 'Mid exam questions and answers from ASTU, 2024. Covers SQL queries, normal forms, and ER diagrams.',
     subject: 'Database Systems',
-    materialCategory: 'past_exam',
+    category: 'past_exam',
     studyLevel: 'sophomore',
     institutionName: 'ASTU',
     departmentName: 'Computer Science',
@@ -204,13 +204,13 @@ export const MOCK_LEARNING_MATERIALS: LearningMaterial[] = [
     updatedAt: '2026-10-19T08:00:00Z',
   },
   {
-    id: 'mat_4',
+    id: 'post_4',
     userId: 'user_astu_4',
     postType: 'video',
     title: 'React Crash Course for Beginners',
     description: 'Learn React from scratch. Build real world projects with hooks, state, and router.',
     subject: 'Web Development',
-    materialCategory: 'video_lecture',
+    category: 'video_lecture',
     studyLevel: 'freshman',
     institutionName: 'ASTU',
     departmentName: 'Software Engineering',
@@ -241,13 +241,13 @@ export const MOCK_LEARNING_MATERIALS: LearningMaterial[] = [
     updatedAt: '2026-10-18T16:20:00Z',
   },
   {
-    id: 'mat_5',
+    id: 'post_5',
     userId: 'user_aastu_5',
     postType: 'pdf',
     title: 'Data Structures & Algorithms Notes',
     description: 'Handwritten notes and important questions for DSA. Arrays, linked lists, trees, graphs, and sorting.',
     subject: 'Algorithms',
-    materialCategory: 'lecture_note',
+    category: 'lecture_note',
     studyLevel: 'sophomore',
     institutionName: 'AASTU',
     departmentName: 'Computer Science',
@@ -278,13 +278,13 @@ export const MOCK_LEARNING_MATERIALS: LearningMaterial[] = [
     updatedAt: '2026-10-17T11:45:00Z',
   },
   {
-    id: 'mat_6',
+    id: 'post_6',
     userId: 'user_ju_6',
     postType: 'pdf',
     title: 'Python Past Exam & Lab Solutions',
     description: 'Python programming final examination papers with step by step test cases and terminal outputs.',
     subject: 'Python Programming',
-    materialCategory: 'past_exam',
+    category: 'past_exam',
     studyLevel: 'freshman',
     institutionName: 'JU',
     departmentName: 'Computer Science',
@@ -315,4 +315,3 @@ export const MOCK_LEARNING_MATERIALS: LearningMaterial[] = [
     updatedAt: '2026-10-16T09:10:00Z',
   },
 ];
-

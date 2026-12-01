@@ -13,35 +13,35 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { useTheme } from '@/theme';
-import { LearningMaterial } from '../types';
-import { getMaterialMediaPresentation } from '../utils/materialMedia';
+import { Post } from '../types';
+import { getPostMediaPresentation } from '../utils/postMedia';
 import { AuthorConnectionButton } from './AuthorConnectionButton';
 
-interface LearningDetailModalProps {
+interface PostDetailModalProps {
   visible: boolean;
-  material: LearningMaterial | null;
+  post: Post | null;
   onClose: () => void;
   onToggleLike?: () => void;
   onToggleBookmark?: () => void;
-  onPlayVideo?: (material: LearningMaterial) => void;
+  onPlayVideo?: (post: Post) => void;
   onAuthRequired?: () => void;
 }
 
-export function LearningDetailModal({
+export function PostDetailModal({
   visible,
-  material,
+  post,
   onClose,
   onToggleLike,
   onToggleBookmark,
   onPlayVideo,
   onAuthRequired,
-}: LearningDetailModalProps) {
+}: PostDetailModalProps) {
   const { colors } = useTheme();
   const { user } = useAuth();
 
   const [isImageViewerOpen, setIsImageViewerOpen] = useState(false);
 
-  if (!material) return null;
+  if (!post) return null;
 
   const {
     hasAttachedFile,
@@ -50,14 +50,14 @@ export function LearningDetailModal({
     isImageMedia,
     imagePreviewUrl,
     badgeLabel,
-  } = getMaterialMediaPresentation(material);
+  } = getPostMediaPresentation(post);
 
   const handleOpenResource = async () => {
     if (isVideo && onPlayVideo) {
-      onPlayVideo(material);
+      onPlayVideo(post);
       return;
     }
-    const targetUrl = material.externalUrl || material.mediaUrl;
+    const targetUrl = post.externalUrl || post.mediaUrl;
     if (targetUrl) {
       try {
         const canOpen = await Linking.canOpenURL(targetUrl);
@@ -70,21 +70,21 @@ export function LearningDetailModal({
         Alert.alert('Download', 'Could not start download for this resource.');
       }
     } else {
-      Alert.alert('Download', 'No downloadable file attached to this resource.');
+      Alert.alert('Download', 'No downloadable file attached to this post.');
     }
   };
 
   const authorName =
-    material.author?.fullName?.trim() ||
-    (material.author?.username?.trim() ? `@${material.author.username.trim()}` : '');
+    post.author?.fullName?.trim() ||
+    (post.author?.username?.trim() ? `@${post.author.username.trim()}` : '');
   const authorInitial = authorName ? authorName.replace(/^@/, '').charAt(0).toUpperCase() : 'U';
 
-  const authorId = material.author?.id || material.userId;
-  const isOwnPost = Boolean(user && user.id && (user.id === authorId || user.id === material.userId));
+  const authorId = post.author?.id || post.userId;
+  const isOwnPost = Boolean(user && user.id && (user.id === authorId || user.id === post.userId));
   const showConnectButton = !isOwnPost && Boolean(authorId);
 
-  const institution = material.institutionName?.trim() || '';
-  const department = material.departmentName?.trim() || '';
+  const institution = post.institutionName?.trim() || '';
+  const department = post.departmentName?.trim() || '';
   const institutionSubline = institution
     ? department
       ? `${institution} • ${department}`
@@ -92,7 +92,7 @@ export function LearningDetailModal({
     : department || '';
 
   const getActionLabel = () => {
-    if (isVideo) return 'Watch Lecture';
+    if (isVideo) return 'Watch Video';
     if (isPdf) return 'Read Document';
     return 'Download';
   };
@@ -138,7 +138,7 @@ export function LearningDetailModal({
             style={{ color: colors.textPrimary }}
             className="text-base font-bold flex-1 text-center mx-2"
           >
-            Resource Details
+            Post Details
           </Text>
           <TouchableOpacity
             activeOpacity={0.7}
@@ -146,9 +146,9 @@ export function LearningDetailModal({
             className="w-10 h-10 items-center justify-center rounded-full"
           >
             <Ionicons
-              name={material.isBookmarkedByMe ? 'bookmark' : 'bookmark-outline'}
+              name={post.isBookmarkedByMe ? 'bookmark' : 'bookmark-outline'}
               size={22}
-              color={material.isBookmarkedByMe ? colors.textPrimary : colors.textSecondary}
+              color={post.isBookmarkedByMe ? colors.textPrimary : colors.textSecondary}
             />
           </TouchableOpacity>
         </View>
@@ -188,13 +188,13 @@ export function LearningDetailModal({
                     size={64}
                     color={colors.textTertiary}
                   />
-                  {Boolean(material.mediaName) && (
+                  {Boolean(post.mediaName) && (
                     <Text
                       numberOfLines={1}
                       style={{ color: colors.textSecondary }}
                       className="text-xs font-semibold mt-2 text-center"
                     >
-                      {material.mediaName}
+                      {post.mediaName}
                     </Text>
                   )}
                 </View>
@@ -220,11 +220,11 @@ export function LearningDetailModal({
                 </View>
               )}
 
-              {isPdf && material.pageCount && (
+              {isPdf && post.pageCount && (
                 <View className="absolute bottom-3 right-4 bg-black/80 px-2.5 py-1 rounded-md flex-row items-center">
                   <Ionicons name="reader-outline" size={14} color="#FFFFFF" style={{ marginRight: 4 }} />
                   <Text className="text-xs font-semibold text-white">
-                    {material.pageCount} Pages
+                    {post.pageCount} Pages
                   </Text>
                 </View>
               )}
@@ -244,7 +244,7 @@ export function LearningDetailModal({
                 </Text>
               </View>
 
-              {material.studyLevel && (
+              {post.studyLevel && (
                 <View
                   style={{
                     backgroundColor: colors.surfaceElevated,
@@ -253,12 +253,12 @@ export function LearningDetailModal({
                   className="px-2.5 py-1 rounded-md border"
                 >
                   <Text style={{ color: colors.textSecondary }} className="text-xs font-medium capitalize">
-                    {material.studyLevel}
+                    {post.studyLevel}
                   </Text>
                 </View>
               )}
 
-              {Boolean(material.institutionName?.trim()) && (
+              {Boolean(post.institutionName?.trim()) && (
                 <View
                   style={{
                     backgroundColor: colors.surfaceElevated,
@@ -267,7 +267,7 @@ export function LearningDetailModal({
                   className="px-2.5 py-1 rounded-md border"
                 >
                   <Text style={{ color: colors.textSecondary }} className="text-xs font-medium">
-                    {material.institutionName}
+                    {post.institutionName}
                   </Text>
                 </View>
               )}
@@ -278,10 +278,10 @@ export function LearningDetailModal({
               style={{ color: colors.textPrimary }}
               className="text-xl font-bold leading-tight mb-3"
             >
-              {material.title}
+              {post.title}
             </Text>
 
-            {/* Author Card with Follow Button */}
+            {/* Author Card with Connect Button */}
             <View
               style={{
                 backgroundColor: colors.surface,
@@ -290,9 +290,9 @@ export function LearningDetailModal({
               className="flex-row items-center justify-between p-3 rounded-xl border mb-4"
             >
               <View className="flex-row items-center flex-1 mr-2">
-                {material.author?.avatarUrl ? (
+                {post.author?.avatarUrl ? (
                   <Image
-                    source={{ uri: material.author.avatarUrl }}
+                    source={{ uri: post.author.avatarUrl }}
                     className="w-10 h-10 rounded-full mr-3"
                   />
                 ) : (
@@ -313,7 +313,7 @@ export function LearningDetailModal({
                     >
                       {authorName}
                     </Text>
-                    {material.isVerified && (
+                    {post.isVerified && (
                       <Ionicons name="checkmark-circle" size={14} color="#10B981" />
                     )}
                   </View>
@@ -333,7 +333,7 @@ export function LearningDetailModal({
                 <AuthorConnectionButton
                   authorId={authorId}
                   authorName={authorName}
-                  status={material.connectionStatus}
+                  status={post.connectionStatus}
                   onAuthRequired={onAuthRequired}
                   compact={false}
                 />
@@ -358,12 +358,12 @@ export function LearningDetailModal({
                 style={{ color: colors.textSecondary }}
                 className="text-sm leading-relaxed"
               >
-                {material.description || 'No description provided for this resource.'}
+                {post.description || 'No description provided for this post.'}
               </Text>
             </View>
 
             {/* Tags */}
-            {material.tags && material.tags.length > 0 && (
+            {post.tags && post.tags.length > 0 && (
               <View className="mb-4">
                 <Text
                   style={{ color: colors.textPrimary }}
@@ -372,7 +372,7 @@ export function LearningDetailModal({
                   Tags
                 </Text>
                 <View className="flex-row flex-wrap gap-2">
-                  {material.tags.map((tag, idx) => (
+                  {post.tags.map((tag, idx) => (
                     <View
                       key={idx}
                       style={{
@@ -406,21 +406,21 @@ export function LearningDetailModal({
                 className={`${hasAttachedFile ? 'w-16' : 'flex-1'} h-12 rounded-xl border items-center justify-center flex-row`}
               >
                 <Ionicons
-                  name={material.isLikedByCaller ? 'heart' : 'heart-outline'}
+                  name={post.isLikedByCaller ? 'heart' : 'heart-outline'}
                   size={20}
-                  color={material.isLikedByCaller ? colors.danger : colors.textSecondary}
+                  color={post.isLikedByCaller ? colors.danger : colors.textSecondary}
                 />
                 <Text
                   style={{
-                    color: material.isLikedByCaller ? colors.danger : colors.textSecondary,
+                    color: post.isLikedByCaller ? colors.danger : colors.textSecondary,
                   }}
                   className="text-xs font-semibold ml-1.5"
                 >
-                  {hasAttachedFile ? material.likeCount : `${material.likeCount} Likes`}
+                  {hasAttachedFile ? post.likeCount : `${post.likeCount} Likes`}
                 </Text>
               </TouchableOpacity>
 
-              {/* Action Button: Watch Lecture / Read Document / View Resource */}
+              {/* Action Button: Watch Video / Read Document / Download */}
               {hasAttachedFile && (
                 <TouchableOpacity
                   activeOpacity={0.8}
@@ -464,7 +464,7 @@ export function LearningDetailModal({
             {/* Top Close Bar */}
             <View className="flex-row items-center justify-between px-4 py-3 z-10">
               <Text numberOfLines={1} className="text-white text-sm font-semibold flex-1 mr-4">
-                {material.title}
+                {post.title}
               </Text>
               <TouchableOpacity
                 activeOpacity={0.7}
