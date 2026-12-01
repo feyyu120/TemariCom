@@ -7,32 +7,32 @@ import (
 	"strings"
 
 	authService "TemariCom/internal/auth/service"
-	"TemariCom/internal/learning/dto"
-	"TemariCom/internal/learning/repository"
-	"TemariCom/internal/learning/service"
 	"TemariCom/internal/middleware/validator"
+	"TemariCom/internal/post/dto"
+	"TemariCom/internal/post/repository"
+	"TemariCom/internal/post/service"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 )
 
-type LearningHandler struct {
-	service     service.LearningService
+type PostHandler struct {
+	service     service.PostService
 	authService authService.AuthService
 }
 
-func NewLearningHandler(
-	service service.LearningService,
+func NewPostHandler(
+	service service.PostService,
 	authService authService.AuthService,
-) *LearningHandler {
-	return &LearningHandler{
+) *PostHandler {
+	return &PostHandler{
 		service:     service,
 		authService: authService,
 	}
 }
 
 // extractAuthUser strictly validates the active session token from Bearer header or cookie.
-func (h *LearningHandler) extractAuthUser(c fiber.Ctx) (uuid.UUID, error) {
+func (h *PostHandler) extractAuthUser(c fiber.Ctx) (uuid.UUID, error) {
 	authHeader := c.Get("Authorization")
 	var token string
 	if strings.HasPrefix(authHeader, "Bearer ") {
@@ -54,7 +54,7 @@ func (h *LearningHandler) extractAuthUser(c fiber.Ctx) (uuid.UUID, error) {
 }
 
 // extractOptionalAuthUser checks for an active session if provided, but does not reject guests.
-func (h *LearningHandler) extractOptionalAuthUser(c fiber.Ctx) *uuid.UUID {
+func (h *PostHandler) extractOptionalAuthUser(c fiber.Ctx) *uuid.UUID {
 	authHeader := c.Get("Authorization")
 	var token string
 	if strings.HasPrefix(authHeader, "Bearer ") {
@@ -75,8 +75,8 @@ func (h *LearningHandler) extractOptionalAuthUser(c fiber.Ctx) *uuid.UUID {
 	return &user.ID
 }
 
-// ListMaterials: GET /api/v1/learning/materials
-func (h *LearningHandler) ListMaterials(c fiber.Ctx) error {
+// ListPosts: GET /api/v1/posts
+func (h *PostHandler) ListPosts(c fiber.Ctx) error {
 	callerID := h.extractOptionalAuthUser(c)
 
 	page, _ := strconv.Atoi(c.Query("page", "1"))
@@ -120,28 +120,28 @@ func (h *LearningHandler) ListMaterials(c fiber.Ctx) error {
 	bookmarkedOnly := c.Query("bookmarked_only") == "true"
 	likedOnly := c.Query("liked_only") == "true"
 
-	filter := dto.ListLearningMaterialsFilter{
-		Query:            strings.TrimSpace(search),
-		PostType:         strings.ToLower(strings.TrimSpace(c.Query("post_type"))),
-		MaterialCategory: strings.ToLower(strings.TrimSpace(c.Query("material_category"))),
-		Subject:          strings.TrimSpace(c.Query("subject")),
-		StudyLevel:       strings.ToLower(strings.TrimSpace(c.Query("study_level"))),
-		InstitutionID:    instID,
-		DepartmentID:     deptID,
-		UserID:           targetUserID,
-		Status:           strings.ToLower(strings.TrimSpace(c.Query("status"))),
-		BookmarkedOnly:   bookmarkedOnly,
-		LikedOnly:        likedOnly,
-		SortBy:           strings.ToLower(strings.TrimSpace(c.Query("sort_by"))),
-		Page:             page,
-		Limit:            limit,
+	filter := dto.ListPostsFilter{
+		Query:          strings.TrimSpace(search),
+		PostType:       strings.ToLower(strings.TrimSpace(c.Query("post_type"))),
+		Category:       strings.ToLower(strings.TrimSpace(c.Query("category"))),
+		Subject:        strings.TrimSpace(c.Query("subject")),
+		StudyLevel:     strings.ToLower(strings.TrimSpace(c.Query("study_level"))),
+		InstitutionID:  instID,
+		DepartmentID:   deptID,
+		UserID:         targetUserID,
+		Status:         strings.ToLower(strings.TrimSpace(c.Query("status"))),
+		BookmarkedOnly: bookmarkedOnly,
+		LikedOnly:      likedOnly,
+		SortBy:         strings.ToLower(strings.TrimSpace(c.Query("sort_by"))),
+		Page:           page,
+		Limit:          limit,
 	}
 
-	materials, total, err := h.service.ListMaterials(c.Context(), filter, callerID)
+	posts, total, err := h.service.ListPosts(c.Context(), filter, callerID)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"success": false,
-			"error":   "Failed to retrieve learning materials",
+			"error":   "Failed to retrieve posts",
 		})
 	}
 
@@ -152,7 +152,7 @@ func (h *LearningHandler) ListMaterials(c fiber.Ctx) error {
 
 	return c.Status(fiber.StatusOK).JSON(fiber.Map{
 		"success": true,
-		"data":    materials,
+		"data":    posts,
 		"meta": fiber.Map{
 			"total":       total,
 			"page":        page,
@@ -162,50 +162,50 @@ func (h *LearningHandler) ListMaterials(c fiber.Ctx) error {
 	})
 }
 
-// GetMaterial: GET /api/v1/learning/materials/:id
-func (h *LearningHandler) GetMaterial(c fiber.Ctx) error {
+// GetPost: GET /api/v1/posts/:id
+func (h *PostHandler) GetPost(c fiber.Ctx) error {
 	callerID := h.extractOptionalAuthUser(c)
 
 	idParam := c.Params("id")
-	materialID, err := uuid.Parse(idParam)
+	postID, err := uuid.Parse(idParam)
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 			"success": false,
-			"error":   "Invalid material UUID parameter",
+			"error":   "Invalid post UUID parameter",
 		})
 	}
 
-	material, err := h.service.GetMaterial(c.Context(), materialID, callerID)
+	post, err := h.service.GetPost(c.Context(), postID, callerID)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{
 				"success": false,
-				"error":   "Learning material not found",
+				"error":   "Post not found",
 			})
 		}
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"success": false,
-			"error":   "Failed to load learning material",
+			"error":   "Failed to load post",
 		})
 	}
 
 	return c.Status(fiber.StatusOK).JSON(fiber.Map{
 		"success": true,
-		"data":    material,
+		"data":    post,
 	})
 }
 
-// CreateMaterial: POST /api/v1/learning/materials
-func (h *LearningHandler) CreateMaterial(c fiber.Ctx) error {
+// CreatePost: POST /api/v1/posts
+func (h *PostHandler) CreatePost(c fiber.Ctx) error {
 	userID, err := h.extractAuthUser(c)
 	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
 			"success": false,
-			"error":   "Authentication required to post learning materials",
+			"error":   "Authentication required to create posts",
 		})
 	}
 
-	var req dto.CreateLearningMaterialRequest
+	var req dto.CreatePostRequest
 	if err := c.Bind().Body(&req); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 			"success": false,
@@ -220,7 +220,7 @@ func (h *LearningHandler) CreateMaterial(c fiber.Ctx) error {
 		})
 	}
 
-	material, err := h.service.CreateMaterial(c.Context(), userID, req)
+	post, err := h.service.CreatePost(c.Context(), userID, req)
 	if err != nil {
 		if errors.Is(err, service.ErrTitleRequired) ||
 			errors.Is(err, service.ErrMediaKeyRequired) ||
@@ -235,18 +235,18 @@ func (h *LearningHandler) CreateMaterial(c fiber.Ctx) error {
 		}
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"success": false,
-			"error":   "Failed to create learning material",
+			"error":   "Failed to create post",
 		})
 	}
 
 	return c.Status(fiber.StatusCreated).JSON(fiber.Map{
 		"success": true,
-		"data":    material,
+		"data":    post,
 	})
 }
 
-// UpdateMaterial: PATCH /api/v1/learning/materials/:id
-func (h *LearningHandler) UpdateMaterial(c fiber.Ctx) error {
+// UpdatePost: PATCH /api/v1/posts/:id
+func (h *PostHandler) UpdatePost(c fiber.Ctx) error {
 	userID, err := h.extractAuthUser(c)
 	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
@@ -256,15 +256,15 @@ func (h *LearningHandler) UpdateMaterial(c fiber.Ctx) error {
 	}
 
 	idParam := c.Params("id")
-	materialID, err := uuid.Parse(idParam)
+	postID, err := uuid.Parse(idParam)
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 			"success": false,
-			"error":   "Invalid material UUID parameter",
+			"error":   "Invalid post UUID parameter",
 		})
 	}
 
-	var req dto.UpdateLearningMaterialRequest
+	var req dto.UpdatePostRequest
 	if err := c.Bind().Body(&req); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 			"success": false,
@@ -279,23 +279,23 @@ func (h *LearningHandler) UpdateMaterial(c fiber.Ctx) error {
 		})
 	}
 
-	updated, err := h.service.UpdateMaterial(c.Context(), materialID, userID, req)
+	updated, err := h.service.UpdatePost(c.Context(), postID, userID, req)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{
 				"success": false,
-				"error":   "Learning material not found",
+				"error":   "Post not found",
 			})
 		}
 		if errors.Is(err, service.ErrPermissionDenied) {
 			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
 				"success": false,
-				"error":   "You can only modify materials you uploaded",
+				"error":   "You can only modify posts you created",
 			})
 		}
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"success": false,
-			"error":   "Failed to update learning material",
+			"error":   "Failed to update post",
 		})
 	}
 
@@ -305,8 +305,8 @@ func (h *LearningHandler) UpdateMaterial(c fiber.Ctx) error {
 	})
 }
 
-// DeleteMaterial: DELETE /api/v1/learning/materials/:id
-func (h *LearningHandler) DeleteMaterial(c fiber.Ctx) error {
+// DeletePost: DELETE /api/v1/posts/:id
+func (h *PostHandler) DeletePost(c fiber.Ctx) error {
 	userID, err := h.extractAuthUser(c)
 	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
@@ -316,41 +316,41 @@ func (h *LearningHandler) DeleteMaterial(c fiber.Ctx) error {
 	}
 
 	idParam := c.Params("id")
-	materialID, err := uuid.Parse(idParam)
+	postID, err := uuid.Parse(idParam)
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 			"success": false,
-			"error":   "Invalid material UUID parameter",
+			"error":   "Invalid post UUID parameter",
 		})
 	}
 
-	if err := h.service.DeleteMaterial(c.Context(), materialID, userID); err != nil {
+	if err := h.service.DeletePost(c.Context(), postID, userID); err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{
 				"success": false,
-				"error":   "Learning material not found",
+				"error":   "Post not found",
 			})
 		}
 		if errors.Is(err, service.ErrPermissionDenied) {
 			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
 				"success": false,
-				"error":   "You do not have permission to delete this material",
+				"error":   "You do not have permission to delete this post",
 			})
 		}
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"success": false,
-			"error":   "Failed to delete learning material",
+			"error":   "Failed to delete post",
 		})
 	}
 
 	return c.Status(fiber.StatusOK).JSON(fiber.Map{
 		"success": true,
-		"message": "Learning material deleted successfully",
+		"message": "Post deleted successfully",
 	})
 }
 
-// ToggleLike: POST /api/v1/learning/materials/:id/like
-func (h *LearningHandler) ToggleLike(c fiber.Ctx) error {
+// ToggleLike: POST /api/v1/posts/:id/like
+func (h *PostHandler) ToggleLike(c fiber.Ctx) error {
 	userID, err := h.extractAuthUser(c)
 	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
@@ -360,15 +360,15 @@ func (h *LearningHandler) ToggleLike(c fiber.Ctx) error {
 	}
 
 	idParam := c.Params("id")
-	materialID, err := uuid.Parse(idParam)
+	postID, err := uuid.Parse(idParam)
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 			"success": false,
-			"error":   "Invalid material UUID parameter",
+			"error":   "Invalid post UUID parameter",
 		})
 	}
 
-	res, err := h.service.ToggleLike(c.Context(), materialID, userID)
+	res, err := h.service.ToggleLike(c.Context(), postID, userID)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"success": false,
@@ -382,8 +382,8 @@ func (h *LearningHandler) ToggleLike(c fiber.Ctx) error {
 	})
 }
 
-// ToggleBookmark: POST /api/v1/learning/materials/:id/bookmark
-func (h *LearningHandler) ToggleBookmark(c fiber.Ctx) error {
+// ToggleBookmark: POST /api/v1/posts/:id/bookmark
+func (h *PostHandler) ToggleBookmark(c fiber.Ctx) error {
 	userID, err := h.extractAuthUser(c)
 	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
@@ -393,15 +393,15 @@ func (h *LearningHandler) ToggleBookmark(c fiber.Ctx) error {
 	}
 
 	idParam := c.Params("id")
-	materialID, err := uuid.Parse(idParam)
+	postID, err := uuid.Parse(idParam)
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 			"success": false,
-			"error":   "Invalid material UUID parameter",
+			"error":   "Invalid post UUID parameter",
 		})
 	}
 
-	res, err := h.service.ToggleBookmark(c.Context(), materialID, userID)
+	res, err := h.service.ToggleBookmark(c.Context(), postID, userID)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"success": false,
@@ -415,13 +415,13 @@ func (h *LearningHandler) ToggleBookmark(c fiber.Ctx) error {
 	})
 }
 
-// GenerateUploadURL: POST /api/v1/learning/upload-url
-func (h *LearningHandler) GenerateUploadURL(c fiber.Ctx) error {
+// GenerateUploadURL: POST /api/v1/posts/upload-url
+func (h *PostHandler) GenerateUploadURL(c fiber.Ctx) error {
 	userID, err := h.extractAuthUser(c)
 	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
 			"success": false,
-			"error":   "Authentication required to upload learning media",
+			"error":   "Authentication required to upload post media",
 		})
 	}
 
@@ -454,13 +454,13 @@ func (h *LearningHandler) GenerateUploadURL(c fiber.Ctx) error {
 	})
 }
 
-// UploadDirect: POST /api/v1/learning/upload
-func (h *LearningHandler) UploadDirect(c fiber.Ctx) error {
+// UploadDirect: POST /api/v1/posts/upload
+func (h *PostHandler) UploadDirect(c fiber.Ctx) error {
 	userID, err := h.extractAuthUser(c)
 	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
 			"success": false,
-			"error":   "Authentication required to upload learning media",
+			"error":   "Authentication required to upload post media",
 		})
 	}
 
@@ -472,7 +472,7 @@ func (h *LearningHandler) UploadDirect(c fiber.Ctx) error {
 		})
 	}
 
-	// Max 50MB for learning media direct upload
+	// Max 50MB for post media direct upload
 	if file.Size > 50*1024*1024 {
 		return c.Status(fiber.StatusRequestEntityTooLarge).JSON(fiber.Map{
 			"success": false,
@@ -514,8 +514,8 @@ func (h *LearningHandler) UploadDirect(c fiber.Ctx) error {
 	})
 }
 
-// GetSubjects: GET /api/v1/learning/subjects
-func (h *LearningHandler) GetSubjects(c fiber.Ctx) error {
+// GetSubjects: GET /api/v1/posts/subjects
+func (h *PostHandler) GetSubjects(c fiber.Ctx) error {
 	subjects, err := h.service.GetPopularSubjects(c.Context())
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
@@ -530,21 +530,21 @@ func (h *LearningHandler) GetSubjects(c fiber.Ctx) error {
 	})
 }
 
-// ListComments: GET /api/v1/learning/materials/:id/comments
-func (h *LearningHandler) ListComments(c fiber.Ctx) error {
+// ListComments: GET /api/v1/posts/:id/comments
+func (h *PostHandler) ListComments(c fiber.Ctx) error {
 	callerID := h.extractOptionalAuthUser(c)
-	materialID, err := uuid.Parse(c.Params("id"))
+	postID, err := uuid.Parse(c.Params("id"))
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 			"success": false,
-			"error":   "Invalid material ID",
+			"error":   "Invalid post ID",
 		})
 	}
 
 	page, _ := strconv.Atoi(c.Query("page", "1"))
 	limit, _ := strconv.Atoi(c.Query("limit", "50"))
 
-	res, err := h.service.ListComments(c.Context(), materialID, callerID, page, limit)
+	res, err := h.service.ListComments(c.Context(), postID, callerID, page, limit)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"success": false,
@@ -564,8 +564,8 @@ func (h *LearningHandler) ListComments(c fiber.Ctx) error {
 	})
 }
 
-// CreateComment: POST /api/v1/learning/materials/:id/comments
-func (h *LearningHandler) CreateComment(c fiber.Ctx) error {
+// CreateComment: POST /api/v1/posts/:id/comments
+func (h *PostHandler) CreateComment(c fiber.Ctx) error {
 	userID, err := h.extractAuthUser(c)
 	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
@@ -574,11 +574,11 @@ func (h *LearningHandler) CreateComment(c fiber.Ctx) error {
 		})
 	}
 
-	materialID, err := uuid.Parse(c.Params("id"))
+	postID, err := uuid.Parse(c.Params("id"))
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 			"success": false,
-			"error":   "Invalid material ID",
+			"error":   "Invalid post ID",
 		})
 	}
 
@@ -590,7 +590,7 @@ func (h *LearningHandler) CreateComment(c fiber.Ctx) error {
 		})
 	}
 
-	res, err := h.service.CreateComment(c.Context(), userID, materialID, req)
+	res, err := h.service.CreateComment(c.Context(), userID, postID, req)
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 			"success": false,
@@ -604,8 +604,8 @@ func (h *LearningHandler) CreateComment(c fiber.Ctx) error {
 	})
 }
 
-// ToggleCommentLike: POST /api/v1/learning/comments/:id/like
-func (h *LearningHandler) ToggleCommentLike(c fiber.Ctx) error {
+// ToggleCommentLike: POST /api/v1/posts/comments/:id/like
+func (h *PostHandler) ToggleCommentLike(c fiber.Ctx) error {
 	userID, err := h.extractAuthUser(c)
 	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
