@@ -9,9 +9,9 @@ import (
 	"strings"
 
 	"TemariCom/internal/infrastructure/storage"
-	"TemariCom/internal/learning/dto"
-	"TemariCom/internal/learning/model"
-	"TemariCom/internal/learning/repository"
+	"TemariCom/internal/post/dto"
+	"TemariCom/internal/post/model"
+	"TemariCom/internal/post/repository"
 
 	"github.com/google/uuid"
 )
@@ -20,47 +20,47 @@ var (
 	ErrValidationFailed    = errors.New("validation failed")
 	ErrPermissionDenied    = errors.New("you do not have permission to perform this action")
 	ErrInvalidPostType     = errors.New("invalid post type")
-	ErrInvalidCategory     = errors.New("invalid material category")
-	ErrInvalidStatus       = errors.New("invalid material status")
+	ErrInvalidCategory     = errors.New("invalid post category")
+	ErrInvalidStatus       = errors.New("invalid post status")
 	ErrMediaKeyRequired    = errors.New("media key is required for uploaded file posts")
 	ErrExternalURLRequired = errors.New("external url is required for link posts")
 	ErrTitleRequired       = errors.New("title is required (min 1 character)")
 	ErrUnsupportedFile     = errors.New("unsupported file format or content type")
 )
 
-type LearningService interface {
-	CreateMaterial(ctx context.Context, userID uuid.UUID, req dto.CreateLearningMaterialRequest) (*model.LearningMaterialDetail, error)
-	GetMaterial(ctx context.Context, id uuid.UUID, callerID *uuid.UUID) (*model.LearningMaterialDetail, error)
-	ListMaterials(ctx context.Context, filter dto.ListLearningMaterialsFilter, callerID *uuid.UUID) ([]*model.LearningMaterialDetail, int64, error)
-	UpdateMaterial(ctx context.Context, id uuid.UUID, userID uuid.UUID, req dto.UpdateLearningMaterialRequest) (*model.LearningMaterialDetail, error)
-	DeleteMaterial(ctx context.Context, id uuid.UUID, userID uuid.UUID) error
-	ToggleLike(ctx context.Context, materialID uuid.UUID, userID uuid.UUID) (*dto.ToggleInteractionResponse, error)
-	ToggleBookmark(ctx context.Context, materialID uuid.UUID, userID uuid.UUID) (*dto.ToggleInteractionResponse, error)
+type PostService interface {
+	CreatePost(ctx context.Context, userID uuid.UUID, req dto.CreatePostRequest) (*model.PostDetail, error)
+	GetPost(ctx context.Context, id uuid.UUID, callerID *uuid.UUID) (*model.PostDetail, error)
+	ListPosts(ctx context.Context, filter dto.ListPostsFilter, callerID *uuid.UUID) ([]*model.PostDetail, int64, error)
+	UpdatePost(ctx context.Context, id uuid.UUID, userID uuid.UUID, req dto.UpdatePostRequest) (*model.PostDetail, error)
+	DeletePost(ctx context.Context, id uuid.UUID, userID uuid.UUID) error
+	ToggleLike(ctx context.Context, postID uuid.UUID, userID uuid.UUID) (*dto.ToggleInteractionResponse, error)
+	ToggleBookmark(ctx context.Context, postID uuid.UUID, userID uuid.UUID) (*dto.ToggleInteractionResponse, error)
 	GenerateUploadURL(ctx context.Context, userID uuid.UUID, req dto.GenerateUploadURLRequest) (*dto.GenerateUploadURLResponse, error)
 	UploadDirect(ctx context.Context, userID uuid.UUID, filename string, contentType string, reader io.Reader, size int64) (string, string, error)
 	GetPopularSubjects(ctx context.Context) ([]string, error)
-	CreateComment(ctx context.Context, userID uuid.UUID, materialID uuid.UUID, req dto.CreateCommentRequest) (*dto.CommentResponse, error)
-	ListComments(ctx context.Context, materialID uuid.UUID, callerID *uuid.UUID, page, limit int) (*dto.PaginatedCommentsResponse, error)
+	CreateComment(ctx context.Context, userID uuid.UUID, postID uuid.UUID, req dto.CreateCommentRequest) (*dto.CommentResponse, error)
+	ListComments(ctx context.Context, postID uuid.UUID, callerID *uuid.UUID, page, limit int) (*dto.PaginatedCommentsResponse, error)
 	ToggleCommentLike(ctx context.Context, commentID uuid.UUID, userID uuid.UUID) (*dto.ToggleInteractionResponse, error)
 }
 
-type learningService struct {
-	repo      repository.LearningRepository
+type postService struct {
+	repo      repository.PostRepository
 	r2Storage *storage.R2Client
 }
 
-func NewLearningService(repo repository.LearningRepository, r2Storage *storage.R2Client) LearningService {
-	return &learningService{
+func NewPostService(repo repository.PostRepository, r2Storage *storage.R2Client) PostService {
+	return &postService{
 		repo:      repo,
 		r2Storage: r2Storage,
 	}
 }
 
-func (s *learningService) CreateMaterial(
+func (s *postService) CreatePost(
 	ctx context.Context,
 	userID uuid.UUID,
-	req dto.CreateLearningMaterialRequest,
-) (*model.LearningMaterialDetail, error) {
+	req dto.CreatePostRequest,
+) (*model.PostDetail, error) {
 	title := strings.TrimSpace(req.Title)
 	if len(title) < 1 || len(title) > 250 {
 		return nil, ErrTitleRequired
@@ -74,13 +74,13 @@ func (s *learningService) CreateMaterial(
 		return nil, fmt.Errorf("%w: %s", ErrInvalidPostType, req.PostType)
 	}
 
-	category := model.MaterialCategory(strings.ToLower(strings.TrimSpace(req.MaterialCategory)))
+	category := model.PostCategory(strings.ToLower(strings.TrimSpace(req.Category)))
 	switch category {
 	case model.CategoryLectureNote, model.CategoryPastExam, model.CategoryTextbook,
 		model.CategoryAssignment, model.CategorySummary, model.CategoryReference,
 		model.CategoryLabManual, model.CategoryVideoLecture, model.CategoryOther:
 	default:
-		return nil, fmt.Errorf("%w: %s", ErrInvalidCategory, req.MaterialCategory)
+		return nil, fmt.Errorf("%w: %s", ErrInvalidCategory, req.Category)
 	}
 
 	// Source handling: resource is optional
@@ -101,8 +101,7 @@ func (s *learningService) CreateMaterial(
 		}
 	}
 
-	// Posts created without an uploaded media file or external link are notes,
-	// not media/PDF items.
+	// Posts created without an uploaded media file or external link are notes.
 	if cleanMediaKey == nil && cleanExternalURL == nil {
 		if postType != model.PostTypeOther {
 			postType = model.PostTypeOther
@@ -114,7 +113,7 @@ func (s *learningService) CreateMaterial(
 
 	status := model.StatusPublished
 	if req.Status != nil && strings.TrimSpace(*req.Status) != "" {
-		st := model.MaterialStatus(strings.ToLower(strings.TrimSpace(*req.Status)))
+		st := model.PostStatus(strings.ToLower(strings.TrimSpace(*req.Status)))
 		switch st {
 		case model.StatusDraft, model.StatusPending, model.StatusPublished, model.StatusRejected, model.StatusRemoved:
 			status = st
@@ -129,43 +128,43 @@ func (s *learningService) CreateMaterial(
 		isPublic = *req.IsPublic
 	}
 
-	item := &model.LearningMaterial{
-		ID:               uuid.New(),
-		UserID:           userID,
-		PostType:         postType,
-		Title:            title,
-		Description:      s.trimStringPtr(req.Description),
-		Subject:          s.trimStringPtr(req.Subject),
-		MaterialCategory: category,
-		StudyLevel:       s.trimLowerStringPtr(req.StudyLevel),
-		InstitutionID:    req.InstitutionID,
-		DepartmentID:     req.DepartmentID,
-		MediaKey:         cleanMediaKey,
-		MediaName:        s.trimStringPtr(req.MediaName),
-		MediaType:        s.trimLowerStringPtr(req.MediaType),
-		MediaSize:        req.MediaSize,
-		ThumbnailKey:     s.extractKeyPtr(req.ThumbnailKey),
-		PageCount:        req.PageCount,
-		DurationSeconds:  req.DurationSeconds,
-		ExternalURL:      cleanExternalURL,
-		IsPublic:         isPublic,
-		IsVerified:       false,
-		Status:           status,
-		Tags:             tags,
+	item := &model.Post{
+		ID:              uuid.New(),
+		UserID:          userID,
+		PostType:        postType,
+		Title:           title,
+		Description:     s.trimStringPtr(req.Description),
+		Subject:         s.trimStringPtr(req.Subject),
+		Category:        category,
+		StudyLevel:      s.trimLowerStringPtr(req.StudyLevel),
+		InstitutionID:   req.InstitutionID,
+		DepartmentID:    req.DepartmentID,
+		MediaKey:        cleanMediaKey,
+		MediaName:       s.trimStringPtr(req.MediaName),
+		MediaType:       s.trimLowerStringPtr(req.MediaType),
+		MediaSize:       req.MediaSize,
+		ThumbnailKey:    s.extractKeyPtr(req.ThumbnailKey),
+		PageCount:       req.PageCount,
+		DurationSeconds: req.DurationSeconds,
+		ExternalURL:     cleanExternalURL,
+		IsPublic:        isPublic,
+		IsVerified:      false,
+		Status:          status,
+		Tags:            tags,
 	}
 
 	if err := s.repo.Create(ctx, item); err != nil {
-		return nil, fmt.Errorf("create learning material: %w", err)
+		return nil, fmt.Errorf("create post: %w", err)
 	}
 
-	return s.GetMaterial(ctx, item.ID, &userID)
+	return s.GetPost(ctx, item.ID, &userID)
 }
 
-func (s *learningService) GetMaterial(
+func (s *postService) GetPost(
 	ctx context.Context,
 	id uuid.UUID,
 	callerID *uuid.UUID,
-) (*model.LearningMaterialDetail, error) {
+) (*model.PostDetail, error) {
 	detail, err := s.repo.GetByID(ctx, id, callerID)
 	if err != nil {
 		return nil, err
@@ -175,29 +174,29 @@ func (s *learningService) GetMaterial(
 	return detail, nil
 }
 
-func (s *learningService) ListMaterials(
+func (s *postService) ListPosts(
 	ctx context.Context,
-	filter dto.ListLearningMaterialsFilter,
+	filter dto.ListPostsFilter,
 	callerID *uuid.UUID,
-) ([]*model.LearningMaterialDetail, int64, error) {
-	materials, total, err := s.repo.List(ctx, filter, callerID)
+) ([]*model.PostDetail, int64, error) {
+	posts, total, err := s.repo.List(ctx, filter, callerID)
 	if err != nil {
 		return nil, 0, err
 	}
 
-	for _, m := range materials {
-		s.enrichDetail(m)
+	for _, p := range posts {
+		s.enrichDetail(p)
 	}
 
-	return materials, total, nil
+	return posts, total, nil
 }
 
-func (s *learningService) UpdateMaterial(
+func (s *postService) UpdatePost(
 	ctx context.Context,
 	id uuid.UUID,
 	userID uuid.UUID,
-	req dto.UpdateLearningMaterialRequest,
-) (*model.LearningMaterialDetail, error) {
+	req dto.UpdatePostRequest,
+) (*model.PostDetail, error) {
 	existing, err := s.repo.GetByID(ctx, id, &userID)
 	if err != nil {
 		return nil, err
@@ -207,7 +206,7 @@ func (s *learningService) UpdateMaterial(
 		return nil, ErrPermissionDenied
 	}
 
-	item := &existing.LearningMaterial
+	item := &existing.Post
 
 	if req.Title != nil {
 		t := strings.TrimSpace(*req.Title)
@@ -225,15 +224,15 @@ func (s *learningService) UpdateMaterial(
 		item.Subject = s.trimStringPtr(req.Subject)
 	}
 
-	if req.MaterialCategory != nil {
-		cat := model.MaterialCategory(strings.ToLower(strings.TrimSpace(*req.MaterialCategory)))
+	if req.Category != nil {
+		cat := model.PostCategory(strings.ToLower(strings.TrimSpace(*req.Category)))
 		switch cat {
 		case model.CategoryLectureNote, model.CategoryPastExam, model.CategoryTextbook,
 			model.CategoryAssignment, model.CategorySummary, model.CategoryReference,
 			model.CategoryLabManual, model.CategoryVideoLecture, model.CategoryOther:
-			item.MaterialCategory = cat
+			item.Category = cat
 		default:
-			return nil, fmt.Errorf("%w: %s", ErrInvalidCategory, *req.MaterialCategory)
+			return nil, fmt.Errorf("%w: %s", ErrInvalidCategory, *req.Category)
 		}
 	}
 
@@ -292,7 +291,7 @@ func (s *learningService) UpdateMaterial(
 	}
 
 	if req.Status != nil {
-		st := model.MaterialStatus(strings.ToLower(strings.TrimSpace(*req.Status)))
+		st := model.PostStatus(strings.ToLower(strings.TrimSpace(*req.Status)))
 		switch st {
 		case model.StatusDraft, model.StatusPending, model.StatusPublished, model.StatusRejected, model.StatusRemoved:
 			item.Status = st
@@ -310,13 +309,13 @@ func (s *learningService) UpdateMaterial(
 	}
 
 	if err := s.repo.Update(ctx, item); err != nil {
-		return nil, fmt.Errorf("update learning material: %w", err)
+		return nil, fmt.Errorf("update post: %w", err)
 	}
 
-	return s.GetMaterial(ctx, id, &userID)
+	return s.GetPost(ctx, id, &userID)
 }
 
-func (s *learningService) DeleteMaterial(ctx context.Context, id uuid.UUID, userID uuid.UUID) error {
+func (s *postService) DeletePost(ctx context.Context, id uuid.UUID, userID uuid.UUID) error {
 	existing, err := s.repo.GetByID(ctx, id, &userID)
 	if err != nil {
 		return err
@@ -345,12 +344,12 @@ func (s *learningService) DeleteMaterial(ctx context.Context, id uuid.UUID, user
 	return nil
 }
 
-func (s *learningService) ToggleLike(
+func (s *postService) ToggleLike(
 	ctx context.Context,
-	materialID uuid.UUID,
+	postID uuid.UUID,
 	userID uuid.UUID,
 ) (*dto.ToggleInteractionResponse, error) {
-	active, count, err := s.repo.ToggleLike(ctx, materialID, userID)
+	active, count, err := s.repo.ToggleLike(ctx, postID, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -360,12 +359,12 @@ func (s *learningService) ToggleLike(
 	}, nil
 }
 
-func (s *learningService) ToggleBookmark(
+func (s *postService) ToggleBookmark(
 	ctx context.Context,
-	materialID uuid.UUID,
+	postID uuid.UUID,
 	userID uuid.UUID,
 ) (*dto.ToggleInteractionResponse, error) {
-	active, count, err := s.repo.ToggleBookmark(ctx, materialID, userID)
+	active, count, err := s.repo.ToggleBookmark(ctx, postID, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -375,7 +374,7 @@ func (s *learningService) ToggleBookmark(
 	}, nil
 }
 
-func (s *learningService) GenerateUploadURL(
+func (s *postService) GenerateUploadURL(
 	ctx context.Context,
 	userID uuid.UUID,
 	req dto.GenerateUploadURLRequest,
@@ -390,7 +389,7 @@ func (s *learningService) GenerateUploadURL(
 
 	// If content type is generic or empty, attempt inference from file extension
 	if ct == "" || ct == "application/octet-stream" || ct == "image/*" || ct == "video/*" {
-		for mime, mappedExt := range storage.AllowedLearningMediaTypes {
+		for mime, mappedExt := range storage.AllowedPostMediaTypes {
 			if mappedExt == ext {
 				ct = mime
 				break
@@ -402,15 +401,15 @@ func (s *learningService) GenerateUploadURL(
 	}
 
 	if ext == "" {
-		if mappedExt, ok := storage.AllowedLearningMediaTypes[ct]; ok {
+		if mappedExt, ok := storage.AllowedPostMediaTypes[ct]; ok {
 			ext = mappedExt
 		} else {
 			ext = "bin"
 		}
 	}
 
-	key := s.r2Storage.GenerateLearningKey(userID.String(), ext)
-	uploadURL, err := s.r2Storage.GenerateLearningUploadURL(ctx, key, ct)
+	key := s.r2Storage.GeneratePostKey(userID.String(), ext)
+	uploadURL, err := s.r2Storage.GeneratePostUploadURL(ctx, key, ct)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s (%v)", ErrUnsupportedFile, ct, err)
 	}
@@ -424,7 +423,7 @@ func (s *learningService) GenerateUploadURL(
 	}, nil
 }
 
-func (s *learningService) UploadDirect(
+func (s *postService) UploadDirect(
 	ctx context.Context,
 	userID uuid.UUID,
 	filename string,
@@ -441,7 +440,7 @@ func (s *learningService) UploadDirect(
 	ext = strings.TrimPrefix(ext, ".")
 
 	if ct == "" || ct == "application/octet-stream" {
-		for mime, mappedExt := range storage.AllowedLearningMediaTypes {
+		for mime, mappedExt := range storage.AllowedPostMediaTypes {
 			if mappedExt == ext {
 				ct = mime
 				break
@@ -453,14 +452,14 @@ func (s *learningService) UploadDirect(
 	}
 
 	if ext == "" {
-		if mappedExt, ok := storage.AllowedLearningMediaTypes[ct]; ok {
+		if mappedExt, ok := storage.AllowedPostMediaTypes[ct]; ok {
 			ext = mappedExt
 		} else {
 			ext = "bin"
 		}
 	}
 
-	key := s.r2Storage.GenerateLearningKey(userID.String(), ext)
+	key := s.r2Storage.GeneratePostKey(userID.String(), ext)
 	if err := s.r2Storage.UploadObject(ctx, key, ct, reader, size); err != nil {
 		return "", "", fmt.Errorf("upload to storage: %w", err)
 	}
@@ -469,11 +468,11 @@ func (s *learningService) UploadDirect(
 	return key, publicURL, nil
 }
 
-func (s *learningService) GetPopularSubjects(ctx context.Context) ([]string, error) {
+func (s *postService) GetPopularSubjects(ctx context.Context) ([]string, error) {
 	return s.repo.GetDistinctSubjects(ctx, 20)
 }
 
-func (s *learningService) enrichDetail(detail *model.LearningMaterialDetail) {
+func (s *postService) enrichDetail(detail *model.PostDetail) {
 	if detail == nil {
 		return
 	}
@@ -490,8 +489,8 @@ func (s *learningService) enrichDetail(detail *model.LearningMaterialDetail) {
 		(detail.ExternalURL != nil && strings.TrimSpace(*detail.ExternalURL) != "")
 	if !hasMediaSource {
 		detail.PostType = model.PostTypeOther
-		if detail.MaterialCategory == model.CategoryOther {
-			detail.MaterialCategory = model.CategoryLectureNote
+		if detail.Category == model.CategoryOther {
+			detail.Category = model.CategoryLectureNote
 		}
 	}
 	if detail.ThumbnailKey != nil && *detail.ThumbnailKey != "" {
@@ -503,7 +502,7 @@ func (s *learningService) enrichDetail(detail *model.LearningMaterialDetail) {
 	}
 }
 
-func (s *learningService) normalizeTags(tags []string) []string {
+func (s *postService) normalizeTags(tags []string) []string {
 	if len(tags) == 0 {
 		return []string{}
 	}
@@ -523,7 +522,7 @@ func (s *learningService) normalizeTags(tags []string) []string {
 	return result
 }
 
-func (s *learningService) trimStringPtr(ptr *string) *string {
+func (s *postService) trimStringPtr(ptr *string) *string {
 	if ptr == nil {
 		return nil
 	}
@@ -534,7 +533,7 @@ func (s *learningService) trimStringPtr(ptr *string) *string {
 	return &v
 }
 
-func (s *learningService) trimLowerStringPtr(ptr *string) *string {
+func (s *postService) trimLowerStringPtr(ptr *string) *string {
 	if ptr == nil {
 		return nil
 	}
@@ -545,7 +544,7 @@ func (s *learningService) trimLowerStringPtr(ptr *string) *string {
 	return &v
 }
 
-func (s *learningService) extractKeyPtr(ptr *string) *string {
+func (s *postService) extractKeyPtr(ptr *string) *string {
 	if ptr == nil {
 		return nil
 	}
@@ -556,10 +555,10 @@ func (s *learningService) extractKeyPtr(ptr *string) *string {
 	return &k
 }
 
-func (s *learningService) CreateComment(
+func (s *postService) CreateComment(
 	ctx context.Context,
 	userID uuid.UUID,
-	materialID uuid.UUID,
+	postID uuid.UUID,
 	req dto.CreateCommentRequest,
 ) (*dto.CommentResponse, error) {
 	content := strings.TrimSpace(req.Content)
@@ -567,11 +566,11 @@ func (s *learningService) CreateComment(
 		return nil, errors.New("comment content cannot be empty")
 	}
 
-	cm := &model.LearningComment{
-		MaterialID: materialID,
-		UserID:     userID,
-		ParentID:   req.ParentID,
-		Content:    content,
+	cm := &model.PostComment{
+		PostID:   postID,
+		UserID:   userID,
+		ParentID: req.ParentID,
+		Content:  content,
 	}
 
 	if err := s.repo.CreateComment(ctx, cm); err != nil {
@@ -584,7 +583,7 @@ func (s *learningService) CreateComment(
 
 	return &dto.CommentResponse{
 		ID:         cm.ID,
-		MaterialID: cm.MaterialID,
+		PostID:     cm.PostID,
 		UserID:     cm.UserID,
 		ParentID:   cm.ParentID,
 		Content:    cm.Content,
@@ -596,9 +595,9 @@ func (s *learningService) CreateComment(
 	}, nil
 }
 
-func (s *learningService) ListComments(
+func (s *postService) ListComments(
 	ctx context.Context,
-	materialID uuid.UUID,
+	postID uuid.UUID,
 	callerID *uuid.UUID,
 	page, limit int,
 ) (*dto.PaginatedCommentsResponse, error) {
@@ -610,7 +609,7 @@ func (s *learningService) ListComments(
 	}
 	offset := (page - 1) * limit
 
-	comments, total, err := s.repo.ListComments(ctx, materialID, callerID, limit, offset)
+	comments, total, err := s.repo.ListComments(ctx, postID, callerID, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list comments: %w", err)
 	}
@@ -622,7 +621,7 @@ func (s *learningService) ListComments(
 		}
 		data[i] = &dto.CommentResponse{
 			ID:         c.ID,
-			MaterialID: c.MaterialID,
+			PostID:     c.PostID,
 			UserID:     c.UserID,
 			ParentID:   c.ParentID,
 			Content:    c.Content,
@@ -648,7 +647,7 @@ func (s *learningService) ListComments(
 	}, nil
 }
 
-func (s *learningService) ToggleCommentLike(
+func (s *postService) ToggleCommentLike(
 	ctx context.Context,
 	commentID uuid.UUID,
 	userID uuid.UUID,
