@@ -43,6 +43,8 @@ For each task:
 
 Do not make unrelated refactors while implementing a feature. Do not remove failing tests or weaken assertions to get a green run.
 
+- **Remove placeholder files (`.gitkeep` / `.keep`) when adding code:** Before adding new files to a directory that contains a `.gitkeep` or `.keep` placeholder (for example, adding `marketplace.go` inside `internal/marketplace/handler/`), delete the `.gitkeep` / `.keep` file in that directory first so no empty-folder placeholder remains alongside real files.
+
 ## Security baseline
 
 - Treat every client request, header, query parameter, path parameter, uploaded file, webhook, and external response as untrusted.
