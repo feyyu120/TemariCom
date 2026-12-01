@@ -41,7 +41,6 @@ export default function ChatScreen() {
     refresh,
     updateConversationPreview,
     typingUsers,
-    totalUnreadCount,
   } = useConversations();
 
   // Real database student user search

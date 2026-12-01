@@ -50,9 +50,9 @@ export function LearningScreen() {
   const flatListRef = useRef<FlatList<LearningMaterial>>(null);
 
   // Announcements State
-  const [announcements, setAnnouncements] = useState<Announcement[]>(MOCK_ANNOUNCEMENTS);
+  const [announcements] = useState<Announcement[]>(MOCK_ANNOUNCEMENTS);
   const [isAnnouncementsModalVisible, setIsAnnouncementsModalVisible] = useState(false);
-  const [selectedAnnouncement, setSelectedAnnouncement] = useState<Announcement | null>(null);
+  const [, setSelectedAnnouncement] = useState<Announcement | null>(null);
 
   // Search Screen Modal State (triggered by TopBar search icon)
   const [isSearchVisible, setIsSearchVisible] = useState(false);

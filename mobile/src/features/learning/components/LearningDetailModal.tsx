@@ -4,13 +4,12 @@ import {
   Image,
   Linking,
   Modal,
-  Platform,
   ScrollView,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { useTheme } from '@/theme';
@@ -38,7 +37,6 @@ export function LearningDetailModal({
   onAuthRequired,
 }: LearningDetailModalProps) {
   const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
   const { user } = useAuth();
 
   const [isImageViewerOpen, setIsImageViewerOpen] = useState(false);

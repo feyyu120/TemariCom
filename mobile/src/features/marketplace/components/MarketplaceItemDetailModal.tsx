@@ -3,7 +3,6 @@ import {
   Alert,
   Linking,
   Modal,
-  Pressable,
   ScrollView,
   Share,
   Text,

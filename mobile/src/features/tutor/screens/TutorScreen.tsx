@@ -120,7 +120,7 @@ export function TutorScreen() {
   }, [activeSearchQuery, selectedDelivery, extraFilter, currentPage]);
 
   // Data fetching
-  const { tutors, meta, isLoading, isFetching, isRefetching, refetch } = useTutors(queryFilter);
+  const { tutors, isLoading, isRefetching, refetch } = useTutors(queryFilter);
   const { data: myTutorProfile } = useMyTutorProfile(isAuthenticated);
 
   // Mutations

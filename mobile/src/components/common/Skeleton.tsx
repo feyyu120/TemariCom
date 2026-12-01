@@ -3,7 +3,6 @@ import {
   Animated,
   DimensionValue,
   StyleProp,
-  StyleSheet,
   View,
   ViewProps,
   ViewStyle,

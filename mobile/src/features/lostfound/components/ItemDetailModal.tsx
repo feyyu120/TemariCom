@@ -40,7 +40,7 @@ export const ItemDetailModal = memo(function ItemDetailModal({
   onOpenChat,
 }: ItemDetailModalProps) {
   const { colors, isDark } = useTheme();
-  const { user, isAuthenticated } = useAuth();
+  const { user } = useAuth();
   const [isUpdating, setIsUpdating] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -97,7 +97,7 @@ export const ItemDetailModal = memo(function ItemDetailModal({
     const targetStatus = isResolved ? 'active' : 'resolved';
     try {
       await onStatusChange(item.id, targetStatus);
-    } catch (e) {
+    } catch {
       Alert.alert('Error', 'Failed to update item status');
     } finally {
       setIsUpdating(false);
@@ -119,7 +119,7 @@ export const ItemDetailModal = memo(function ItemDetailModal({
             try {
               await onDeleteItem(item.id);
               onClose();
-            } catch (e) {
+            } catch {
               Alert.alert('Error', 'Failed to delete post');
             } finally {
               setIsDeleting(false);

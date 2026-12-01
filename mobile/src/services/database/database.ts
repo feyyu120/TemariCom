@@ -97,7 +97,7 @@ async function initializeSchemaAndMigrations(db: SQLite.SQLiteDatabase): Promise
     if (!existingColNames.has('forwarded_from_name')) {
       await db.execAsync('ALTER TABLE messages ADD COLUMN forwarded_from_name TEXT;');
     }
-  } catch (colErr) {
+  } catch {
     // Non-fatal if already migrated
   }
 

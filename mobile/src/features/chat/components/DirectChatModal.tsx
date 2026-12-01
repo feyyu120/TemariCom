@@ -28,7 +28,7 @@ import { chatLocalDb } from '../database/chatLocalDb';
 import { chatSyncService } from '../services/chatSyncService';
 import { chatWebSocketService } from '../services/chatWebSocketService';
 import { ChatMessage, Conversation } from '../types';
-import { formatMessageTime, getInitials } from '../utils/chatUtils';
+import { formatMessageTime } from '../utils/chatUtils';
 import { resolveAvatarUrl } from '@/features/profiles/utils/avatarUrl';
 import { MessageActionModal } from './MessageActionModal';
 
@@ -110,9 +110,13 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
     [currentUser]
   );
 
-  const messagesQueryKey = (conversationId && !isPendingConversation)
-    ? chatQueryKeys.messages(conversationId, 50)
-    : (['chat', 'messages', 'disabled'] as const);
+  const messagesQueryKey = useMemo(
+    () =>
+      conversationId && !isPendingConversation
+        ? chatQueryKeys.messages(conversationId, 50)
+        : (['chat', 'messages', 'disabled'] as const),
+    [conversationId, isPendingConversation]
+  );
 
   const messagesQuery = useQuery({
     queryKey: messagesQueryKey,
