@@ -7,8 +7,8 @@ import (
 
 	"TemariCom/config"
 	"TemariCom/internal/infrastructure/storage"
-	"TemariCom/internal/learning/dto"
-	"TemariCom/internal/learning/service"
+	"TemariCom/internal/post/dto"
+	"TemariCom/internal/post/service"
 
 	"github.com/google/uuid"
 	"github.com/joho/godotenv"
@@ -31,8 +31,8 @@ func TestRealR2Presign(t *testing.T) {
 		t.Fatalf("failed to init R2: %v", err)
 	}
 
-	repo := newMockLearningRepo()
-	svc := service.NewLearningService(repo, r2)
+	repo := newMockPostRepo()
+	svc := service.NewPostService(repo, r2)
 
 	testCases := []struct {
 		name        string
