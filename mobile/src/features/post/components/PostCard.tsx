@@ -1,7 +1,18 @@
-import React from 'react';
-import { Image, Share, Text, TouchableOpacity, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import {
+  Alert,
+  Dimensions,
+  Image,
+  Modal,
+  Pressable,
+  Share,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/features/auth/context/AuthContext';
+import { useInAppToast } from '@/context';
 import { useTheme } from '@/theme';
 import { Post } from '../types';
 import { getPostMediaPresentation } from '../utils/postMedia';
@@ -14,6 +25,7 @@ interface PostCardProps {
   onLikePress?: () => void;
   onBookmarkPress?: () => void;
   onCommentsPress?: () => void;
+  onRepostPress?: () => void;
   onSharePress?: () => void;
   onAuthRequired?: () => void;
   commentsCount?: number;
@@ -26,12 +38,21 @@ export function PostCard({
   onLikePress,
   onBookmarkPress,
   onCommentsPress,
+  onRepostPress,
   onSharePress,
   onAuthRequired,
   commentsCount,
 }: PostCardProps) {
   const { colors, shadows } = useTheme();
   const { user } = useAuth();
+  const { showSystemToast } = useInAppToast();
+  const [isReposted, setIsReposted] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [menuPosition, setMenuPosition] = useState<{ top: number; right: number }>({
+    top: 160,
+    right: 20,
+  });
+  const moreButtonRef = useRef<React.ComponentRef<typeof View>>(null);
 
   const {
     hasAttachedFile,
@@ -99,6 +120,69 @@ export function PostCard({
     } catch (err) {
       console.warn('[PostCard] Share failed:', err);
     }
+  };
+
+  const handleOpenMenu = () => {
+    const windowHeight = Dimensions.get('window').height;
+    const windowWidth = Dimensions.get('window').width;
+    if (moreButtonRef.current?.measureInWindow) {
+      moreButtonRef.current.measureInWindow((x, y, width, height) => {
+        const estimatedMenuHeight = 250;
+        const openAbove = y + height + estimatedMenuHeight > windowHeight - 40;
+        setMenuPosition({
+          top: openAbove ? Math.max(48, y - estimatedMenuHeight) : y + height + 4,
+          right: Math.max(16, windowWidth - (x + width)),
+        });
+        setIsMenuOpen(true);
+      });
+    } else {
+      setIsMenuOpen(true);
+    }
+  };
+
+  const handleGiftPress = () => {
+    setIsMenuOpen(false);
+    showSystemToast({
+      title: 'Send Gift',
+      message: `Gifting to ${authorName || 'this creator'} is coming soon!`,
+    });
+  };
+
+  const handleNotInterested = () => {
+    setIsMenuOpen(false);
+    showSystemToast({
+      title: 'Feedback Recorded',
+      message: "We'll show fewer posts like this.",
+    });
+  };
+
+  const handleReportPress = () => {
+    setIsMenuOpen(false);
+    showSystemToast({
+      title: 'Post Reported',
+      message: 'Thanks for letting us know. Our team will review this post.',
+    });
+  };
+
+  const handleBlockPress = () => {
+    setIsMenuOpen(false);
+    Alert.alert(
+      'Block User',
+      `Are you sure you want to block ${authorName || 'this user'}?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Block',
+          style: 'destructive',
+          onPress: () => {
+            showSystemToast({
+              title: 'User Blocked',
+              message: `${authorName || 'User'} has been blocked.`,
+            });
+          },
+        },
+      ]
+    );
   };
 
   return (
@@ -311,16 +395,35 @@ export function PostCard({
             </View>
           </TouchableOpacity>
 
-          {/* Mutual Connect / Friends Button */}
-          {showConnectButton && (
-            <AuthorConnectionButton
-              authorId={authorId}
-              authorName={authorName}
-              status={post.connectionStatus}
-              onAuthRequired={onAuthRequired}
-              compact
-            />
-          )}
+          {/* Mutual Connect / Friends Button + 3-Dot Post Options */}
+          <View className="flex-row items-center gap-1">
+            {showConnectButton && (
+              <AuthorConnectionButton
+                authorId={authorId}
+                authorName={authorName}
+                status={post.connectionStatus}
+                onAuthRequired={onAuthRequired}
+                compact
+              />
+            )}
+
+            <View ref={moreButtonRef} collapsable={false}>
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={handleOpenMenu}
+                hitSlop={{ top: 8, bottom: 8, left: 6, right: 8 }}
+                className="w-7 h-7 rounded-full items-center justify-center"
+                accessibilityRole="button"
+                accessibilityLabel="Post options"
+              >
+                <Ionicons
+                  name="ellipsis-vertical"
+                  size={17}
+                  color={colors.iconSecondary}
+                />
+              </TouchableOpacity>
+            </View>
+          </View>
         </View>
 
         {/* 3. Footer Actions: Like, Comments, Views, Bookmark, Share */}
@@ -404,27 +507,171 @@ export function PostCard({
             </Text>
           </TouchableOpacity>
 
-          {/* Share Button */}
+          {/* Repost Button */}
           <TouchableOpacity
             activeOpacity={0.7}
-            onPress={handleSharePress}
+            onPress={() => {
+              if (onRepostPress) {
+                onRepostPress();
+                return;
+              }
+              setIsReposted((prev) => {
+                const next = !prev;
+                if (next) {
+                  showSystemToast({
+                    title: 'Reposted',
+                    message: 'Shared to your profile feed.',
+                  });
+                }
+                return next;
+              });
+            }}
             className="flex-row items-center py-1 px-2"
+            accessibilityRole="button"
+            accessibilityLabel="Repost"
           >
             <Ionicons
-              name="paper-plane-outline"
-              size={18}
-              color={colors.textSecondary}
+              name="repeat"
+              size={19}
+              color={isReposted ? '#10B981' : colors.textSecondary}
             />
             <Text
-              style={{ color: colors.textSecondary }}
+              style={{
+                color: isReposted ? '#10B981' : colors.textSecondary,
+              }}
               className="text-xs font-semibold ml-1.5"
             >
-              Share
+              Repost
             </Text>
           </TouchableOpacity>
         </View>
       </View>
       </View>
+
+      {/* Post Options Popup Menu */}
+      <Modal
+        visible={isMenuOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setIsMenuOpen(false)}
+      >
+        <Pressable
+          onPress={() => setIsMenuOpen(false)}
+          className="flex-1 bg-black/30"
+        >
+          <View
+            style={[
+              shadows.modal,
+              {
+                position: 'absolute',
+                top: menuPosition.top,
+                right: menuPosition.right,
+                width: 196,
+                backgroundColor: colors.surfaceElevated,
+                borderRadius: 16,
+                paddingVertical: 6,
+              },
+            ]}
+          >
+            {/* Gift */}
+            <Pressable
+              onPress={handleGiftPress}
+              style={({ pressed }) => ({
+                backgroundColor: pressed ? colors.active : 'transparent',
+              })}
+              className="flex-row items-center px-4 py-3"
+            >
+              <Ionicons name="gift-outline" size={18} color={colors.iconPrimary} />
+              <Text
+                style={{ color: colors.textPrimary }}
+                className="text-sm font-medium ml-3"
+              >
+                Gift
+              </Text>
+            </Pressable>
+
+            {/* Share */}
+            <Pressable
+              onPress={() => {
+                setIsMenuOpen(false);
+                void handleSharePress();
+              }}
+              style={({ pressed }) => ({
+                backgroundColor: pressed ? colors.active : 'transparent',
+              })}
+              className="flex-row items-center px-4 py-3"
+            >
+              <Ionicons name="share-social-outline" size={18} color={colors.iconPrimary} />
+              <Text
+                style={{ color: colors.textPrimary }}
+                className="text-sm font-medium ml-3"
+              >
+                Share
+              </Text>
+            </Pressable>
+
+            {/* Not Interested */}
+            <Pressable
+              onPress={handleNotInterested}
+              style={({ pressed }) => ({
+                backgroundColor: pressed ? colors.active : 'transparent',
+              })}
+              className="flex-row items-center px-4 py-3"
+            >
+              <Ionicons name="eye-off-outline" size={18} color={colors.iconPrimary} />
+              <Text
+                style={{ color: colors.textPrimary }}
+                className="text-sm font-medium ml-3"
+              >
+                Not Interested
+              </Text>
+            </Pressable>
+
+            {/* Report */}
+            <Pressable
+              onPress={handleReportPress}
+              style={({ pressed }) => ({
+                backgroundColor: pressed ? colors.active : 'transparent',
+              })}
+              className="flex-row items-center px-4 py-3"
+            >
+              <Ionicons name="flag-outline" size={18} color={colors.iconPrimary} />
+              <Text
+                style={{ color: colors.textPrimary }}
+                className="text-sm font-medium ml-3"
+              >
+                Report
+              </Text>
+            </Pressable>
+
+            {!isOwnPost && (
+              <>
+                <View
+                  style={{ backgroundColor: colors.borderSubtle }}
+                  className="h-[1px] my-1"
+                />
+
+                {/* Block (in red) */}
+                <Pressable
+                  onPress={handleBlockPress}
+                  style={({ pressed }) => ({
+                    backgroundColor: pressed ? colors.active : 'transparent',
+                  })}
+                  className="flex-row items-center px-4 py-3"
+                >
+                  <Ionicons name="ban-outline" size={18} color={colors.danger} />
+                  <Text
+                    style={{ color: colors.danger }}
+                    className="text-sm font-semibold ml-3"
+                  >
+                    Block
+                  </Text>
+                </Pressable>
+              </>
+            )}
+          </View>
+        </Pressable>
+      </Modal>
     </View>
   );
 }

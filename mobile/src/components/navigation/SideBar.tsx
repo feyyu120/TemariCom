@@ -640,7 +640,17 @@ export const SideBar = memo(function SideBar({
                 isDark={isDark}
               />
 
-              {/* 2. Find Tutor */}
+              {/* 2. Library */}
+              <MenuItem
+                icon="library-outline"
+                title="Library"
+                onPress={() => handleNavigate('/library')}
+                iconColor={iconColor}
+                textColor={textColor}
+                isDark={isDark}
+              />
+
+              {/* 3. Find Tutor */}
               <MenuItem
                 icon="book-outline"
                 title="Find Tutor"
@@ -650,7 +660,7 @@ export const SideBar = memo(function SideBar({
                 isDark={isDark}
               />
 
-              {/* 3. Lost Item */}
+              {/* 4. Lost Item */}
               <MenuItem
                 icon="search-outline"
                 title="Lost Item"
@@ -670,7 +680,17 @@ export const SideBar = memo(function SideBar({
                 isDark={isDark}
               />
 
-              {/* 6. Promote */}
+              {/* 6. Report */}
+              <MenuItem
+                icon="flag-outline"
+                title="Report"
+                onPress={() => handleNavigate()}
+                iconColor={iconColor}
+                textColor={textColor}
+                isDark={isDark}
+              />
+
+              {/* 7. Promote */}
               <MenuItem
                 icon="megaphone-outline"
                 title="Promote"
