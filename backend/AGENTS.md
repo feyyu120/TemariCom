@@ -25,8 +25,10 @@ If repository reality conflicts with these instructions, do not silently rewrite
 - Authentication/authorization middleware must be centralized and consistent.
 - Do not introduce microservices, message brokers, distributed locks, caches, or extra infrastructure without a demonstrated requirement and a documented trade-off.
 
-Suggested module layout when consistent with the existing repository:
-`internal/<module>/{handler,service,repository,model,dto,routes}`.
+Suggested layout matching the repository:
+- `cmd/` — entrypoints (for example, `cmd/api/main.go`).
+- `internal/apperr`, `internal/config`, `internal/middleware`, `internal/platform`, `internal/response`, `internal/server`, `internal/validators` — cross-cutting application plumbing and HTTP server wiring.
+- `internal/modules/<module>/{handler,service,repository,model,dto,routes}` — isolated domain modules.
 Shared packages must be small and genuinely cross-cutting. Avoid dumping business logic into `utils`, `helpers`, or a global package.
 
 ## Mandatory workflow
@@ -43,7 +45,7 @@ For each task:
 
 Do not make unrelated refactors while implementing a feature. Do not remove failing tests or weaken assertions to get a green run.
 
-- **Remove placeholder files (`.gitkeep` / `.keep`) when adding code:** Before adding new files to a directory that contains a `.gitkeep` or `.keep` placeholder (for example, adding `marketplace.go` inside `internal/marketplace/handler/`), delete the `.gitkeep` / `.keep` file in that directory first so no empty-folder placeholder remains alongside real files.
+- **Remove placeholder files (`.gitkeep` / `.keep`) when adding code:** Before adding new files to a directory that contains a `.gitkeep` or `.keep` placeholder (for example, adding `marketplace.go` inside `internal/modules/marketplace/handler/`), delete the `.gitkeep` / `.keep` file in that directory first so no empty-folder placeholder remains alongside real files.
 
 ## Security baseline
 
