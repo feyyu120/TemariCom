@@ -4,11 +4,11 @@
 [![React Native](https://img.shields.io/badge/React%20Native-0.88-61DAFB?style=flat&logo=react)](https://reactnative.dev)
 [![Expo](https://img.shields.io/badge/Expo-SDK%2058-000020?style=flat&logo=expo)](https://expo.dev)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15%2B-4169E1?style=flat&logo=postgresql)](https://www.postgresql.org)
-[![Fiber](https://img.shields.io/badge/Fiber-v3-00ACD7?style=flat)](https://gofiber.io)
+[![Gin](https://img.shields.io/badge/Gin-v1.12-00ADD8?style=flat)](https://gin-gonic.com)
 
 **TEMARICOM** is a mobile-first student and campus services platform designed to unify university services into a single, cohesive application. It reduces the fragmentation of campus-related services, educational resources, peer-to-peer assistance, student marketplaces, and academic opportunities.
 
-The project is structured as a **modular monolith** with a high-performance **Go (Fiber v3)** backend REST API, a **React Native (Expo SDK 58)** cross-platform mobile client, and a **PostgreSQL** database with Cloudflare R2 object storage.
+The project is structured as a **modular monolith** with a high-performance **Go (Gin)** backend REST API, a **React Native (Expo SDK 58)** cross-platform mobile client, and a **PostgreSQL** database with Cloudflare R2 object storage.
 
 ---
 
@@ -74,7 +74,7 @@ The project is structured as a **modular monolith** with a high-performance **Go
 | Layer | Technologies |
 | :--- | :--- |
 | **Mobile Frontend** | React Native 0.88, Expo SDK 58, Expo Router, TypeScript, NativeWind (Tailwind CSS v3), TanStack Query (React Query), Lucide React Native |
-| **Backend REST API** | Go 1.24, Fiber v3 (`github.com/gofiber/fiber/v3`), `pgx/v5` connection pool, `go-playground/validator/v10` |
+| **Backend REST API** | Go, Gin (`github.com/gin-gonic/gin`), Gorilla WebSocket (`github.com/gorilla/websocket`), `pgx/v5` connection pool, `go-playground/validator/v10` |
 | **Database** | PostgreSQL 15+ (Neon Cloud / Local Postgres) with raw SQL migrations |
 | **Object Storage** | Cloudflare R2 (S3-compatible API via AWS SDK for Go v2) |
 | **Authentication** | Google OpenID Connect (OIDC) + PostgreSQL opaque sessions |
@@ -93,7 +93,7 @@ The project is structured as a **modular monolith** with a high-performance **Go
                                 HTTP / REST  | (Bearer Token / JSON)
                                              v
                            +-----------------------------------+
-                           |       Go Fiber v3 Backend         |
+                           |         Go (Gin) Backend          |
                            |        (Port 3000)                |
                            +--------+--------+--------+--------+
                                     |        |        |
@@ -304,7 +304,7 @@ All API routes are prefixed with `/api/v1`.
 
 | Variable | Required | Description | Default |
 | :--- | :---: | :--- | :--- |
-| `PORT` | No | Port on which the Fiber HTTP server listens | `3000` |
+| `PORT` | No | Port on which the Gin HTTP server listens | `3000` |
 | `DB_URL` | **Yes** | PostgreSQL connection string | - |
 | `GOOGLE_CLIENT_ID` | **Yes** | Google OAuth Web Client ID for ID token `aud` verification | - |
 | `GOOGLE_CLIENT_SECRET` | No | Google OAuth Web Client Secret (for PKCE code exchange) | - |
@@ -330,21 +330,29 @@ TemariCom/
 ├── backend/
 │   ├── cmd/
 │   │   └── api/
-│   │       └── main.go                  # Server bootstrap & Fiber router registration
-│   ├── config/
-│   │   └── config.go                    # Environment loading (.env)
+│   │       └── main.go                  # Slim runtime entrypoint (config, pgx, R2, server)
 │   ├── internal/
-│   │   ├── auth/                        # Google OIDC authentication and opaque sessions
-│   │   ├── chat/                        # Messaging, conversations, sync
-│   │   ├── infrastructure/
+│   │   ├── apperr/                      # Typed application errors and HTTP status mappings
+│   │   ├── config/                      # Environment loading & startup validation
+│   │   ├── middleware/                  # Rate limiters, request timeouts, central error handler
+│   │   ├── modules/                     # Isolated domain modules
+│   │   │   ├── auth/                    # Google OIDC authentication and opaque sessions
+│   │   │   ├── chat/                    # Messaging, conversations, sync
+│   │   │   ├── institution/             # Universities, campus services, departments
+│   │   │   ├── lostfound/               # Lost & found item listings and photos
+│   │   │   ├── notification/            # Notifications REST API and WebSocket hub
+│   │   │   ├── post/                    # Posts, comments, likes, bookmarks, upload
+│   │   │   ├── profile/                 # Student academic profile & connections
+│   │   │   └── tutor/                   # Peer tutor listings and bookings
+│   │   ├── platform/                    # Shared infrastructure drivers & helpers
 │   │   │   ├── database/                # pgx connection pool
-│   │   │   └── storage/                 # Cloudflare R2 S3 client & presigning
-│   │   ├── institution/                 # Universities, campus services, departments
-│   │   ├── lostfound/                   # Lost & found item listings and photos
-│   │   ├── post/                        # Posts, comments, likes, bookmarks, upload
-│   │   ├── profile/                     # Student academic profile & connections
-│   │   └── tutor/                       # Peer tutor listings and bookings
-│   └── migrations/                      # Versioned PostgreSQL up/down migrations
+│   │   │   ├── storage/                 # Cloudflare R2 S3 client & presigning
+│   │   │   └── utils/                   # IP, session token, and User-Agent helpers
+│   │   ├── response/                    # Standardized JSON success and error envelopes
+│   │   ├── server/                      # Gin engine setup, http.Server lifecycle, proxy trust & route wiring
+│   │   └── validators/                  # Strict JSON decoding and struct field validation
+│   ├── migrations/                      # Versioned PostgreSQL up/down migrations
+│   └── scripts/                         # Backend utility and operational scripts
 ├── mobile/
 │   ├── src/
 │   │   ├── app/                         # Expo Router screens
@@ -379,8 +387,8 @@ go test -v ./...
 To run tests for a specific module:
 ```bash
 cd backend
-go test -v ./internal/post/...
-go test -v ./internal/chat/...
+go test -v ./internal/modules/post/...
+go test -v ./internal/modules/chat/...
 ```
 
 ### Mobile Type Check & Linting

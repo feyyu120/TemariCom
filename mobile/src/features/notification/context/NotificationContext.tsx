@@ -162,7 +162,9 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
           avatarUrl: incoming.actor?.avatar_url ?? undefined,
           onPress: () => {
             if (incoming.type === 'connection_request') {
-              router.push('/connections?tab=invitations' as any);
+              router.push('/connections?tab=received' as any);
+            } else if (incoming.type === 'connection_accepted') {
+              router.push('/connections?tab=accepted' as any);
             } else {
               router.push('/notifications' as any);
             }

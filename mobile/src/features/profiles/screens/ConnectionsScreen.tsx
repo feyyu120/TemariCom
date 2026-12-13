@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -24,10 +24,16 @@ import {
   useConnectionsList,
   useMyProfile,
 } from '../hooks/useProfile';
-import { ConnectionRequestDirection, ConnectionUserItem } from '../types';
+import { ConnectionUserItem } from '../types';
 import { resolveAvatarUrl } from '../utils/avatarUrl';
 
-type TopTab = 'invitations' | 'connections';
+type TopTab = 'received' | 'sent' | 'accepted';
+
+function getInitialTab(tab?: string): TopTab {
+  if (tab === 'sent') return 'sent';
+  if (tab === 'accepted' || tab === 'connections') return 'accepted';
+  return 'received';
+}
 
 function formatUserDisplayName(item: ConnectionUserItem): string {
   if (item.full_name && item.full_name.trim().length > 0) {
@@ -51,17 +57,14 @@ function formatUserSubtitle(item: ConnectionUserItem): string {
 export default function ConnectionsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ tab?: string; userId?: string }>();
-  const { colors } = useTheme();
+  const { colors, shadows } = useTheme();
   const { isAuthenticated, user } = useAuth();
 
   const viewingUserId =
     params.userId && params.userId !== user?.id ? params.userId : undefined;
   const isOwnList = !viewingUserId;
 
-  const [activeTab, setActiveTab] = useState<TopTab>(
-    isOwnList && params.tab === 'invitations' ? 'invitations' : 'connections'
-  );
-  const [direction, setDirection] = useState<ConnectionRequestDirection>('incoming');
+  const activeTab = getInitialTab(params.tab);
   const [pendingUserId, setPendingUserId] = useState<string | null>(null);
   const [authModalVisible, setAuthModalVisible] = useState(false);
 
@@ -73,44 +76,59 @@ export default function ConnectionsScreen() {
   const myProfileQuery = useMyProfile();
   const connectionsQuery = useConnectionsList({
     userId: viewingUserId,
-    enabled: !isOwnList || activeTab === 'connections',
+    enabled: !isOwnList || activeTab === 'accepted',
   });
   const incomingQuery = useConnectionRequestsList('incoming', {
-    enabled: isOwnList && isAuthenticated && activeTab === 'invitations' && direction === 'incoming',
+    enabled: isOwnList && isAuthenticated && activeTab === 'received',
   });
   const outgoingQuery = useConnectionRequestsList('outgoing', {
-    enabled: isOwnList && isAuthenticated && activeTab === 'invitations' && direction === 'outgoing',
+    enabled: isOwnList && isAuthenticated && activeTab === 'sent',
   });
 
   const connectionMutation = useConnectionMutation();
 
-  const currentTabIsInvitations = isOwnList && activeTab === 'invitations';
-  const activeRequestQuery = direction === 'incoming' ? incomingQuery : outgoingQuery;
+  const currentTabIsRequests = isOwnList && activeTab !== 'accepted';
+  const activeRequestQuery = activeTab === 'sent' ? outgoingQuery : incomingQuery;
+  const items: ConnectionUserItem[] = useMemo(() => {
+    const source = currentTabIsRequests
+      ? activeRequestQuery.data?.items ?? []
+      : connectionsQuery.data?.items ?? [];
+    const seenUserIds = new Set<string>();
+    return source.filter((item) => {
+      if (!item.user_id || seenUserIds.has(item.user_id)) return false;
+      seenUserIds.add(item.user_id);
+      return true;
+    });
+  }, [
+    activeRequestQuery.data?.items,
+    connectionsQuery.data?.items,
+    currentTabIsRequests,
+  ]);
 
-  const items: ConnectionUserItem[] = currentTabIsInvitations
-    ? activeRequestQuery.data?.items ?? []
-    : connectionsQuery.data?.items ?? [];
-
-  const isLoading = currentTabIsInvitations
+  const isLoading = currentTabIsRequests
     ? activeRequestQuery.isLoading
     : connectionsQuery.isLoading;
 
-  const isRefreshing = currentTabIsInvitations
+  const isRefreshing = currentTabIsRequests
     ? activeRequestQuery.isRefetching
     : connectionsQuery.isRefetching;
 
-  const hasError = currentTabIsInvitations
+  const hasError = currentTabIsRequests
     ? activeRequestQuery.isError
     : connectionsQuery.isError;
 
   const handleRefresh = useCallback(() => {
     if (isRefreshing) return;
-    if (currentTabIsInvitations) {
+    if (currentTabIsRequests) {
       void activeRequestQuery.refetch();
     } else {
       void connectionsQuery.refetch();
     }
-  }, [isRefreshing, currentTabIsInvitations, activeRequestQuery, connectionsQuery]);
+  }, [isRefreshing, currentTabIsRequests, activeRequestQuery, connectionsQuery]);
+
+  const handleTabChange = (tab: TopTab) => {
+    router.setParams({ tab });
+  };
 
   const handleOpenProfile = useCallback(
     (targetUserId: string) => {
@@ -179,7 +197,7 @@ export default function ConnectionsScreen() {
       'Remove Connection',
       `Remove ${displayName} from your connections?`,
       [
-        { text: 'Keep Friends', style: 'cancel' },
+        { text: 'Keep Connection', style: 'cancel' },
         {
           text: 'Remove',
           style: 'destructive',
@@ -216,11 +234,6 @@ export default function ConnectionsScreen() {
     incomingQuery.data?.total_count ??
     myProfileQuery.data?.social_counts?.pending_requests_count ??
     0;
-  const connectionsCount =
-    connectionsQuery.data?.total_count ??
-    myProfileQuery.data?.social_counts?.connections_count ??
-    0;
-
   const renderItem = ({ item }: { item: ConnectionUserItem }) => {
     const displayName = formatUserDisplayName(item);
     const subtitle = formatUserSubtitle(item);
@@ -229,11 +242,8 @@ export default function ConnectionsScreen() {
 
     return (
       <View
-        style={{
-          backgroundColor: colors.surface,
-          borderColor: colors.border,
-        }}
-        className="mx-4 mb-3 p-3.5 rounded-2xl border flex-row items-center justify-between"
+        style={[shadows.card, { backgroundColor: colors.surface }]}
+        className="mx-4 mb-3 p-3.5 rounded-2xl flex-row items-center justify-between"
       >
         <Pressable
           onPress={() => handleOpenProfile(item.user_id)}
@@ -282,7 +292,7 @@ export default function ConnectionsScreen() {
           </View>
         </Pressable>
 
-        {currentTabIsInvitations && direction === 'incoming' ? (
+        {currentTabIsRequests && activeTab === 'received' ? (
           <View className="flex-row items-center gap-2">
             <Pressable
               onPress={() => handleDecline(item)}
@@ -316,7 +326,7 @@ export default function ConnectionsScreen() {
               )}
             </Pressable>
           </View>
-        ) : currentTabIsInvitations && direction === 'outgoing' ? (
+        ) : currentTabIsRequests && activeTab === 'sent' ? (
           <Pressable
             onPress={() => handleCancelRequest(item)}
             disabled={isBusy}
@@ -359,10 +369,10 @@ export default function ConnectionsScreen() {
               }}
               className="px-3 py-1.5 rounded-full border active:opacity-75"
               accessibilityRole="button"
-              accessibilityLabel={`Friends with ${displayName}`}
+              accessibilityLabel={`Remove connection with ${displayName}`}
             >
               <Text style={{ color: colors.textPrimary }} className="text-xs font-semibold">
-                Friends
+                Connected
               </Text>
             </Pressable>
           </View>
@@ -377,28 +387,14 @@ export default function ConnectionsScreen() {
       style={{ backgroundColor: colors.background }}
       className="flex-1"
     >
-      {/* Top Header */}
-      <View
-        style={{ borderColor: colors.borderSubtle }}
-        className="flex-row items-center justify-between px-4 h-14 border-b"
-      >
-        <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/profile'))}
-          className="w-10 h-10 items-center justify-center rounded-full active:opacity-70"
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-        >
-          <Ionicons name="arrow-back" size={23} color={colors.iconPrimary} />
-        </Pressable>
-
+      {/* Header */}
+      <View className="flex-row items-center justify-between px-5 pt-3 pb-2">
         <Text
           style={{ color: colors.textPrimary }}
-          className="text-lg font-extrabold tracking-tight"
+          className="text-xl font-bold tracking-tight"
         >
           {isOwnList ? 'Connections' : 'Student Connections'}
         </Text>
-
-        <View className="w-10" />
       </View>
 
       {!isAuthenticated || !user ? (
@@ -409,7 +405,7 @@ export default function ConnectionsScreen() {
               Sign In Required
             </Text>
             <Text style={{ color: colors.textSecondary }} className="text-xs text-center mb-5">
-              Sign in to view your connections and manage invitations.
+              Sign in to view connections and manage requests.
             </Text>
             <Button
               title="Sign In / Register"
@@ -421,105 +417,50 @@ export default function ConnectionsScreen() {
         </View>
       ) : (
         <>
-          {/* Own List Top Segment: Invitations | Connections */}
+          {/* Own List Tabs */}
           {isOwnList && (
             <View className="px-4 pt-3 pb-2">
               <View
-                style={{
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                }}
-                className="flex-row p-1 rounded-xl border"
+                style={[shadows.card, { backgroundColor: colors.surface }]}
+                className="flex-row p-1 rounded-full"
               >
-                <Pressable
-                  onPress={() => setActiveTab('invitations')}
-                  style={{
-                    backgroundColor:
-                      activeTab === 'invitations' ? colors.active : 'transparent',
-                  }}
-                  className="flex-1 flex-row items-center justify-center py-2 rounded-lg"
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: activeTab === 'invitations' }}
-                >
-                  <Text
-                    style={{
-                      color:
-                        activeTab === 'invitations'
-                          ? colors.activeText
-                          : colors.textSecondary,
-                    }}
-                    className="text-xs font-bold"
-                  >
-                    Invitations
-                  </Text>
-                  {incomingCount > 0 && (
-                    <View
-                      style={{ backgroundColor: colors.unread }}
-                      className="ml-1.5 px-1.5 py-0.5 rounded-full min-w-[18px] items-center"
+                {(['received', 'sent', 'accepted'] as TopTab[]).map((tab) => {
+                  const selected = activeTab === tab;
+                  const label =
+                    tab === 'received' ? 'Received' : tab === 'sent' ? 'Sent' : 'Accepted';
+                  return (
+                    <Pressable
+                      key={tab}
+                      onPress={() => handleTabChange(tab)}
+                      style={{
+                        backgroundColor: selected ? colors.active : 'transparent',
+                      }}
+                      className="flex-1 flex-row items-center justify-center py-2 rounded-full"
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected }}
                     >
-                      <Text className="text-[10px] font-bold text-white">
-                        {incomingCount > 99 ? '99+' : incomingCount}
-                      </Text>
-                    </View>
-                  )}
-                </Pressable>
-
-                <Pressable
-                  onPress={() => setActiveTab('connections')}
-                  style={{
-                    backgroundColor:
-                      activeTab === 'connections' ? colors.active : 'transparent',
-                  }}
-                  className="flex-1 flex-row items-center justify-center py-2 rounded-lg"
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: activeTab === 'connections' }}
-                >
-                  <Text
-                    style={{
-                      color:
-                        activeTab === 'connections'
-                          ? colors.activeText
-                          : colors.textSecondary,
-                    }}
-                    className="text-xs font-bold"
-                  >
-                    Friends ({connectionsCount})
-                  </Text>
-                </Pressable>
-              </View>
-
-              {/* Received vs Sent Sub-filter inside Invitations */}
-              {activeTab === 'invitations' && (
-                <View className="flex-row items-center gap-2 mt-3">
-                  {(['incoming', 'outgoing'] as ConnectionRequestDirection[]).map((dir) => {
-                    const selected = direction === dir;
-                    return (
-                      <Pressable
-                        key={dir}
-                        onPress={() => setDirection(dir)}
+                      <Text
                         style={{
-                          backgroundColor: selected
-                            ? colors.surfaceElevated
-                            : 'transparent',
-                          borderColor: selected ? colors.active : colors.border,
+                          color: selected ? colors.activeText : colors.textSecondary,
                         }}
-                        className="px-3.5 py-1.5 rounded-full border"
-                        accessibilityRole="button"
-                        accessibilityState={{ selected }}
+                        className="text-xs font-bold"
                       >
-                        <Text
-                          style={{
-                            color: selected ? colors.textPrimary : colors.textSecondary,
-                          }}
-                          className="text-xs font-semibold"
+                        {label}
+                      </Text>
+                      {tab === 'received' && incomingCount > 0 && (
+                        <View
+                          style={{ backgroundColor: colors.unread }}
+                          className="ml-1.5 px-1.5 py-0.5 rounded-full min-w-[18px] items-center"
                         >
-                          {dir === 'incoming' ? 'Received' : 'Sent'}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              )}
+                          <Text className="text-[10px] font-bold text-white">
+                            {incomingCount > 99 ? '99+' : incomingCount}
+                          </Text>
+                        </View>
+                      )}
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
           )}
 
@@ -574,7 +515,7 @@ export default function ConnectionsScreen() {
                     className="w-14 h-14 rounded-full items-center justify-center mb-3"
                   >
                     <Ionicons
-                      name={currentTabIsInvitations ? 'mail-open-outline' : 'people-outline'}
+                      name={currentTabIsRequests ? 'mail-open-outline' : 'people-outline'}
                       size={26}
                       color={colors.iconSecondary}
                     />
@@ -583,21 +524,21 @@ export default function ConnectionsScreen() {
                     style={{ color: colors.textPrimary }}
                     className="text-sm font-bold text-center mb-1"
                   >
-                    {currentTabIsInvitations
-                      ? direction === 'incoming'
-                        ? 'No pending invitations'
-                        : 'No sent invitations'
-                      : 'No connections yet'}
+                    {activeTab === 'received'
+                      ? 'No received requests'
+                      : activeTab === 'sent'
+                      ? 'No sent requests'
+                      : 'No accepted connections'}
                   </Text>
                   <Text
                     style={{ color: colors.textSecondary }}
                     className="text-xs text-center leading-relaxed"
                   >
-                    {currentTabIsInvitations
-                      ? direction === 'incoming'
-                        ? 'When classmates invite you to connect, their requests will appear here.'
-                        : 'Invitations you send to classmates appear here until accepted.'
-                      : 'Tap Connect on posts or student profiles to build your campus network.'}
+                    {activeTab === 'received'
+                      ? 'Connection requests from classmates will appear here.'
+                      : activeTab === 'sent'
+                      ? 'Requests you send to classmates appear here until accepted.'
+                      : 'Accepted connections will appear here.'}
                   </Text>
                 </View>
               }

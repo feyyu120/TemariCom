@@ -3,12 +3,13 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Modal,
   Pressable,
   RefreshControl,
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
@@ -18,7 +19,6 @@ import { AuthModal } from '@/features/auth/components/AuthModal';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import {
   PublicProfileModal,
-  useConnectionMutation,
   useConnectionRequestsList,
 } from '@/features/profiles';
 import { resolveAvatarUrl } from '@/features/profiles/utils/avatarUrl';
@@ -47,32 +47,24 @@ function formatRelativeTime(isoDate: string): string {
 export default function NotificationsScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { colors, isDark, shadows } = useTheme();
   const { isAuthenticated, user } = useAuth();
   const { unreadCount, markAsRead, markAllAsRead } = useNotifications();
 
   const [unreadOnly, setUnreadOnly] = useState(false);
-  const [busyNotificationId, setBusyNotificationId] = useState<string | null>(null);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [authModalVisible, setAuthModalVisible] = useState(false);
   const [selectedActorId, setSelectedActorId] = useState<string | null>(null);
   const [isProfileModalVisible, setIsProfileModalVisible] = useState(false);
 
   const isSignedIn = Boolean(isAuthenticated && user?.id);
 
-  // Track active incoming invitations so inline Accept/Decline matches live DB state
+  // Connection requests are managed from the Connections List, not the notification feed.
   const incomingRequestsQuery = useConnectionRequestsList('incoming', {
     enabled: isSignedIn,
   });
-  const pendingRequesterIds = useMemo(() => {
-    const ids = new Set<string>();
-    (incomingRequestsQuery.data?.items ?? []).forEach((item) => {
-      if (item.user_id) ids.add(item.user_id);
-    });
-    return ids;
-  }, [incomingRequestsQuery.data?.items]);
-  const pendingInvitationsCount = incomingRequestsQuery.data?.total_count ?? 0;
-
-  const connectionMutation = useConnectionMutation();
+  const pendingRequestsCount = incomingRequestsQuery.data?.total_count ?? 0;
 
   const notificationsQuery = useInfiniteQuery({
     queryKey: notificationQueryKeys.list(unreadOnly),
@@ -103,6 +95,7 @@ export default function NotificationsScreen() {
     const list: NotificationItem[] = [];
     (notificationsQuery.data?.pages ?? []).forEach((page) => {
       page.notifications.forEach((n) => {
+        if (n.type === 'connection_request' || n.type === 'connection_accepted') return;
         if (!seen.has(n.id)) {
           seen.add(n.id);
           list.push(n);
@@ -129,61 +122,30 @@ export default function NotificationsScreen() {
     if (item.actor_id && item.actor_id !== user?.id) {
       setSelectedActorId(item.actor_id);
       setIsProfileModalVisible(true);
-    } else if (item.type === 'connection_request') {
-      router.push('/connections?tab=invitations' as any);
     }
   };
 
-  const handleInlineAccept = async (item: NotificationItem) => {
-    const actorId = item.actor_id || item.actor?.id;
-    if (!actorId || busyNotificationId) return;
-    setBusyNotificationId(item.id);
+  const handleMarkAllAsRead = async () => {
+    setIsMenuOpen(false);
     try {
-      await connectionMutation.mutateAsync({
-        action: 'accept',
-        targetUserId: actorId,
-      });
-      if (!item.is_read) {
-        await markAsRead(item.id).catch(() => {});
-      }
-    } catch (err: any) {
+      await markAllAsRead();
+    } catch (error) {
       Alert.alert(
-        'Cannot Accept',
-        err?.message || 'This connection invitation is no longer active.'
+        'Unable to Mark Notifications Read',
+        error instanceof Error ? error.message : 'Please try again.'
       );
-    } finally {
-      setBusyNotificationId(null);
-    }
-  };
-
-  const handleInlineDecline = async (item: NotificationItem) => {
-    const actorId = item.actor_id || item.actor?.id;
-    if (!actorId || busyNotificationId) return;
-    setBusyNotificationId(item.id);
-    try {
-      await connectionMutation.mutateAsync({
-        action: 'decline',
-        targetUserId: actorId,
-      });
-    } catch (err: any) {
-      Alert.alert('Cannot Decline', err?.message || 'Please try again.');
-    } finally {
-      setBusyNotificationId(null);
     }
   };
 
   const renderHeaderSection = () => (
     <View className="px-4 pt-3 pb-2">
-      {/* Connections List Button -> opens all pending invitations */}
+      {/* Connections List Button opens the received-requests tab */}
       <Pressable
-        onPress={() => router.push('/connections?tab=invitations' as any)}
-        style={{
-          backgroundColor: colors.surface,
-          borderColor: colors.border,
-        }}
-        className="flex-row items-center justify-between p-3.5 rounded-2xl border mb-3 active:opacity-80"
+        onPress={() => router.push('/connections?tab=received' as any)}
+        style={[shadows.card, { backgroundColor: colors.surface }]}
+        className="flex-row items-center justify-between p-3.5 rounded-2xl mb-3 active:opacity-80"
         accessibilityRole="button"
-        accessibilityLabel="Connections List, view all invitations"
+        accessibilityLabel={`Connections List, ${pendingRequestsCount} pending request${pendingRequestsCount === 1 ? '' : 's'}`}
       >
         <View className="flex-row items-center flex-1 mr-2">
           <View
@@ -199,26 +161,17 @@ export default function NotificationsScreen() {
             >
               Connections List
             </Text>
-            <Text
-              numberOfLines={1}
-              style={{ color: colors.textSecondary }}
-              className="text-xs mt-0.5"
-            >
-              {pendingInvitationsCount > 0
-                ? `${pendingInvitationsCount} pending invitation${pendingInvitationsCount === 1 ? '' : 's'} waiting`
-                : 'View all invitations and connections'}
-            </Text>
           </View>
         </View>
 
         <View className="flex-row items-center">
-          {pendingInvitationsCount > 0 && (
+          {pendingRequestsCount > 0 && (
             <View
               style={{ backgroundColor: colors.unread }}
               className="px-2 py-0.5 rounded-full min-w-[22px] items-center justify-center mr-2"
             >
               <Text className="text-[11px] font-bold text-white">
-                {pendingInvitationsCount > 99 ? '99+' : pendingInvitationsCount}
+                {pendingRequestsCount > 99 ? '99+' : pendingRequestsCount}
               </Text>
             </View>
           )}
@@ -268,11 +221,6 @@ export default function NotificationsScreen() {
       item.actor?.full_name?.trim() ||
       (item.actor?.username ? `@${item.actor.username}` : 'TemariCom');
     const actorInitial = actorName.replace(/^@/, '').charAt(0).toUpperCase() || 'T';
-    const actorId = item.actor_id || item.actor?.id;
-    const canActOnInvite =
-      item.type === 'connection_request' &&
-      Boolean(actorId && pendingRequesterIds.has(actorId));
-    const isBusy = busyNotificationId === item.id;
 
     return (
       <Pressable
@@ -305,23 +253,12 @@ export default function NotificationsScreen() {
             )}
             <View
               style={{
-                backgroundColor:
-                  item.type === 'connection_accepted' ? '#10B981' : colors.active,
+                backgroundColor: colors.active,
                 borderColor: colors.background,
               }}
               className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full border-2 items-center justify-center"
             >
-              <Ionicons
-                name={
-                  item.type === 'connection_accepted'
-                    ? 'people'
-                    : item.type === 'connection_request'
-                    ? 'person-add'
-                    : 'notifications'
-                }
-                size={10}
-                color="#FFFFFF"
-              />
+              <Ionicons name="notifications" size={10} color="#FFFFFF" />
             </View>
           </View>
 
@@ -347,41 +284,6 @@ export default function NotificationsScreen() {
               {item.body}
             </Text>
 
-            {canActOnInvite && (
-              <View className="flex-row items-center gap-2 mt-2.5">
-                <Pressable
-                  onPress={() => handleInlineAccept(item)}
-                  disabled={isBusy}
-                  style={{ backgroundColor: colors.active }}
-                  className="px-4 py-1.5 rounded-full min-w-[76px] items-center active:opacity-80"
-                  accessibilityRole="button"
-                  accessibilityLabel={`Accept invitation from ${actorName}`}
-                >
-                  {isBusy ? (
-                    <ActivityIndicator size="small" color={colors.activeText} />
-                  ) : (
-                    <Text style={{ color: colors.activeText }} className="text-xs font-bold">
-                      Accept
-                    </Text>
-                  )}
-                </Pressable>
-                <Pressable
-                  onPress={() => handleInlineDecline(item)}
-                  disabled={isBusy}
-                  style={{
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
-                  }}
-                  className="px-4 py-1.5 rounded-full border active:opacity-75"
-                  accessibilityRole="button"
-                  accessibilityLabel={`Decline invitation from ${actorName}`}
-                >
-                  <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold">
-                    Decline
-                  </Text>
-                </Pressable>
-              </View>
-            )}
           </View>
 
           {/* Unread Dot */}
@@ -402,42 +304,86 @@ export default function NotificationsScreen() {
       style={{ backgroundColor: colors.background }}
       className="flex-1"
     >
-      {/* Top Bar */}
-      <View
-        style={{ borderColor: colors.borderSubtle }}
-        className="flex-row items-center justify-between px-4 h-14 border-b"
-      >
-        <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-          className="w-10 h-10 items-center justify-center rounded-full active:opacity-70"
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-        >
-          <Ionicons name="arrow-back" size={23} color={colors.iconPrimary} />
-        </Pressable>
-
+      {/* Header */}
+      <View className="flex-row items-center justify-between px-5 pt-3 pb-2">
         <Text
           style={{ color: colors.textPrimary }}
-          className="text-lg font-extrabold tracking-tight"
+          className="text-xl font-bold tracking-tight"
         >
           Notifications
         </Text>
 
-        {isSignedIn && unreadCount > 0 ? (
-          <Pressable
-            onPress={() => void markAllAsRead()}
-            className="px-2 py-1 active:opacity-70"
-            accessibilityRole="button"
-            accessibilityLabel="Mark all notifications read"
-          >
-            <Text style={{ color: colors.textPrimary }} className="text-xs font-bold">
-              Read all
-            </Text>
-          </Pressable>
-        ) : (
-          <View className="w-12" />
-        )}
+        <Pressable
+          onPress={() => setIsMenuOpen(true)}
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          className="w-10 h-10 rounded-full items-center justify-center active:bg-gray-100 dark:active:bg-[#1F2228]"
+          accessibilityRole="button"
+          accessibilityLabel="Notifications menu"
+        >
+          <Ionicons
+            name="ellipsis-vertical"
+            size={22}
+            color={isDark ? '#F2F3F5' : '#17191D'}
+          />
+        </Pressable>
       </View>
+
+      <Modal
+        visible={isMenuOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setIsMenuOpen(false)}
+      >
+        <Pressable
+          onPress={() => setIsMenuOpen(false)}
+          className="flex-1 bg-black/35"
+        >
+          <View
+            style={{
+              position: 'absolute',
+              top: insets.top + 48,
+              right: 16,
+              backgroundColor: colors.surfaceElevated,
+              borderColor: colors.border,
+              width: 210,
+              borderRadius: 16,
+              borderWidth: 1,
+              shadowColor: '#000000',
+              shadowOffset: { width: 0, height: 4 },
+              shadowOpacity: 0.25,
+              shadowRadius: 10,
+              elevation: 8,
+              paddingVertical: 6,
+            }}
+          >
+            <Pressable
+              onPress={() => void handleMarkAllAsRead()}
+              disabled={!isSignedIn || unreadCount === 0}
+              style={({ pressed }) => [
+                {
+                  backgroundColor: pressed
+                    ? isDark
+                      ? 'rgba(255,255,255,0.06)'
+                      : 'rgba(0,0,0,0.05)'
+                    : 'transparent',
+                  opacity: !isSignedIn || unreadCount === 0 ? 0.5 : 1,
+                },
+              ]}
+              className="flex-row items-center px-4 py-3"
+              accessibilityRole="button"
+              accessibilityLabel="Mark all notifications as read"
+            >
+              <Ionicons name="checkmark-done-outline" size={19} color={colors.iconPrimary} />
+              <Text
+                style={{ color: colors.textPrimary }}
+                className="text-base font-medium ml-3"
+              >
+                Mark all as read
+              </Text>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Modal>
 
       {!isSignedIn ? (
         <View className="flex-1 items-center justify-center p-6">
@@ -447,7 +393,7 @@ export default function NotificationsScreen() {
               Sign In for Notifications
             </Text>
             <Text style={{ color: colors.textSecondary }} className="text-xs text-center mb-5">
-              Stay updated on connection invitations, acceptances, and campus activity.
+              Stay updated on campus activity. Manage connection activity in Connections List.
             </Text>
             <Button
               title="Sign In / Register"
@@ -545,10 +491,22 @@ export default function NotificationsScreen() {
                 style={{ color: colors.textSecondary }}
                 className="text-xs text-center leading-relaxed"
               >
-                {unreadOnly
-                  ? 'All of your notifications have been read.'
-                  : 'New connection requests and updates will appear here in real time.'}
+                {notificationsQuery.hasNextPage
+                  ? 'Connection requests are managed in Connections List. Load older notifications to check for other updates.'
+                  : unreadOnly
+                  ? 'All of your other notifications have been read.'
+                  : 'New notifications will appear here in real time. Connection activity is in Connections List.'}
               </Text>
+              {notificationsQuery.hasNextPage && (
+                <Button
+                  title="Load older notifications"
+                  variant="primary"
+                  size="sm"
+                  loading={notificationsQuery.isFetchingNextPage}
+                  onPress={() => void notificationsQuery.fetchNextPage()}
+                  className="mt-4"
+                />
+              )}
             </View>
           }
         />

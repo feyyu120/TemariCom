@@ -120,7 +120,11 @@ export const AnnouncementsModal = memo(function AnnouncementsModal({
         <View className="flex-row items-center mb-2.5">
           {item.orgLogoUrl ? (
             <Image
-              source={{ uri: item.orgLogoUrl }}
+              source={
+                typeof item.orgLogoUrl === 'string'
+                  ? { uri: item.orgLogoUrl }
+                  : item.orgLogoUrl
+              }
               className="w-8 h-8 rounded-full mr-2.5"
               resizeMode="cover"
             />

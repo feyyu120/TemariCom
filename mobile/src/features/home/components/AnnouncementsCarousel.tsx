@@ -142,7 +142,11 @@ export const AnnouncementsCarousel: React.FC<AnnouncementsCarouselProps> = ({
                 <View className="flex-row items-center mb-2.5">
                   {ann.orgLogoUrl ? (
                     <Image
-                      source={{ uri: ann.orgLogoUrl }}
+                      source={
+                        typeof ann.orgLogoUrl === 'string'
+                          ? { uri: ann.orgLogoUrl }
+                          : ann.orgLogoUrl
+                      }
                       className="w-8 h-8 rounded-full mr-2.5"
                       resizeMode="cover"
                     />

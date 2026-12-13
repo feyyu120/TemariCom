@@ -8,20 +8,21 @@ import {
 import { postApiService } from '@/features/post/services/postApiService';
 import { PostComment } from '@/features/post/types';
 
+const astuLogo = require('@assets/images/astu-logo.jpg');
+
 export const MOCK_ANNOUNCEMENTS: Announcement[] = [
   {
     id: 'ann-1',
     badgeLabel: 'Official',
-    organization: 'Ministry of Education',
-    orgInitials: 'MoE',
-    orgLogoUrl:
-      'https://images.unsplash.com/photo-1546410531-bb4caa6b424d?w=100&auto=format&fit=crop&q=80',
+    organization: 'ASTU official',
+    orgInitials: 'ASTU',
+    orgLogoUrl: astuLogo,
     orgLogoBg: '#1D2B53',
-    title: 'National University Exit Exam Schedule 2025',
+    title: 'For All Fifth Year Students',
     subtitle:
-      'Official guidelines and schedule for the upcoming national university exit examination...',
+      'Fifth year students are requested to bring their ID and transcript to Borati Hall...',
     description:
-      'Official guidelines and schedule for the upcoming national university exit examination for graduating students across all Ethiopian universities.',
+      'Fifth year students are requested to bring their ID and transcript to Borati Hall.',
     date: 'Oct 28, 2025',
     deadline: 'Registration closes in 3 days',
     isOfficial: true,

@@ -1,6 +1,7 @@
 Home-page:
     1.use real view count
     2. if user don't provide files don't show random file name(like pdf by default)
+    3.post should be deleted and edited and reported
 
 Two-account:
     -use master account model or device-linked-count

@@ -2,6 +2,7 @@
  * Home Feature Types & DTOs
  * Structured for production backend API integration with TikTok-style comments & media attachments.
  */
+import type { ImageSourcePropType } from 'react-native';
 
 export interface QuickAccessStory {
   id: string;
@@ -25,7 +26,7 @@ export interface Announcement {
   organization: string;
   orgInitials?: string;
   orgLogoBg?: string;
-  orgLogoUrl?: string;
+  orgLogoUrl?: string | ImageSourcePropType;
   isOfficial?: boolean;
   title: string;
   subtitle?: string;
