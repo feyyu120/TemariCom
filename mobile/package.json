@@ -40,7 +40,7 @@
     "expo-web-browser": "~58.1.0",
     "nativewind": "^4.2.6",
     "prettier-plugin-tailwindcss": "^0.5.14",
-    "react": "19.3.0",
+    "react": "19.3.1",
     "react-dom": "19.3.0",
     "react-native": "0.88.2",
     "react-native-css-interop": "^0.2.6",
