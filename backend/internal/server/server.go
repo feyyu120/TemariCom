@@ -4,7 +4,6 @@ import (
 	"context"
 	"log"
 	"net/http"
-	_ "net/http/pprof"
 	"os"
 	"os/signal"
 	"sync"
@@ -37,7 +36,6 @@ type Server struct {
 
 	mu           sync.Mutex
 	httpSrv      *http.Server
-	pprofSrv     *http.Server
 	shutdownOnce sync.Once
 }
 
@@ -46,9 +44,8 @@ type Server struct {
 func New(cfg *config.Config, db *pgxpool.Pool, r2Storage *storage.R2Client) *Server {
 	if cfg == nil {
 		cfg = &config.Config{
-			AppEnv:      "development",
-			Port:        "3000",
-			ProxyHeader: "X-Forwarded-For",
+			AppEnv: "development",
+			Port:   "3000",
 		}
 	}
 
@@ -58,49 +55,14 @@ func New(cfg *config.Config, db *pgxpool.Pool, r2Storage *storage.R2Client) *Ser
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
 
-	// Configure explicit reverse-proxy trust (disabled by default to block IP header spoofing).
-	if len(cfg.TrustedProxies) > 0 || cfg.TrustPrivateProxies {
-		trusted := make([]string, 0, len(cfg.TrustedProxies)+7)
-		trusted = append(trusted, cfg.TrustedProxies...)
-		if cfg.TrustPrivateProxies {
-			trusted = append(
-				trusted,
-				"127.0.0.0/8",
-				"::1/128",
-				"10.0.0.0/8",
-				"172.16.0.0/12",
-				"192.168.0.0/16",
-				"169.254.0.0/16",
-				"fe80::/10",
-			)
-		}
-		if err := router.SetTrustedProxies(trusted); err != nil {
-			log.Printf("[Warning] Failed to apply trusted proxies: %v", err)
-		}
-		proxyHeader := cfg.ProxyHeader
-		if proxyHeader == "" {
-			proxyHeader = "X-Forwarded-For"
-		}
-		router.RemoteIPHeaders = []string{proxyHeader}
-	} else {
-		_ = router.SetTrustedProxies(nil)
-	}
+	// Disable proxy header trust so ClientIP uses the direct peer address.
+	_ = router.SetTrustedProxies(nil)
 
 	// 1. Recover Middleware (Safety shield against unhandled panics)
 	router.Use(middleware.Recover(!cfg.IsProduction()))
 
-	// 2. CORS: explicit allowlist in production; configurable fallback only in non-production
-	corsCfg := cors.Config{
-		AllowHeaders: []string{"Origin", "Content-Type", "Accept", "Authorization", "User-Agent"},
-		AllowMethods: []string{"GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"},
-	}
-	if len(cfg.CORSAllowedOrigins) == 0 {
-		corsCfg.AllowAllOrigins = true
-		log.Println("[Warning] CORS_ALLOWED_ORIGINS not set in non-production mode; allowing all origins")
-	} else {
-		corsCfg.AllowOrigins = cfg.CORSAllowedOrigins
-	}
-	router.Use(cors.New(corsCfg))
+	// 2. CORS: use normalized CORS_ALLOWED_ORIGINS from config, defaulting safely to TemariCom's origin.
+	router.Use(cors.New(buildCORSConfig(cfg)))
 
 	// 3. Global request body bound (55MB max) & centralized error handling
 	router.Use(middleware.MaxBodyBytes(55 * 1024 * 1024))
@@ -139,16 +101,13 @@ func New(cfg *config.Config, db *pgxpool.Pool, r2Storage *storage.R2Client) *Ser
 	}
 }
 
-// ListenAndServe starts optional local profiling, installs OS signal handlers,
-// and blocks serving HTTP requests until shutdown.
+// ListenAndServe installs OS signal handlers and blocks serving HTTP requests until shutdown.
 func (s *Server) ListenAndServe() error {
 	defer func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_ = s.Shutdown(ctx)
 	}()
-
-	s.startPprofIfEnabled()
 
 	port := s.cfg.Port
 	if port == "" {
@@ -193,7 +152,7 @@ func (s *Server) ListenAndServe() error {
 	return nil
 }
 
-// Shutdown gracefully stops the WebSocket hub, optional pprof server, and HTTP server.
+// Shutdown gracefully stops the WebSocket hub and HTTP server.
 func (s *Server) Shutdown(ctx context.Context) error {
 	var shutdownErr error
 	s.shutdownOnce.Do(func() {
@@ -202,13 +161,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		}
 
 		s.mu.Lock()
-		pprofSrv := s.pprofSrv
 		httpSrv := s.httpSrv
 		s.mu.Unlock()
 
-		if pprofSrv != nil {
-			_ = pprofSrv.Shutdown(ctx)
-		}
 		if httpSrv != nil {
 			shutdownErr = httpSrv.Shutdown(ctx)
 		}
@@ -216,23 +171,30 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	return shutdownErr
 }
 
-func (s *Server) startPprofIfEnabled() {
-	if !s.cfg.EnablePprof || s.cfg.IsProduction() {
-		return
+const defaultCORSOrigin = "https://www.temaricom.tech"
+
+func buildCORSConfig(cfg *config.Config) cors.Config {
+	corsCfg := cors.Config{
+		AllowHeaders: []string{"Origin", "Content-Type", "Accept", "Authorization", "User-Agent"},
+		AllowMethods: []string{"GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"},
 	}
 
-	pprofSrv := &http.Server{
-		Addr:              "127.0.0.1:6060",
-		ReadHeaderTimeout: 5 * time.Second,
-	}
-	s.mu.Lock()
-	s.pprofSrv = pprofSrv
-	s.mu.Unlock()
-
-	go func() {
-		log.Println("pprof server listening on http://127.0.0.1:6060/debug/pprof/")
-		if err := pprofSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Printf("[Warning] pprof server failed: %v", err)
+	origins := config.NormalizeCORSOrigins(cfg.CORSAllowedOrigins)
+	if cfg.IsProduction() {
+		filtered := make([]string, 0, len(origins))
+		for _, origin := range origins {
+			if origin != "*" {
+				filtered = append(filtered, origin)
+			}
 		}
-	}()
+		origins = filtered
+	}
+
+	if len(origins) == 0 {
+		origins = []string{defaultCORSOrigin}
+		log.Printf("[Warning] CORS_ALLOWED_ORIGINS not set; defaulting to %s", defaultCORSOrigin)
+	}
+
+	corsCfg.AllowOrigins = origins
+	return corsCfg
 }

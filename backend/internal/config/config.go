@@ -4,25 +4,19 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"net/netip"
 	"os"
-	"strconv"
 	"strings"
 
 	"github.com/joho/godotenv"
 )
 
 type Config struct {
-	AppEnv              string
-	DBURL               string
-	Port                string
-	GoogleClientID      string
-	GoogleClientSecret  string
-	CORSAllowedOrigins  []string
-	TrustedProxies      []string
-	TrustPrivateProxies bool
-	ProxyHeader         string
-	EnablePprof         bool
+	AppEnv             string
+	DBURL              string
+	Port               string
+	GoogleClientID     string
+	GoogleClientSecret string
+	CORSAllowedOrigins []string
 
 	// Cloudflare R2
 	R2AccountID       string
@@ -55,14 +49,7 @@ func Load() *Config {
 	googleClientID := strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_ID"))
 	googleClientSecret := strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_SECRET"))
 
-	corsOrigins := parseCSV(os.Getenv("CORS_ALLOWED_ORIGINS"))
-	trustedProxies := parseCSV(os.Getenv("TRUSTED_PROXIES"))
-	trustPrivateProxies := parseBoolEnv("TRUST_PRIVATE_PROXIES", false)
-	proxyHeader := strings.TrimSpace(os.Getenv("PROXY_HEADER"))
-	if proxyHeader == "" {
-		proxyHeader = "X-Forwarded-For"
-	}
-	enablePprof := parseBoolEnv("ENABLE_PPROF", false)
+	corsOrigins := NormalizeCORSOrigins(parseCSV(os.Getenv("CORS_ALLOWED_ORIGINS")))
 
 	// Cloudflare R2 Configuration
 	r2AccountID := strings.TrimSpace(os.Getenv("R2_ACCOUNT_ID"))
@@ -81,21 +68,17 @@ func Load() *Config {
 	}
 
 	return &Config{
-		AppEnv:              appEnv,
-		DBURL:               strings.TrimSpace(os.Getenv("DB_URL")),
-		Port:                port,
-		GoogleClientID:      googleClientID,
-		GoogleClientSecret:  googleClientSecret,
-		CORSAllowedOrigins:  corsOrigins,
-		TrustedProxies:      trustedProxies,
-		TrustPrivateProxies: trustPrivateProxies,
-		ProxyHeader:         proxyHeader,
-		EnablePprof:         enablePprof,
-		R2AccountID:         r2AccountID,
-		R2AccessKeyID:       r2AccessKey,
-		R2SecretAccessKey:   r2SecretKey,
-		R2BucketName:        r2Bucket,
-		R2PublicDomain:      r2Domain,
+		AppEnv:             appEnv,
+		DBURL:              strings.TrimSpace(os.Getenv("DB_URL")),
+		Port:               port,
+		GoogleClientID:     googleClientID,
+		GoogleClientSecret: googleClientSecret,
+		CORSAllowedOrigins: corsOrigins,
+		R2AccountID:        r2AccountID,
+		R2AccessKeyID:      r2AccessKey,
+		R2SecretAccessKey:  r2SecretKey,
+		R2BucketName:       r2Bucket,
+		R2PublicDomain:     r2Domain,
 	}
 }
 
@@ -117,21 +100,22 @@ func (c *Config) Validate() error {
 		return errors.New("GOOGLE_CLIENT_ID is required")
 	}
 
-	for _, proxy := range c.TrustedProxies {
-		if _, err := netip.ParsePrefix(proxy); err == nil {
+	origins := NormalizeCORSOrigins(c.CORSAllowedOrigins)
+	for _, origin := range origins {
+		if origin == "*" {
 			continue
 		}
-		if _, err := netip.ParseAddr(proxy); err == nil {
-			continue
+		lower := strings.ToLower(origin)
+		if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
+			return fmt.Errorf("invalid CORS_ALLOWED_ORIGINS entry %q: must start with http:// or https://", origin)
 		}
-		return fmt.Errorf("invalid TRUSTED_PROXIES entry %q: must be an IP address or CIDR", proxy)
 	}
 
 	if c.IsProduction() {
-		if len(c.CORSAllowedOrigins) == 0 {
+		if len(origins) == 0 {
 			return errors.New("CORS_ALLOWED_ORIGINS must be explicitly configured in production")
 		}
-		for _, origin := range c.CORSAllowedOrigins {
+		for _, origin := range origins {
 			if origin == "*" {
 				return errors.New("CORS_ALLOWED_ORIGINS cannot contain wildcard '*' in production")
 			}
@@ -139,6 +123,39 @@ func (c *Config) Validate() error {
 	}
 
 	return nil
+}
+
+// NormalizeCORSOrigins trims whitespace, removes trailing slashes on explicit URL origins,
+// and deduplicates entries while preserving order.
+func NormalizeCORSOrigins(origins []string) []string {
+	if len(origins) == 0 {
+		return nil
+	}
+
+	seen := make(map[string]struct{}, len(origins))
+	out := make([]string, 0, len(origins))
+	for _, raw := range origins {
+		origin := strings.TrimSpace(raw)
+		if origin == "" {
+			continue
+		}
+		if origin != "*" {
+			origin = strings.TrimRight(origin, "/")
+			if origin == "" {
+				continue
+			}
+		}
+		key := strings.ToLower(origin)
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, origin)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 func parseCSV(raw string) []string {
@@ -154,16 +171,4 @@ func parseCSV(raw string) []string {
 		}
 	}
 	return out
-}
-
-func parseBoolEnv(key string, fallback bool) bool {
-	val := strings.TrimSpace(os.Getenv(key))
-	if val == "" {
-		return fallback
-	}
-	parsed, err := strconv.ParseBool(val)
-	if err != nil {
-		return fallback
-	}
-	return parsed
 }
