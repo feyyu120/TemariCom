@@ -36,7 +36,6 @@ func TestNewServer_RegistersModuleHealthRoutes(t *testing.T) {
 		AppEnv:             "development",
 		Port:               "3000",
 		CORSAllowedOrigins: []string{"http://localhost:8081"},
-		ProxyHeader:        "X-Forwarded-For",
 	})
 
 	routes := []struct {
@@ -73,11 +72,10 @@ func TestNewServer_RegistersModuleHealthRoutes(t *testing.T) {
 	}
 }
 
-func TestNewServer_ErrorHandlerAndTrustProxy(t *testing.T) {
+func TestNewServer_ErrorHandlerAndClientIP(t *testing.T) {
 	srv := newTestServer(t, &config.Config{
 		AppEnv:             "development",
 		CORSAllowedOrigins: []string{"http://localhost:8081"},
-		ProxyHeader:        "X-Forwarded-For",
 	})
 
 	srv.Engine.GET("/test-not-found", response.Wrap(func(c *gin.Context) error {
@@ -133,33 +131,14 @@ func TestNewServer_ErrorHandlerAndTrustProxy(t *testing.T) {
 		}
 	})
 
-	t.Run("untrusted peer ignores forwarded header and trusted proxy resolves client IP", func(t *testing.T) {
+	t.Run("ignores forwarded header and uses direct peer client IP", func(t *testing.T) {
 		w := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, "/test-ip", nil)
 		req.RemoteAddr = "192.0.2.1:1234"
 		req.Header.Set("X-Forwarded-For", "203.0.113.50")
 		srv.Engine.ServeHTTP(w, req)
 		if w.Body.String() != "192.0.2.1" {
-			t.Fatalf("expected untrusted peer 192.0.2.1 to ignore X-Forwarded-For, got %q", w.Body.String())
-		}
-
-		trustedSrv := newTestServer(t, &config.Config{
-			AppEnv:             "development",
-			CORSAllowedOrigins: []string{"http://localhost:8081"},
-			TrustedProxies:     []string{"192.0.2.1/32"},
-			ProxyHeader:        "X-Forwarded-For",
-		})
-		trustedSrv.Engine.GET("/test-ip", func(c *gin.Context) {
-			c.String(http.StatusOK, c.ClientIP())
-		})
-
-		tw := httptest.NewRecorder()
-		treq := httptest.NewRequest(http.MethodGet, "/test-ip", nil)
-		treq.RemoteAddr = "192.0.2.1:1234"
-		treq.Header.Set("X-Forwarded-For", "203.0.113.50")
-		trustedSrv.Engine.ServeHTTP(tw, treq)
-		if tw.Body.String() != "203.0.113.50" {
-			t.Fatalf("expected resolved forwarded IP 203.0.113.50, got %q", tw.Body.String())
+			t.Fatalf("expected peer 192.0.2.1 to ignore X-Forwarded-For, got %q", w.Body.String())
 		}
 	})
 
@@ -178,6 +157,57 @@ func TestNewServer_ErrorHandlerAndTrustProxy(t *testing.T) {
 			srv.Engine.ServeHTTP(w2, req)
 			if w2.Code != http.StatusUnauthorized {
 				t.Fatalf("expected 401 on unauthenticated upgrade GET %s, got %d", path, w2.Code)
+			}
+		}
+	})
+}
+
+func TestNewServer_CORSUsesConfigAndDefaultsSafely(t *testing.T) {
+	t.Run("configured origin with trailing slash allows only matching browser origin", func(t *testing.T) {
+		srv := newTestServer(t, &config.Config{
+			AppEnv:             "production",
+			CORSAllowedOrigins: []string{"https://www.temaricom.tech/"},
+		})
+
+		reqAllowed := httptest.NewRequest(http.MethodOptions, "/api/v1/auth/health", nil)
+		reqAllowed.Header.Set("Origin", "https://www.temaricom.tech")
+		reqAllowed.Header.Set("Access-Control-Request-Method", "GET")
+		wAllowed := httptest.NewRecorder()
+		srv.Engine.ServeHTTP(wAllowed, reqAllowed)
+		if got := wAllowed.Header().Get("Access-Control-Allow-Origin"); got != "https://www.temaricom.tech" {
+			t.Fatalf("expected Access-Control-Allow-Origin https://www.temaricom.tech, got %q", got)
+		}
+
+		reqBlocked := httptest.NewRequest(http.MethodGet, "/api/v1/auth/health", nil)
+		reqBlocked.Header.Set("Origin", "https://evil.example.com")
+		wBlocked := httptest.NewRecorder()
+		srv.Engine.ServeHTTP(wBlocked, reqBlocked)
+		if got := wBlocked.Header().Get("Access-Control-Allow-Origin"); got != "" {
+			t.Fatalf("expected disallowed origin to have empty Access-Control-Allow-Origin, got %q", got)
+		}
+	})
+
+	t.Run("empty or production wildcard CORS falls back to https://www.temaricom.tech instead of wildcard", func(t *testing.T) {
+		for _, origins := range [][]string{nil, {"*"}} {
+			srv := newTestServer(t, &config.Config{
+				AppEnv:             "production",
+				CORSAllowedOrigins: origins,
+			})
+
+			reqBlocked := httptest.NewRequest(http.MethodGet, "/api/v1/auth/health", nil)
+			reqBlocked.Header.Set("Origin", "https://evil.example.com")
+			wBlocked := httptest.NewRecorder()
+			srv.Engine.ServeHTTP(wBlocked, reqBlocked)
+			if got := wBlocked.Header().Get("Access-Control-Allow-Origin"); got != "" {
+				t.Fatalf("origins=%v: expected untrusted origin blocked, got %q", origins, got)
+			}
+
+			reqDefault := httptest.NewRequest(http.MethodGet, "/api/v1/auth/health", nil)
+			reqDefault.Header.Set("Origin", "https://www.temaricom.tech")
+			wDefault := httptest.NewRecorder()
+			srv.Engine.ServeHTTP(wDefault, reqDefault)
+			if got := wDefault.Header().Get("Access-Control-Allow-Origin"); got != "https://www.temaricom.tech" {
+				t.Fatalf("origins=%v: expected default origin allowed, got %q", origins, got)
 			}
 		}
 	})

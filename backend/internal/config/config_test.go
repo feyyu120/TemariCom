@@ -50,16 +50,16 @@ func TestConfigValidate(t *testing.T) {
 		}
 	})
 
-	t.Run("invalid trusted proxy rejected", func(t *testing.T) {
-		c := validDev()
-		c.TrustedProxies = []string{"not-an-ip"}
-		if err := c.Validate(); err == nil {
-			t.Fatal("expected error for invalid trusted proxy")
+	t.Run("normalizes trailing slashes and rejects missing URL scheme", func(t *testing.T) {
+		got := NormalizeCORSOrigins([]string{" https://www.temaricom.tech/ ", "https://www.temaricom.tech", "https://temaricom.tech//", ""})
+		if len(got) != 2 || got[0] != "https://www.temaricom.tech" || got[1] != "https://temaricom.tech" {
+			t.Fatalf("unexpected normalized CORS origins: %#v", got)
 		}
 
-		c.TrustedProxies = []string{"10.0.0.0/8", "127.0.0.1"}
-		if err := c.Validate(); err != nil {
-			t.Fatalf("expected valid trusted proxies, got %v", err)
+		c := validDev()
+		c.CORSAllowedOrigins = []string{"www.temaricom.tech"}
+		if err := c.Validate(); err == nil {
+			t.Fatal("expected error for CORS origin missing http:// or https:// scheme")
 		}
 	})
 }
