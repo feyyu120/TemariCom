@@ -21,7 +21,7 @@ The project is structured as a **modular monolith** with a high-performance **Go
    - [Prerequisites](#prerequisites)
    - [1. Backend Setup & Startup](#1-backend-setup--startup)
    - [2. Database Migrations](#2-database-migrations)
-   - [3. Mobile Setup & Startup (Expo Go)](#3-mobile-setup--startup-expo-go)
+   - [3. Mobile Setup & Startup (Native Android Build)](#3-mobile-setup--startup-native-android-build)
    - [Testing on Physical Device vs Simulator](#testing-on-physical-device-vs-simulator)
 5. [Implementation Status](#implementation-status)
 6. [API Endpoints Reference](#api-endpoints-reference)
@@ -117,9 +117,10 @@ Ensure you have the following installed on your machine:
 - **Go**: Version 1.23 or 1.24+ ([Download Go](https://go.dev/dl/))
 - **Node.js**: Version 18.x or 20.x+ (Recommended: LTS)
 - **Git**: For version control
-- **Expo Go App** *(for physical mobile device testing)*:
-  - [Expo Go for Android (Google Play)](https://play.google.com/store/apps/details?id=host.exp.exponent)
-  - [Expo Go for iOS (App Store)](https://apps.apple.com/app/expo-go/id982107779)
+- **Java Development Kit (JDK 17)** *(for Android Gradle builds)*
+- **Android Studio & Android SDK** *(for native Android builds — Platform-Tools / `adb`, NDK, and CMake `4.1.2`)*:
+  - A physical Android phone (`arm64-v8a`, recommended) with **USB Debugging** enabled, or an Android Emulator
+  - *(iOS native builds require macOS and Xcode)*
 
 ---
 
@@ -192,49 +193,72 @@ psql "$DB_URL" -f migrations/008_notification_module.up.sql
 
 ---
 
-### 3. Mobile Setup & Startup (Expo Go)
+### 3. Mobile Setup & Startup (Native Android Build)
 
-1. Open a new terminal and navigate to the `mobile` folder:
+> **Why Native Android instead of Expo Go?**
+> The mobile app uses native modules configured in `mobile/app.json` (`@react-native-google-signin/google-signin`, `react-native-keyboard-controller`, `expo-sqlite`, and `expo-secure-store`) that are not supported in Expo Go. Use a native Android build (`npx expo run:android`).
+>
+> For a dedicated step-by-step contributor walkthrough (including cloning [`feyyu120/TemariCom`](https://github.com/feyyu120/TemariCom) and Google Sign-In/release APK notes), see [mobile/setup.md](mobile/setup.md).
+
+1. If you have not cloned the repository yet, clone it and enter the `mobile` folder:
    ```bash
-   cd mobile
+   git clone -b home https://github.com/feyyu120/TemariCom.git
+   cd TemariCom/mobile
    ```
+   *(If you already cloned the repo locally, run `cd mobile` from the repository root.)*
 
-2. Install JavaScript dependencies:
+2. Install JavaScript dependencies (`mobile/.npmrc` sets `legacy-peer-deps=true`):
    ```bash
    npm install
    ```
 
-3. Configure your API endpoint in `mobile/.env`:
+3. Create `mobile/.env` from `.env.example` and configure your API endpoint:
+   ```bash
+   cp .env.example .env
+   ```
    ```env
-   # When testing in an Android Emulator:
-   EXPO_PUBLIC_API_URL=http://10.0.2.2:3000/api/v1
-
-   # When testing in an iOS Simulator:
+   # Physical Android device over USB with `adb reverse tcp:3000 tcp:3000` (Recommended):
    EXPO_PUBLIC_API_URL=http://localhost:3000/api/v1
 
-   # When testing on a Physical Mobile Device (Expo Go):
-   # Replace with your computer's local Wi-Fi IP address (e.g. 192.168.1.50):
+   # Android Emulator:
+   EXPO_PUBLIC_API_URL=http://10.0.2.2:3000/api/v1
+
+   # Physical Android device over Wi-Fi (computer's local LAN IP, e.g. 192.168.1.50):
    EXPO_PUBLIC_API_URL=http://<YOUR_LOCAL_IP>:3000/api/v1
    ```
 
-4. Start the Expo development server:
+4. Connect your Android phone via USB (with **USB Debugging** enabled) or start an Android emulator, then verify `adb` detects it:
    ```bash
-   npx expo start
+   adb devices
    ```
+
+5. Build and run the native Android app (this compiles the Android dev app and starts Metro):
+   ```bash
+   npx expo run:android
+   ```
+   *(Or `npm run android`. Once the native build is installed and native dependencies have not changed, subsequent JS-only runs only need `npm start`.)*
 
 ---
 
 ### Testing on Physical Device vs Simulator
 
-- **Physical Android or iOS Device (Recommended)**:
-  1. Connect your phone to the same Wi-Fi network as your computer.
-  2. Set `EXPO_PUBLIC_API_URL=http://<YOUR_COMPUTER_LAN_IP>:3000/api/v1`.
-  3. Open the **Expo Go** app on your phone.
-  4. Scan the QR code displayed in your terminal.
-- **Android Emulator**:
-  - Press `a` in the terminal to launch on your connected Android emulator.
+- **Physical Android Device (`arm64-v8a`, Recommended)**:
+  1. Enable **Developer Options** and **USB Debugging** on your Android phone and connect it via USB.
+  2. Run `adb devices` to confirm your device is listed.
+  3. If connecting to a local backend over USB, keep `EXPO_PUBLIC_API_URL=http://localhost:3000/api/v1` and forward the port:
+     ```bash
+     adb reverse tcp:3000 tcp:3000
+     ```
+     *(Alternatively, connect both devices to the same Wi-Fi network and set `EXPO_PUBLIC_API_URL=http://<YOUR_COMPUTER_LAN_IP>:3000/api/v1`.)*
+  4. Run `npx expo run:android` from `mobile/`.
+- **Android Emulator (`x86_64`)**:
+  - `mobile/android/gradle.properties` sets `reactNativeArchitectures=arm64-v8a` for physical devices. When building for an `x86_64` emulator, override the architecture:
+    ```bash
+    ORG_GRADLE_PROJECT_reactNativeArchitectures=x86_64 npx expo run:android
+    ```
+  - Set `EXPO_PUBLIC_API_URL=http://10.0.2.2:3000/api/v1` in `mobile/.env`.
 - **iOS Simulator (macOS only)**:
-  - Press `i` in the terminal to open iOS simulator.
+  - Native iOS builds require macOS and Xcode (`npx expo run:ios`; `mobile/ios/` is not currently tracked in the repository).
 
 ---
 
@@ -370,7 +394,8 @@ TemariCom/
 │   │   ├── store/                       # React context & Zustand state stores
 │   │   └── theme/                       # Colors, typography, dark/light theme provider
 │   ├── app.json                         # Expo app configuration
-│   └── package.json                     # Mobile npm dependencies
+│   ├── package.json                     # Mobile npm dependencies
+│   └── setup.md                         # Native Android mobile setup guide
 └── README.md                            # Main project documentation
 ```
 
