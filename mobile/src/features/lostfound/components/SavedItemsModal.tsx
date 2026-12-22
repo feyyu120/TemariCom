@@ -21,7 +21,7 @@ interface SavedItemsModalProps {
   savedItemIds: string[];
 }
 
-export const SavedItemsModal = memo(function SavedItemsModal({
+const SavedItemsModalContent = memo(function SavedItemsModalContent({
   visible,
   items,
   onClose,
@@ -101,5 +101,10 @@ export const SavedItemsModal = memo(function SavedItemsModal({
       </SafeAreaView>
     </Modal>
   );
+});
+
+export const SavedItemsModal = memo(function SavedItemsModal(props: SavedItemsModalProps) {
+  if (!props.visible) return null;
+  return <SavedItemsModalContent {...props} />;
 });
 

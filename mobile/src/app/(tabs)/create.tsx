@@ -23,6 +23,7 @@ import { ScreenContainer } from '@/components/common';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { LostFoundItem, PostItemModal } from '@/features/lostfound';
+import { CreateMarketplaceItemModal, MarketplaceItem } from '@/features/marketplace';
 import {
   postApiService,
   PostCategory,
@@ -86,6 +87,7 @@ export default function CreateScreen() {
   // Modals
   const [authModalVisible, setAuthModalVisible] = useState(false);
   const [postItemModalVisible, setPostItemModalVisible] = useState(false);
+  const [marketplaceModalVisible, setMarketplaceModalVisible] = useState(false);
 
   // Pick Document / PDF
   const handlePickDocument = useCallback(async () => {
@@ -169,10 +171,11 @@ export default function CreateScreen() {
       }
 
       if (mode === 'promote') {
-        showSystemToast({
-          title: 'Coming Soon',
-          message: 'Promote Product in marketplace is coming soon!',
-        });
+        if (!isAuthenticated) {
+          setAuthModalVisible(true);
+          return;
+        }
+        setMarketplaceModalVisible(true);
         return;
       }
 
@@ -560,7 +563,7 @@ export default function CreateScreen() {
                 value={title}
                 onChangeText={setTitle}
                 placeholder={selectedMode === 'notes' ? 'Note title...' : 'Give your post a title...'}
-                placeholderTextColor={colors.textSecondary}
+                placeholderTextColor={colors.textTertiary}
                 style={{
                   color: colors.textPrimary,
                   backgroundColor: colors.surface,
@@ -586,7 +589,7 @@ export default function CreateScreen() {
                     ? 'Write your note, summary, or thoughts here...'
                     : 'Write a description for your post...'
                 }
-                placeholderTextColor={colors.textSecondary}
+                placeholderTextColor={colors.textTertiary}
                 multiline
                 style={{
                   color: colors.textPrimary,
@@ -659,6 +662,18 @@ export default function CreateScreen() {
           visible={postItemModalVisible}
           onClose={() => setPostItemModalVisible(false)}
           onItemCreated={handleItemCreated}
+        />
+
+        <CreateMarketplaceItemModal
+          visible={marketplaceModalVisible}
+          onClose={() => setMarketplaceModalVisible(false)}
+          onItemCreated={(item: MarketplaceItem) => {
+            showSystemToast({
+              title: 'Listing Posted',
+              message: `"${item.title}" is now live in Marketplace.`,
+            });
+            router.push('/marketplace' as any);
+          }}
         />
 
         <AuthModal

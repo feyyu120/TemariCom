@@ -29,7 +29,7 @@ interface ItemDetailModalProps {
   onOpenChat?: (reporter: { id: string; username?: string; full_name?: string; avatar_url?: string }) => void;
 }
 
-export const ItemDetailModal = memo(function ItemDetailModal({
+const ItemDetailModalContent = memo(function ItemDetailModalContent({
   item,
   visible,
   onClose,
@@ -425,4 +425,9 @@ export const ItemDetailModal = memo(function ItemDetailModal({
       </SafeAreaView>
     </Modal>
   );
+});
+
+export const ItemDetailModal = memo(function ItemDetailModal(props: ItemDetailModalProps) {
+  if (!props.visible || !props.item) return null;
+  return <ItemDetailModalContent {...props} />;
 });

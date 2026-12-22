@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -30,6 +31,10 @@ export interface GoogleLoginScreenProps {
   onSuccess: (session: AuthSessionResponse) => void;
   onClose?: () => void;
 }
+
+const TERMS_URL = 'https://www.temaricom.tech/terms';
+const PRIVACY_URL = 'https://www.temaricom.tech/privacy';
+const CONTACT_EMAIL = 'contact@temaricom.tech';
 
 function resolveGoogleClientConfig(): { webClientId: string | null; iosClientId?: string } {
   const webClientId = (
@@ -158,6 +163,12 @@ export function GoogleLoginScreen({ onSuccess, onClose }: GoogleLoginScreenProps
     }
   };
 
+  const handleOpenExternalUrl = (url: string, fallbackMessage?: string) => {
+    Linking.openURL(url).catch(() => {
+      Alert.alert('Unable to Open Link', fallbackMessage || `Please visit ${url}`);
+    });
+  };
+
   const handleInstitutionSubmit = () => {
     if (!instEmail.trim()) {
       Alert.alert('Required', 'Please enter your institutional email address.');
@@ -281,7 +292,27 @@ export function GoogleLoginScreen({ onSuccess, onClose }: GoogleLoginScreenProps
           style={{ color: colors.textSecondary }}
           className="text-xs text-center mt-4 leading-relaxed max-w-[280px]"
         >
-          By signing in, you agree to the TemariCom Terms of Service and Privacy Policy.
+          By signing in, you agree to the TemariCom{' '}
+          <Text
+            onPress={() => handleOpenExternalUrl(TERMS_URL)}
+            style={{ color: colors.textPrimary }}
+            className="font-semibold underline"
+            accessibilityRole="link"
+            accessibilityLabel="Terms of Service"
+          >
+            Terms of Service
+          </Text>{' '}
+          and{' '}
+          <Text
+            onPress={() => handleOpenExternalUrl(PRIVACY_URL)}
+            style={{ color: colors.textPrimary }}
+            className="font-semibold underline"
+            accessibilityRole="link"
+            accessibilityLabel="Privacy Policy"
+          >
+            Privacy Policy
+          </Text>
+          .
         </Text>
 
         {/* Login as Institution (Aligned right, clearly visible with white/light text in dark mode) */}
@@ -363,8 +394,8 @@ export function GoogleLoginScreen({ onSuccess, onClose }: GoogleLoginScreenProps
                   <TextInput
                     value={instEmail}
                     onChangeText={setInstEmail}
-                    placeholder="admin@aau.edu.et"
-                    placeholderTextColor={colors.textSecondary}
+                    placeholder="e.g. admin@aau.edu.et"
+                    placeholderTextColor={colors.textTertiary}
                     keyboardType="email-address"
                     autoCapitalize="none"
                     style={{
@@ -383,8 +414,8 @@ export function GoogleLoginScreen({ onSuccess, onClose }: GoogleLoginScreenProps
                   <TextInput
                     value={instPassword}
                     onChangeText={setInstPassword}
-                    placeholder="••••••••••••"
-                    placeholderTextColor={colors.textSecondary}
+                    placeholder="Enter passcode"
+                    placeholderTextColor={colors.textTertiary}
                     secureTextEntry
                     style={{
                       backgroundColor: colors.surface,
@@ -412,7 +443,21 @@ export function GoogleLoginScreen({ onSuccess, onClose }: GoogleLoginScreenProps
               </View>
 
               <Text style={{ color: colors.textSecondary }} className="text-xs text-center leading-relaxed mt-6">
-                Need institutional verification for your campus department? Contact <Text className="font-semibold">support@temaricom.com</Text>
+                Need institutional verification for your campus department? Contact{' '}
+                <Text
+                  onPress={() =>
+                    handleOpenExternalUrl(
+                      `mailto:${CONTACT_EMAIL}`,
+                      `Please email ${CONTACT_EMAIL}`
+                    )
+                  }
+                  style={{ color: colors.textPrimary }}
+                  className="font-semibold underline"
+                  accessibilityRole="link"
+                  accessibilityLabel={`Email ${CONTACT_EMAIL}`}
+                >
+                  {CONTACT_EMAIL}
+                </Text>
               </Text>
             </KeyboardAwareScrollView>
         </SafeAreaView>

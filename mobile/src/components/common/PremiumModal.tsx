@@ -13,6 +13,8 @@ export function PremiumModal({
   onClose,
   currentCount = 2,
 }: PremiumModalProps) {
+  if (!visible) return null;
+
   const handleSubscribe = () => {
     // Premium checkout / waitlist action
     onClose();

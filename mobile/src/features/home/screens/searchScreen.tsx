@@ -43,16 +43,22 @@ const TRENDING_TOPICS = [
   '#LostAndFound',
 ];
 
-export const SearchScreen = memo(function SearchScreen({
+interface SearchScreenContentProps extends SearchScreenProps {
+  recentSearches: string[];
+  setRecentSearches: React.Dispatch<React.SetStateAction<string[]>>;
+}
+
+const SearchScreenContent = memo(function SearchScreenContent({
   visible,
   onClose,
   onSelectPost,
   onSelectFeedPost,
-}: SearchScreenProps) {
+  recentSearches,
+  setRecentSearches,
+}: SearchScreenContentProps) {
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
   const [query, setQuery] = useState('');
-  const [recentSearches, setRecentSearches] = useState<string[]>(DEFAULT_RECENT_SEARCHES);
   const [searchResults, setSearchResults] = useState<Post[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const inputRef = useRef<any>(null);
@@ -125,12 +131,12 @@ export const SearchScreen = memo(function SearchScreen({
         onSelectPost(post.id);
       }
     },
-    [onSelectFeedPost, onSelectPost, onClose]
+    [onSelectFeedPost, onSelectPost, onClose, setRecentSearches]
   );
 
   const handleRemoveRecent = useCallback((itemToRemove: string) => {
     setRecentSearches((prev) => prev.filter((item) => item !== itemToRemove));
-  }, []);
+  }, [setRecentSearches]);
 
   // Highlight matching query text
   const renderHighlightedText = useCallback(
@@ -481,6 +487,18 @@ export const SearchScreen = memo(function SearchScreen({
         )}
       </View>
     </Modal>
+  );
+});
+
+export const SearchScreen = memo(function SearchScreen(props: SearchScreenProps) {
+  const [recentSearches, setRecentSearches] = useState<string[]>(DEFAULT_RECENT_SEARCHES);
+  if (!props.visible) return null;
+  return (
+    <SearchScreenContent
+      {...props}
+      recentSearches={recentSearches}
+      setRecentSearches={setRecentSearches}
+    />
   );
 });
 

@@ -2,8 +2,8 @@ import React from 'react';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme';
-import { QUICK_ACCESS_ITEMS } from '../data/mockPostData';
-import { QuickActionItem } from '../types';
+import { QUICK_ACCESS_ITEMS } from '@/features/post/constants/postConstants';
+import { QuickActionItem } from '@/features/post/types';
 
 interface PostQuickAccessProps {
   onActionPress: (action: QuickActionItem['action']) => void;

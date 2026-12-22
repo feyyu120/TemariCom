@@ -47,12 +47,6 @@ export function BecomeTutorBanner({ onPress, isAlreadyTutor }: BecomeTutorBanner
           >
             {isAlreadyTutor ? 'Your Tutor Profile' : 'Become a Tutor'}
           </Text>
-          <Text
-            style={{ color: colors.textSecondary }}
-            className="text-xs mt-0.5"
-          >
-            {isAlreadyTutor ? 'Manage your rates & availability' : 'Apply to be a Tutor'}
-          </Text>
         </View>
       </View>
 

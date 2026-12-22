@@ -442,8 +442,12 @@ export default function NotificationsScreen() {
       ) : (
         <FlatList
           data={notifications}
+          extraData={isDark}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
+          initialNumToRender={8}
+          maxToRenderPerBatch={6}
+          windowSize={5}
           ListHeaderComponent={renderHeaderSection}
           contentContainerStyle={{ paddingBottom: 32, flexGrow: 1 }}
           refreshControl={

@@ -1,39 +1,65 @@
-export type MarketplaceCategory =
-  | 'all'
-  | 'textbooks'
-  | 'electronics'
-  | 'stationery'
-  | 'dorm'
-  | 'fashion'
-  | 'other';
-
-export type ItemCondition = 'Brand New' | 'Like New' | 'Good' | 'Fair';
+export type MarketplaceItemStatus = 'active' | 'sold' | 'closed';
 
 export interface MarketplaceSeller {
   id: string;
-  fullName: string;
+  full_name: string;
   username: string;
-  avatarUrl?: string;
+  avatar_url?: string;
   department?: string;
   institution?: string;
-  phone?: string;
-  rating?: number;
-  isVerified?: boolean;
+  is_verified: boolean;
 }
 
 export interface MarketplaceItem {
   id: string;
+  user_id: string;
   title: string;
   price: number;
   currency: string;
-  category: MarketplaceCategory;
-  condition: ItemCondition;
-  description: string;
-  imageUrl: string;
   location: string;
+  phone: string;
+  image_key: string;
+  image_url: string;
+  status: MarketplaceItemStatus;
+  created_at: string;
+  updated_at: string;
   seller: MarketplaceSeller;
-  isNegotiable?: boolean;
-  createdAt: string;
-  isLiked?: boolean;
-  likesCount?: number;
+}
+
+export interface CreateMarketplaceItemPayload {
+  title: string;
+  location: string;
+  price: number;
+  phone: string;
+  image_key: string;
+  currency?: string;
+}
+
+export interface UpdateMarketplaceItemPayload {
+  title?: string;
+  location?: string;
+  price?: number;
+  phone?: string;
+  status?: MarketplaceItemStatus;
+  image_key?: string;
+}
+
+export interface MarketplaceFilterQuery {
+  status?: MarketplaceItemStatus | 'all';
+  search?: string;
+  user_id?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface MarketplacePaginationMeta {
+  total: number;
+  page: number;
+  limit: number;
+  has_more: boolean;
+}
+
+export interface MarketplaceListResponse {
+  items: MarketplaceItem[];
+  pagination: MarketplacePaginationMeta;
 }

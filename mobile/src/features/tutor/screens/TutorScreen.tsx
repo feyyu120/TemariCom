@@ -11,17 +11,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '@/components/common';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { useAuth } from '@/features/auth';
+import { Conversation, DirectChatModal, chatApiService } from '@/features/chat';
 import { useInAppToast } from '@/context';
 import { useTheme } from '@/theme';
 import {
-  CreateBookingInput,
   CreateTutorProfileInput,
   ListTutorsFilter,
   Tutor,
   TutoringType,
 } from '../types';
 import {
-  useBookTutor,
   useMyTutorProfile,
   useRegisterTutor,
   useTutors,
@@ -32,14 +31,14 @@ import { TutorSearchBar } from '../components/TutorSearchBar';
 import { TutorFilterBar } from '../components/TutorFilterBar';
 import { TutorCardSkeleton } from '../components/TutorCardSkeleton';
 import { TutorDetailModal } from '../components/TutorDetailModal';
-import { BookTutorModal } from '../components/BookTutorModal';
 import { TutorFilterModal } from '../components/TutorFilterModal';
 import { ApplyTutorModal } from '../components/ApplyTutorModal';
 
 export function TutorScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
+  const currentUserId = user?.id;
   const { showSystemToast } = useInAppToast();
 
   // Search and Filter State
@@ -58,10 +57,11 @@ export function TutorScreen() {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [selectedTutor, setSelectedTutor] = useState<Tutor | null>(null);
   const [isDetailModalVisible, setIsDetailModalVisible] = useState(false);
-  const [bookingTutor, setBookingTutor] = useState<Tutor | null>(null);
-  const [isBookModalVisible, setIsBookModalVisible] = useState(false);
   const [isApplyModalVisible, setIsApplyModalVisible] = useState(false);
   const [isFilterModalVisible, setIsFilterModalVisible] = useState(false);
+  const [activeConversation, setActiveConversation] = useState<Conversation | null>(null);
+  const [isChatModalVisible, setIsChatModalVisible] = useState(false);
+  const [isOpeningDM, setIsOpeningDM] = useState(false);
 
   // Debounced search input handler (350ms)
   const handleSearchChange = (text: string) => {
@@ -120,11 +120,10 @@ export function TutorScreen() {
   }, [activeSearchQuery, selectedDelivery, extraFilter, currentPage]);
 
   // Data fetching
-  const { tutors, isLoading, isRefetching, refetch } = useTutors(queryFilter);
+  const { tutors, isLoading, isRefetching, error, refetch } = useTutors(queryFilter);
   const { data: myTutorProfile } = useMyTutorProfile(isAuthenticated);
 
   // Mutations
-  const bookTutorMutation = useBookTutor();
   const registerTutorMutation = useRegisterTutor();
 
   const handleRefresh = useCallback(() => {
@@ -148,14 +147,42 @@ export function TutorScreen() {
     setIsDetailModalVisible(true);
   };
 
-  const handleTriggerBook = (tutor: Tutor) => {
-    if (!isAuthenticated) {
-      setIsAuthModalOpen(true);
-      return;
-    }
-    setBookingTutor(tutor);
-    setIsBookModalVisible(true);
-  };
+  const handleMessageTutor = useCallback(
+    async (tutor: Tutor) => {
+      if (isOpeningDM) return;
+
+      if (!isAuthenticated) {
+        setIsDetailModalVisible(false);
+        setIsAuthModalOpen(true);
+        return;
+      }
+
+      if (currentUserId && tutor.userId === currentUserId) {
+        showSystemToast({
+          title: 'Your Profile',
+          message: 'This is your own tutor profile.',
+        });
+        return;
+      }
+
+      setIsOpeningDM(true);
+      try {
+        const conversation = await chatApiService.createDirectConversation(tutor.userId);
+        setIsDetailModalVisible(false);
+        setSelectedTutor(null);
+        setActiveConversation(conversation);
+        setIsChatModalVisible(true);
+      } catch (err: any) {
+        showSystemToast({
+          title: 'Could Not Start Chat',
+          message: err?.message || 'Unable to message this tutor right now.',
+        });
+      } finally {
+        setIsOpeningDM(false);
+      }
+    },
+    [isOpeningDM, isAuthenticated, currentUserId, showSystemToast]
+  );
 
   const handleTriggerApply = () => {
     if (!isAuthenticated) {
@@ -163,14 +190,6 @@ export function TutorScreen() {
       return;
     }
     setIsApplyModalVisible(true);
-  };
-
-  const handleBookingSubmit = async (tutorId: string, input: CreateBookingInput) => {
-    await bookTutorMutation.mutateAsync({ tutorId, input });
-    showSystemToast({
-      title: 'Booking Request Sent',
-      message: 'Your tutoring session request was delivered to the tutor.',
-    });
   };
 
   const handleApplySubmit = async (input: CreateTutorProfileInput) => {
@@ -199,8 +218,12 @@ export function TutorScreen() {
         {/* Main Feed FlatList */}
         <FlatList
           data={tutors}
+          extraData={colors}
           keyExtractor={(item) => item.id}
           showsVerticalScrollIndicator={false}
+          initialNumToRender={5}
+          maxToRenderPerBatch={4}
+          windowSize={5}
           contentContainerStyle={{ paddingBottom: insets.bottom + 80 }}
           refreshControl={
             <RefreshControl
@@ -260,12 +283,49 @@ export function TutorScreen() {
             <TutorCard
               tutor={item}
               onPress={() => handleOpenDetail(item)}
-              onViewProfilePress={() => handleOpenDetail(item)}
-              onBookPress={() => handleTriggerBook(item)}
+              onBookPress={() => handleOpenDetail(item)}
             />
           )}
           ListEmptyComponent={
-            showSkeletons ? undefined : (
+            showSkeletons ? undefined : error ? (
+              <View className="py-16 px-6 items-center justify-center">
+                <View
+                  style={{ backgroundColor: colors.surfaceElevated }}
+                  className="w-16 h-16 rounded-full items-center justify-center mb-3"
+                >
+                  <Ionicons
+                    name="cloud-offline-outline"
+                    size={32}
+                    color={colors.textTertiary}
+                  />
+                </View>
+                <Text
+                  style={{ color: colors.textPrimary }}
+                  className="text-base font-bold mb-1 text-center"
+                >
+                  Could not load tutors
+                </Text>
+                <Text
+                  style={{ color: colors.textSecondary }}
+                  className="text-xs text-center leading-relaxed mb-4 max-w-xs"
+                >
+                  {error instanceof Error ? error.message : 'Unable to reach server. Please try again.'}
+                </Text>
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={handleRefresh}
+                  style={{ backgroundColor: colors.surfaceElevated, borderColor: colors.border }}
+                  className="px-4 py-2 rounded-xl border"
+                >
+                  <Text
+                    style={{ color: colors.textPrimary }}
+                    className="text-xs font-semibold"
+                  >
+                    Retry
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
               <View className="py-16 px-6 items-center justify-center">
                 <View
                   style={{ backgroundColor: colors.surfaceElevated }}
@@ -315,30 +375,27 @@ export function TutorScreen() {
           }
         />
 
-        {/* Tutor Detail Modal */}
+        {/* Tutor Detail Modal (Opened when clicking Book or Card) */}
         <TutorDetailModal
           visible={isDetailModalVisible}
           tutor={selectedTutor}
+          currentUserId={currentUserId}
           onClose={() => {
             setIsDetailModalVisible(false);
             setSelectedTutor(null);
           }}
-          onBookPress={(tutor) => {
-            setIsDetailModalVisible(false);
-            handleTriggerBook(tutor);
-          }}
+          onMessageTutor={handleMessageTutor}
+          isStartingChat={isOpeningDM}
         />
 
-        {/* Book Tutor Session Modal */}
-        <BookTutorModal
-          visible={isBookModalVisible}
-          tutor={bookingTutor}
+        {/* Direct Chat Modal for DMing Tutor */}
+        <DirectChatModal
+          isVisible={isChatModalVisible}
+          conversation={activeConversation}
           onClose={() => {
-            setIsBookModalVisible(false);
-            setBookingTutor(null);
+            setIsChatModalVisible(false);
+            setActiveConversation(null);
           }}
-          onSubmit={handleBookingSubmit}
-          isLoading={bookTutorMutation.isPending}
         />
 
         {/* Filter & Sort Modal */}

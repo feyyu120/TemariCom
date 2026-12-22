@@ -498,8 +498,12 @@ export default function ConnectionsScreen() {
           ) : (
             <FlatList
               data={items}
+              extraData={colors}
               keyExtractor={(item) => `${item.connection_id}-${item.user_id}`}
               renderItem={renderItem}
+              initialNumToRender={8}
+              maxToRenderPerBatch={6}
+              windowSize={5}
               contentContainerStyle={{ paddingTop: 10, paddingBottom: 32, flexGrow: 1 }}
               refreshControl={
                 <RefreshControl

@@ -11,7 +11,7 @@ export interface AuthModalProps {
   onSuccess?: (session?: AuthSessionResponse, isRegistration?: boolean) => void;
 }
 
-export function AuthModal({
+function AuthModalContent({
   visible,
   onClose,
   onSuccess,
@@ -38,12 +38,15 @@ export function AuthModal({
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
-      {visible ? (
-        <GoogleLoginScreen
-          onSuccess={handleAuthComplete}
-          onClose={onClose}
-        />
-      ) : null}
+      <GoogleLoginScreen
+        onSuccess={handleAuthComplete}
+        onClose={onClose}
+      />
     </Modal>
   );
+}
+
+export function AuthModal(props: AuthModalProps) {
+  if (!props.visible) return null;
+  return <AuthModalContent {...props} />;
 }

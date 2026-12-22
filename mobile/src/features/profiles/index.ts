@@ -3,7 +3,6 @@ export * from './services/profileService';
 export * from './hooks/useProfile';
 export { default as ProfileHeader } from './components/ProfileHeader';
 export { default as AcademicInfoCards } from './components/AcademicInfoCards';
-export { default as ProfileQuickAccess } from './components/ProfileQuickAccess';
 export { default as ProfileTabs, type ProfileTab } from './components/ProfileTabs';
 export { default as EditProfileModal } from './components/EditProfileModal';
 export { default as ProfileSettingsModal } from './components/ProfileSettingsModal';

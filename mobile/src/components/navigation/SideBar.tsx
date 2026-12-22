@@ -18,8 +18,11 @@ import { router, usePathname } from 'expo-router';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { FeedbackModal } from '@/features/feedback';
+import { HelpSupportModal } from '@/components/common/HelpSupportModal';
 import { PremiumModal } from '@/components/common/PremiumModal';
+import { ThemeToggleButton } from '@/components/navigation/ThemeToggleButton';
 import { VerificationBadge } from '@/components/common/VerificationBadge';
+import { useInAppToast } from '@/context/InAppToastContext';
 import { useQueryClient } from '@tanstack/react-query';
 import { profileQueryKeys } from '@/features/profiles/hooks/useProfile';
 import { profileService } from '@/features/profiles/services/profileService';
@@ -101,7 +104,7 @@ export const SideBar = memo(function SideBar({
   onClose,
 }: SideBarProps) {
   const insets = useSafeAreaInsets();
-  const { colors, isDark, toggleTheme } = useTheme();
+  const { colors, isDark } = useTheme();
   const {
     isAuthenticated,
     user,
@@ -114,6 +117,7 @@ export const SideBar = memo(function SideBar({
 
   const queryClient = useQueryClient();
   const pathname = usePathname();
+  const { showSystemToast } = useInAppToast();
   const [imageError, setImageError] = useState(false);
   const hasSyncedProfileRef = useRef<string | null>(null);
   const skipCloseAnimationRef = useRef<boolean>(false);
@@ -150,13 +154,19 @@ export const SideBar = memo(function SideBar({
   const [authModalVisible, setAuthModalVisible] = useState(false);
   const [premiumModalVisible, setPremiumModalVisible] = useState(false);
   const [feedbackModalVisible, setFeedbackModalVisible] = useState(false);
+  const [helpModalVisible, setHelpModalVisible] = useState(false);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const helpTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     return () => {
       if (feedbackTimerRef.current) {
         clearTimeout(feedbackTimerRef.current);
         feedbackTimerRef.current = null;
+      }
+      if (helpTimerRef.current) {
+        clearTimeout(helpTimerRef.current);
+        helpTimerRef.current = null;
       }
     };
   }, []);
@@ -323,6 +333,28 @@ export const SideBar = memo(function SideBar({
     }, 120);
   }, [handleClose]);
 
+  const handleOpenHelp = useCallback(() => {
+    handleClose();
+    if (helpTimerRef.current) {
+      clearTimeout(helpTimerRef.current);
+    }
+    helpTimerRef.current = setTimeout(() => {
+      helpTimerRef.current = null;
+      setHelpModalVisible(true);
+    }, 120);
+  }, [handleClose]);
+
+  const handleFeatureUnavailable = useCallback(
+    (featureName: string) => {
+      handleClose();
+      showSystemToast({
+        title: `${featureName} Unavailable`,
+        message: `${featureName} is currently unavailable and will be available in an upcoming update.`,
+      });
+    },
+    [handleClose, showSystemToast]
+  );
+
   const handleLogout = useCallback(async () => {
     handleClose();
     await signOut();
@@ -389,7 +421,7 @@ export const SideBar = memo(function SideBar({
             {isAuthenticated && user ? (
               <View key="auth-header" className="px-4 pb-2">
                 {/* Top Row: Avatar on Left, Sun/Moon Theme Toggle on Right */}
-                <View className="flex-row items-center justify-between mb-3.5">
+                <View style={{ zIndex: 30 }} className="flex-row items-center justify-between mb-3.5">
                   {/* Large Circular Avatar */}
                   <Pressable
                     onPress={() => handleNavigate('/profile')}
@@ -420,19 +452,8 @@ export const SideBar = memo(function SideBar({
                     )}
                   </Pressable>
 
-                  {/* Clean Sun/Moon Dark/Light Mode Toggle */}
-                  <Pressable
-                    onPress={toggleTheme}
-                    className="w-10 h-10 rounded-full items-center justify-center active:opacity-60"
-                    accessibilityRole="button"
-                    accessibilityLabel={`Switch to ${isDark ? 'light' : 'dark'} mode`}
-                  >
-                    <Ionicons
-                      name={isDark ? 'sunny' : 'moon-outline'}
-                      size={22}
-                      color={colors.iconPrimary}
-                    />
-                  </Pressable>
+                  {/* Animated Countdown Sun/Moon Dark/Light Mode Toggle */}
+                  <ThemeToggleButton />
                 </View>
 
                 {/* Name & Phone Row with Dropdown Chevron */}
@@ -587,7 +608,7 @@ export const SideBar = memo(function SideBar({
             ) : (
               /* Telegram-style Guest Header */
               <View key="guest-header" className="px-4 pb-2">
-                <View className="flex-row items-center justify-between mb-3">
+                <View style={{ zIndex: 30 }} className="flex-row items-center justify-between mb-3">
                   <View
                     style={{ backgroundColor: colors.surfaceElevated }}
                     className="w-16 h-16 rounded-full items-center justify-center"
@@ -598,18 +619,7 @@ export const SideBar = memo(function SideBar({
                       color={colors.iconSecondary}
                     />
                   </View>
-                  <Pressable
-                    onPress={toggleTheme}
-                    className="w-10 h-10 rounded-full items-center justify-center active:opacity-60"
-                    accessibilityRole="button"
-                    accessibilityLabel={`Switch to ${isDark ? 'light' : 'dark'} mode`}
-                  >
-                    <Ionicons
-                      name={isDark ? 'sunny' : 'moon-outline'}
-                      size={22}
-                      color={colors.iconPrimary}
-                    />
-                  </Pressable>
+                  <ThemeToggleButton />
                 </View>
 
                 <Text
@@ -667,7 +677,7 @@ export const SideBar = memo(function SideBar({
               <MenuItem
                 icon="library-outline"
                 title="Library"
-                onPress={() => handleNavigate('/library')}
+                onPress={() => handleFeatureUnavailable('Library')}
                 iconColor={iconColor}
                 textColor={textColor}
                 isDark={isDark}
@@ -707,7 +717,7 @@ export const SideBar = memo(function SideBar({
               <MenuItem
                 icon="flag-outline"
                 title="Report"
-                onPress={() => handleNavigate()}
+                onPress={() => handleFeatureUnavailable('Report')}
                 iconColor={iconColor}
                 textColor={textColor}
                 isDark={isDark}
@@ -717,17 +727,7 @@ export const SideBar = memo(function SideBar({
               <MenuItem
                 icon="megaphone-outline"
                 title="Promote"
-                onPress={() => handleNavigate()}
-                iconColor={iconColor}
-                textColor={textColor}
-                isDark={isDark}
-              />
-
-              {/* 7. Saved */}
-              <MenuItem
-                icon="bookmark-outline"
-                title="Saved"
-                onPress={() => handleNavigate()}
+                onPress={() => handleFeatureUnavailable('Promote')}
                 iconColor={iconColor}
                 textColor={textColor}
                 isDark={isDark}
@@ -743,11 +743,11 @@ export const SideBar = memo(function SideBar({
                 isDark={isDark}
               />
 
-              {/* 9. Help */}
+              {/* 10. Help */}
               <MenuItem
                 icon="help-circle-outline"
                 title="Help"
-                onPress={() => handleNavigate()}
+                onPress={handleOpenHelp}
                 iconColor={iconColor}
                 textColor={textColor}
                 isDark={isDark}
@@ -822,6 +822,12 @@ export const SideBar = memo(function SideBar({
       <FeedbackModal
         visible={feedbackModalVisible}
         onClose={() => setFeedbackModalVisible(false)}
+      />
+
+      {/* Help & Support Modal */}
+      <HelpSupportModal
+        visible={helpModalVisible}
+        onClose={() => setHelpModalVisible(false)}
       />
     </>
   );

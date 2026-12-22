@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Linking,
   Modal,
   Pressable,
   ScrollView,
@@ -55,7 +56,7 @@ const AUTH_FAQS: FAQItem[] = [
   },
 ];
 
-export const AuthHelpModal: React.FC<AuthHelpModalProps> = ({
+const AuthHelpModalContent: React.FC<AuthHelpModalProps> = ({
   visible,
   onClose,
 }) => {
@@ -148,8 +149,15 @@ export const AuthHelpModal: React.FC<AuthHelpModalProps> = ({
             </Text>
             <Text className="text-xs text-textSecondary-light dark:text-textSecondary text-center leading-relaxed">
               Contact our student support team anytime at{'\n'}
-              <Text className="font-semibold text-textPrimary-light dark:text-textPrimary underline">
-                contact@temaricom.com
+              <Text
+                onPress={() => {
+                  Linking.openURL('mailto:contact@temaricom.tech').catch(() => {});
+                }}
+                accessibilityRole="link"
+                accessibilityLabel="Email contact@temaricom.tech"
+                className="font-semibold text-textPrimary-light dark:text-textPrimary underline"
+              >
+                contact@temaricom.tech
               </Text>
             </Text>
           </View>
@@ -157,6 +165,11 @@ export const AuthHelpModal: React.FC<AuthHelpModalProps> = ({
       </SafeAreaView>
     </Modal>
   );
+};
+
+export const AuthHelpModal: React.FC<AuthHelpModalProps> = (props) => {
+  if (!props.visible) return null;
+  return <AuthHelpModalContent {...props} />;
 };
 
 export default AuthHelpModal;

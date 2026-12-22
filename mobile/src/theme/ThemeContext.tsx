@@ -8,7 +8,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Appearance, AppState, Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import * as SystemUI from 'expo-system-ui';
 import { colorScheme as nativewindColorScheme } from 'nativewind';
@@ -30,13 +30,9 @@ interface AppearanceBridge {
   addChangeListener: (listener: AppearanceListener) => { remove: () => void };
 }
 
-const rnAppearance = Appearance as unknown as {
-  getColorScheme?: () => 'light' | 'dark' | 'unspecified' | null;
-  setColorScheme?: (value: AppearanceSchemeInput) => void;
-};
-
 let authoritativeNativeMode: ThemeMode = 'dark';
 const nativeBridgeListeners = new Set<AppearanceListener>();
+let windowSyncFrame: number | null = null;
 let nativeBridgesInstalled = false;
 
 /**
@@ -48,13 +44,12 @@ let nativeBridgesInstalled = false;
  *    separately from top-level imports, so importing internals directly by path
  *    misses the copy driving JSX `dark:` styles.
  * 2. `colorScheme.set()` delegates only to native `Appearance.setColorScheme()`,
- *    which on Android updates asynchronously via `AppCompatDelegate` /
- *    `onConfigurationChanged` (staggering after `useTheme()` React updates or
- *    stalling until `AppState` returns to `'active'`).
+ *    which on Android calls `AppCompatDelegate.setDefaultNightMode()` and forces
+ *    a heavyweight Activity `uiMode` configuration pass on the UI thread.
  *
  * Attaching a bridge via `colorScheme`'s internal reset symbol lets us notify
  * every mounted `dark:` subscriber synchronously in the same React event batch
- * as `setModeState()`, while isolating JS styles from slow/stale OS events.
+ * as `setModeState()`, without triggering slow Android `uiMode` reloads.
  */
 function installNativeWindAppearanceBridges(): void {
   if (Platform.OS === 'web' || nativeBridgesInstalled) return;
@@ -62,10 +57,8 @@ function installNativeWindAppearanceBridges(): void {
   const bridge: AppearanceBridge = {
     getColorScheme: () => authoritativeNativeMode,
     setColorScheme: (value) => {
-      try {
-        rnAppearance.setColorScheme?.(value);
-      } catch {
-        // Ignore if native Appearance override is unavailable
+      if (value === 'dark' || value === 'light') {
+        applyImmediateThemeSync(value);
       }
     },
     addChangeListener: (listener) => {
@@ -164,20 +157,33 @@ if (Platform.OS !== 'web') {
   applyImmediateThemeSync(authoritativeNativeMode);
 }
 
-function applyNativeWindowSync(targetMode: ThemeMode): void {
+function applyNativeWindowSync(targetMode: ThemeMode, defer = false): void {
   if (Platform.OS === 'web') return;
-  try {
-    if (rnAppearance.getColorScheme?.() !== targetMode) {
-      rnAppearance.setColorScheme?.(targetMode);
-    }
-  } catch {
-    // Ignore if Appearance API is unavailable
-  }
   const rootBg =
     targetMode === 'dark'
       ? darkTheme.colors.background
       : lightTheme.colors.background;
-  SystemUI.setBackgroundColorAsync(rootBg).catch(() => {});
+
+  if (windowSyncFrame !== null) {
+    cancelAnimationFrame(windowSyncFrame);
+    windowSyncFrame = null;
+  }
+
+  const applyBg = () => {
+    SystemUI.setBackgroundColorAsync(rootBg).catch(() => {});
+  };
+
+  // Defer native decorView sync until the next animation frame so interactive
+  // theme toggles paint immediately without UI-thread or SharedPreferences contention.
+  if (defer) {
+    windowSyncFrame = requestAnimationFrame(() => {
+      windowSyncFrame = null;
+      applyBg();
+    });
+    return;
+  }
+
+  applyBg();
 }
 
 const ThemeContext = createContext<UseThemeResult | undefined>(undefined);
@@ -233,6 +239,10 @@ export function ThemeProvider({
     return () => {
       cancelled = true;
       appStateSub?.remove();
+      if (windowSyncFrame !== null) {
+        cancelAnimationFrame(windowSyncFrame);
+        windowSyncFrame = null;
+      }
     };
   }, [initialMode]);
 
@@ -243,8 +253,8 @@ export function ThemeProvider({
 
       modeRef.current = newMode;
       applyImmediateThemeSync(newMode);
-      applyNativeWindowSync(newMode);
       setModeState(newMode);
+      applyNativeWindowSync(newMode, true);
       void savePersistedThemeMode(newMode);
     },
     []

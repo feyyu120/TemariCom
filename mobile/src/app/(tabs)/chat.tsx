@@ -355,6 +355,9 @@ export default function ChatScreen() {
             data={Array.isArray(conversations) ? conversations : []}
             extraData={isDark}
             keyExtractor={(item) => item.id}
+            initialNumToRender={8}
+            maxToRenderPerBatch={6}
+            windowSize={5}
             renderItem={({ item }) => (
               <ConversationItem
                 conversation={item}

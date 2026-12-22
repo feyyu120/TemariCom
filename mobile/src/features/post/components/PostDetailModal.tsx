@@ -4,6 +4,7 @@ import {
   Image,
   Linking,
   Modal,
+  Pressable,
   ScrollView,
   Text,
   TouchableOpacity,
@@ -27,7 +28,7 @@ interface PostDetailModalProps {
   onAuthRequired?: () => void;
 }
 
-export function PostDetailModal({
+function PostDetailModalContent({
   visible,
   post,
   onClose,
@@ -64,13 +65,13 @@ export function PostDetailModal({
         if (canOpen) {
           await Linking.openURL(targetUrl);
         } else {
-          Alert.alert('Download', 'Could not open download link on this device.');
+          Alert.alert('Unavailable', 'Could not open this resource link on this device.');
         }
       } catch {
-        Alert.alert('Download', 'Could not start download for this resource.');
+        Alert.alert('Error', 'Could not open this resource.');
       }
     } else {
-      Alert.alert('Download', 'No downloadable file attached to this post.');
+      Alert.alert('Unavailable', 'No file attached to this post.');
     }
   };
 
@@ -91,16 +92,18 @@ export function PostDetailModal({
       : institution
     : department || '';
 
-  const getActionLabel = () => {
+  const getResourceLabel = () => {
     if (isVideo) return 'Watch Video';
     if (isPdf) return 'Read Document';
-    return 'Download';
+    if (post.postType === 'link') return 'Open Link';
+    return 'Open File';
   };
 
-  const getActionIcon = () => {
+  const getResourceIcon = (): keyof typeof Ionicons.glyphMap => {
     if (isVideo) return 'play';
     if (isPdf) return 'book-outline';
-    return 'download-outline';
+    if (post.postType === 'link') return 'open-outline';
+    return 'document-outline';
   };
 
   return (
@@ -118,7 +121,7 @@ export function PostDetailModal({
           backgroundColor: colors.background,
         }}
       >
-        {/* Top Navigation Bar with ZERO empty top space */}
+        {/* Top Navigation Bar */}
         <View
           style={{
             borderColor: colors.border,
@@ -126,13 +129,15 @@ export function PostDetailModal({
           }}
           className="flex-row items-center justify-between px-4 h-14 border-b"
         >
-          <TouchableOpacity
-            activeOpacity={0.7}
+          <Pressable
             onPress={onClose}
-            className="w-10 h-10 items-center justify-center rounded-full"
+            hitSlop={10}
+            className="w-10 h-10 items-center justify-center rounded-full active:opacity-70"
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
           >
             <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
-          </TouchableOpacity>
+          </Pressable>
           <Text
             numberOfLines={1}
             style={{ color: colors.textPrimary }}
@@ -140,154 +145,27 @@ export function PostDetailModal({
           >
             Post Details
           </Text>
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={onToggleBookmark}
-            className="w-10 h-10 items-center justify-center rounded-full"
-          >
-            <Ionicons
-              name={post.isBookmarkedByMe ? 'bookmark' : 'bookmark-outline'}
-              size={22}
-              color={post.isBookmarkedByMe ? colors.textPrimary : colors.textSecondary}
-            />
-          </TouchableOpacity>
+          <View className="w-10" />
         </View>
 
         {/* Modal Scroll Content */}
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: 40 }}
+          contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
           className="flex-1"
         >
-          {/* Media Header Preview (only when media or file is attached) */}
-          {hasAttachedFile && (
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={() => {
-                if (isImageMedia && imagePreviewUrl) {
-                  setIsImageViewerOpen(true);
-                } else {
-                  handleOpenResource();
-                }
-              }}
-              className="relative w-full h-64 bg-slate-900 justify-center items-center overflow-hidden"
-            >
-              {isImageMedia ? (
-                <Image
-                  source={{ uri: imagePreviewUrl }}
-                  className="w-full h-full"
-                  resizeMode="contain"
-                />
-              ) : (
-                <View
-                  style={{ backgroundColor: colors.surfaceElevated }}
-                  className="absolute inset-0 w-full h-full items-center justify-center px-6"
-                >
-                  <Ionicons
-                    name={isVideo ? 'play-circle-outline' : isPdf ? 'document-text-outline' : 'link-outline'}
-                    size={64}
-                    color={colors.textTertiary}
-                  />
-                  {Boolean(post.mediaName) && (
-                    <Text
-                      numberOfLines={1}
-                      style={{ color: colors.textSecondary }}
-                      className="text-xs font-semibold mt-2 text-center"
-                    >
-                      {post.mediaName}
-                    </Text>
-                  )}
-                </View>
-              )}
-
-              {isVideo && <View className="absolute inset-0 bg-black/40" />}
-
-              {isVideo && (
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  onPress={handleOpenResource}
-                  className="w-16 h-16 rounded-full bg-black/70 items-center justify-center border border-white/30"
-                >
-                  <Ionicons name="play" size={32} color="#FFFFFF" style={{ marginLeft: 4 }} />
-                </TouchableOpacity>
-              )}
-
-              {/* In-app Full Image expansion badge */}
-              {!isVideo && isImageMedia && (
-                <View className="absolute bottom-3 right-4 bg-black/75 px-2.5 py-1 rounded-md flex-row items-center border border-white/10">
-                  <Ionicons name="scan-outline" size={13} color="#FFFFFF" style={{ marginRight: 4 }} />
-                  <Text className="text-xs font-semibold text-white">Tap to view full</Text>
-                </View>
-              )}
-
-              {isPdf && post.pageCount && (
-                <View className="absolute bottom-3 right-4 bg-black/80 px-2.5 py-1 rounded-md flex-row items-center">
-                  <Ionicons name="reader-outline" size={14} color="#FFFFFF" style={{ marginRight: 4 }} />
-                  <Text className="text-xs font-semibold text-white">
-                    {post.pageCount} Pages
-                  </Text>
-                </View>
-              )}
-            </TouchableOpacity>
-          )}
-
-          {/* Details Content */}
-          <View className="p-4">
-            {/* Meta Category & Study Level */}
-            <View className="flex-row items-center flex-wrap gap-2 mb-3">
-              <View
-                style={{ backgroundColor: colors.active }}
-                className="px-2.5 py-1 rounded-md"
-              >
-                <Text style={{ color: colors.activeText }} className="text-xs font-bold uppercase">
-                  {badgeLabel}
-                </Text>
-              </View>
-
-              {post.studyLevel && (
-                <View
-                  style={{
-                    backgroundColor: colors.surfaceElevated,
-                    borderColor: colors.borderSubtle,
-                  }}
-                  className="px-2.5 py-1 rounded-md border"
-                >
-                  <Text style={{ color: colors.textSecondary }} className="text-xs font-medium capitalize">
-                    {post.studyLevel}
-                  </Text>
-                </View>
-              )}
-
-              {Boolean(post.institutionName?.trim()) && (
-                <View
-                  style={{
-                    backgroundColor: colors.surfaceElevated,
-                    borderColor: colors.borderSubtle,
-                  }}
-                  className="px-2.5 py-1 rounded-md border"
-                >
-                  <Text style={{ color: colors.textSecondary }} className="text-xs font-medium">
-                    {post.institutionName}
-                  </Text>
-                </View>
-              )}
-            </View>
-
-            {/* Title */}
-            <Text
-              style={{ color: colors.textPrimary }}
-              className="text-xl font-bold leading-tight mb-3"
-            >
-              {post.title}
-            </Text>
-
-            {/* Author Card with Connect Button */}
+          {/* Single Unified Post Card */}
+          <View
+            style={{
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+            }}
+            className="rounded-2xl border overflow-hidden"
+          >
+            {/* 1. Poster / Author Row */}
             <View
-              style={{
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-              }}
-              className="flex-row items-center justify-between p-3 rounded-xl border mb-4"
+              style={{ borderBottomColor: colors.borderSubtle }}
+              className="flex-row items-center justify-between px-4 py-3.5 border-b"
             >
               <View className="flex-row items-center flex-1 mr-2">
                 {post.author?.avatarUrl ? (
@@ -320,7 +198,7 @@ export function PostDetailModal({
                   {Boolean(institutionSubline) && (
                     <Text
                       style={{ color: colors.textTertiary }}
-                      className="text-xs"
+                      className="text-xs mt-0.5"
                     >
                       {institutionSubline}
                     </Text>
@@ -328,7 +206,6 @@ export function PostDetailModal({
                 </View>
               </View>
 
-              {/* Mutual Connect / Friends Button */}
               {showConnectButton && (
                 <AuthorConnectionButton
                   authorId={authorId}
@@ -340,38 +217,67 @@ export function PostDetailModal({
               )}
             </View>
 
-            {/* Description Card with Compact, Clean Spacing */}
-            <View
-              style={{
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-              }}
-              className="p-3.5 rounded-xl border mb-4"
-            >
+            {/* 2. Content: Badges, Title, Description, Tags & Media */}
+            <View className="p-4">
+              {/* Type Label (shown on details page), Study Level & Institution */}
+              <View className="flex-row items-center flex-wrap gap-2 mb-3">
+                <View
+                  style={{ backgroundColor: colors.active }}
+                  className="px-2.5 py-1 rounded-md"
+                >
+                  <Text style={{ color: colors.activeText }} className="text-xs font-bold uppercase">
+                    {badgeLabel}
+                  </Text>
+                </View>
+
+                {post.studyLevel ? (
+                  <View
+                    style={{
+                      backgroundColor: colors.surfaceElevated,
+                      borderColor: colors.borderSubtle,
+                    }}
+                    className="px-2.5 py-1 rounded-md border"
+                  >
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-medium capitalize">
+                      {post.studyLevel}
+                    </Text>
+                  </View>
+                ) : null}
+
+                {Boolean(post.institutionName?.trim()) && (
+                  <View
+                    style={{
+                      backgroundColor: colors.surfaceElevated,
+                      borderColor: colors.borderSubtle,
+                    }}
+                    className="px-2.5 py-1 rounded-md border"
+                  >
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-medium">
+                      {post.institutionName}
+                    </Text>
+                  </View>
+                )}
+              </View>
+
+              {/* Title */}
               <Text
                 style={{ color: colors.textPrimary }}
-                className="text-xs font-bold uppercase tracking-wider mb-2"
+                className="text-xl font-bold leading-tight mb-2.5"
               >
-                Description
+                {post.title}
               </Text>
+
+              {/* Description */}
               <Text
                 style={{ color: colors.textSecondary }}
-                className="text-sm leading-relaxed"
+                className="text-sm leading-relaxed mb-3"
               >
                 {post.description || 'No description provided for this post.'}
               </Text>
-            </View>
 
-            {/* Tags */}
-            {post.tags && post.tags.length > 0 && (
-              <View className="mb-4">
-                <Text
-                  style={{ color: colors.textPrimary }}
-                  className="text-sm font-bold mb-2"
-                >
-                  Tags
-                </Text>
-                <View className="flex-row flex-wrap gap-2">
+              {/* Tags */}
+              {post.tags && post.tags.length > 0 ? (
+                <View className="flex-row flex-wrap gap-2 mb-3">
                   {post.tags.map((tag, idx) => (
                     <View
                       key={idx}
@@ -379,7 +285,7 @@ export function PostDetailModal({
                         backgroundColor: colors.surfaceElevated,
                         borderColor: colors.borderSubtle,
                       }}
-                      className="px-3 py-1 rounded-full border"
+                      className="px-2.5 py-1 rounded-full border"
                     >
                       <Text
                         style={{ color: colors.textSecondary }}
@@ -390,66 +296,152 @@ export function PostDetailModal({
                     </View>
                   ))}
                 </View>
-              </View>
-            )}
+              ) : null}
 
-            {/* Action Buttons: Like + View/Read Resource (only show resource button when attached) */}
-            <View className="flex-row items-center gap-3 pt-2 mb-6">
-              {/* Like Button */}
-              <TouchableOpacity
-                activeOpacity={0.7}
+              {/* Media Preview inside the same card */}
+              {hasAttachedFile ? (
+                <TouchableOpacity
+                  activeOpacity={0.88}
+                  onPress={() => {
+                    if (isImageMedia && imagePreviewUrl) {
+                      setIsImageViewerOpen(true);
+                    } else {
+                      handleOpenResource();
+                    }
+                  }}
+                  style={{ borderColor: colors.borderSubtle }}
+                  className="relative w-full h-64 bg-slate-900 rounded-xl border justify-center items-center overflow-hidden mt-1"
+                >
+                  {isImageMedia ? (
+                    <Image
+                      source={{ uri: imagePreviewUrl }}
+                      className="w-full h-full"
+                      resizeMode="contain"
+                    />
+                  ) : (
+                    <View
+                      style={{ backgroundColor: colors.surfaceElevated }}
+                      className="absolute inset-0 w-full h-full items-center justify-center px-6"
+                    >
+                      <Ionicons
+                        name={isVideo ? 'play-circle-outline' : isPdf ? 'document-text-outline' : 'link-outline'}
+                        size={56}
+                        color={colors.textTertiary}
+                      />
+                      {Boolean(post.mediaName) && (
+                        <Text
+                          numberOfLines={1}
+                          style={{ color: colors.textSecondary }}
+                          className="text-xs font-semibold mt-2 text-center"
+                        >
+                          {post.mediaName}
+                        </Text>
+                      )}
+                    </View>
+                  )}
+
+                  {isVideo && <View className="absolute inset-0 bg-black/40" />}
+
+                  {isVideo && (
+                    <View className="w-16 h-16 rounded-full bg-black/70 items-center justify-center border border-white/30">
+                      <Ionicons name="play" size={32} color="#FFFFFF" style={{ marginLeft: 4 }} />
+                    </View>
+                  )}
+
+                  {/* Image tap-to-view-full hint (Download is shown only inside full viewer) */}
+                  {!isVideo && isImageMedia && (
+                    <View className="absolute bottom-3 right-3 bg-black/75 px-2.5 py-1 rounded-md flex-row items-center border border-white/10">
+                      <Ionicons name="scan-outline" size={13} color="#FFFFFF" style={{ marginRight: 4 }} />
+                      <Text className="text-xs font-semibold text-white">Tap to view full</Text>
+                    </View>
+                  )}
+
+                  {isPdf && post.pageCount ? (
+                    <View className="absolute bottom-3 right-3 bg-black/80 px-2.5 py-1 rounded-md flex-row items-center">
+                      <Ionicons name="reader-outline" size={14} color="#FFFFFF" style={{ marginRight: 4 }} />
+                      <Text className="text-xs font-semibold text-white">
+                        {post.pageCount} Pages
+                      </Text>
+                    </View>
+                  ) : null}
+                </TouchableOpacity>
+              ) : null}
+
+              {/* Resource CTA only for non-image attachments (Video / PDF / Link) */}
+              {hasAttachedFile && !isImageMedia ? (
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={handleOpenResource}
+                  style={{ backgroundColor: colors.active }}
+                  className="w-full h-11 rounded-xl items-center justify-center flex-row mt-3"
+                >
+                  <Ionicons
+                    name={getResourceIcon()}
+                    size={17}
+                    color={colors.activeText}
+                    style={{ marginRight: 8 }}
+                  />
+                  <Text style={{ color: colors.activeText }} className="text-sm font-bold">
+                    {getResourceLabel()}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+
+            {/* 3. Card Footer: Like & Save Icons on the same card */}
+            <View
+              style={{ borderTopColor: colors.borderSubtle }}
+              className="flex-row items-center justify-between px-4 py-3 border-t"
+            >
+              <Pressable
                 onPress={onToggleLike}
-                style={{
-                  backgroundColor: colors.surfaceElevated,
-                  borderColor: colors.borderSubtle,
-                }}
-                className={`${hasAttachedFile ? 'w-16' : 'flex-1'} h-12 rounded-xl border items-center justify-center flex-row`}
+                hitSlop={8}
+                className="flex-row items-center py-1 px-2 active:opacity-70"
+                accessibilityRole="button"
+                accessibilityLabel={post.isLikedByCaller ? 'Unlike post' : 'Like post'}
               >
                 <Ionicons
                   name={post.isLikedByCaller ? 'heart' : 'heart-outline'}
-                  size={20}
+                  size={21}
                   color={post.isLikedByCaller ? colors.danger : colors.textSecondary}
                 />
                 <Text
                   style={{
                     color: post.isLikedByCaller ? colors.danger : colors.textSecondary,
                   }}
-                  className="text-xs font-semibold ml-1.5"
+                  className="text-sm font-semibold ml-1.5"
                 >
-                  {hasAttachedFile ? post.likeCount : `${post.likeCount} Likes`}
+                  {post.likeCount} {post.likeCount === 1 ? 'Like' : 'Likes'}
                 </Text>
-              </TouchableOpacity>
+              </Pressable>
 
-              {/* Action Button: Watch Video / Read Document / Download */}
-              {hasAttachedFile && (
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  onPress={handleOpenResource}
+              <Pressable
+                onPress={onToggleBookmark}
+                hitSlop={8}
+                className="flex-row items-center py-1 px-2 active:opacity-70"
+                accessibilityRole="button"
+                accessibilityLabel={post.isBookmarkedByMe ? 'Remove from saved' : 'Save post'}
+              >
+                <Ionicons
+                  name={post.isBookmarkedByMe ? 'bookmark' : 'bookmark-outline'}
+                  size={20}
+                  color={post.isBookmarkedByMe ? colors.textPrimary : colors.textSecondary}
+                />
+                <Text
                   style={{
-                    backgroundColor: colors.active,
+                    color: post.isBookmarkedByMe ? colors.textPrimary : colors.textSecondary,
                   }}
-                  className="flex-1 h-12 rounded-xl items-center justify-center flex-row shadow-sm"
+                  className="text-sm font-semibold ml-1.5"
                 >
-                  <Ionicons
-                    name={getActionIcon() as any}
-                    size={18}
-                    color={colors.activeText}
-                    style={{ marginRight: 8 }}
-                  />
-                  <Text
-                    style={{ color: colors.activeText }}
-                    className="text-sm font-bold"
-                  >
-                    {getActionLabel()}
-                  </Text>
-                </TouchableOpacity>
-              )}
+                  {post.isBookmarkedByMe ? 'Saved' : 'Save'}
+                </Text>
+              </Pressable>
             </View>
           </View>
         </ScrollView>
       </SafeAreaView>
 
-      {/* Full-Screen In-App Image Viewer Modal */}
+      {/* Full-Screen In-App Image Viewer Modal (Download shown here only after tapping to view full) */}
       {isImageMedia && Boolean(imagePreviewUrl) && (
         <Modal
           visible={isImageViewerOpen}
@@ -500,4 +492,9 @@ export function PostDetailModal({
       )}
     </Modal>
   );
+}
+
+export function PostDetailModal(props: PostDetailModalProps) {
+  if (!props.visible || !props.post) return null;
+  return <PostDetailModalContent {...props} />;
 }

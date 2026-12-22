@@ -50,6 +50,13 @@ export const ENDPOINTS = {
     UPLOAD_URL: '/lost-found/upload-url',
     UPLOAD: '/lost-found/upload',
   },
+  MARKETPLACE: {
+    HEALTH: '/marketplace/health',
+    ITEMS: '/marketplace/items',
+    ITEM_BY_ID: (id: string) => `/marketplace/items/${id}`,
+    UPLOAD_URL: '/marketplace/upload-url',
+    UPLOAD: '/marketplace/upload',
+  },
   INSTITUTIONS: {
     HEALTH: '/institutions/health',
     LIST: '/institutions',

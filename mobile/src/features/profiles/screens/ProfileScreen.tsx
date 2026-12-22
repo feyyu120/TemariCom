@@ -1,9 +1,9 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   Alert,
+  FlatList,
   Pressable,
   RefreshControl,
-  ScrollView,
   Text,
   View,
 } from 'react-native';
@@ -32,7 +32,6 @@ import {
   EditProfileModal,
   EMPTY_PROFILE,
   ProfileHeader,
-  ProfileQuickAccess,
   ProfileSettingsModal,
   ProfileTab,
   ProfileTabs,
@@ -298,9 +297,23 @@ export default function ProfileScreen() {
           </View>
         ) : (
           /* Authenticated User Profile */
-          <ScrollView
+          <FlatList
+            data={
+              activeTab === 'posts'
+                ? isMyPostsLoading && myPosts.length === 0
+                  ? []
+                  : myPosts
+                : isSavedLoading && savedPosts.length === 0
+                ? []
+                : savedPosts
+            }
+            extraData={[colors, activeTab]}
+            keyExtractor={(item) => `${activeTab}-${item.id}`}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: 50 }}
+            initialNumToRender={4}
+            maxToRenderPerBatch={4}
+            windowSize={5}
             refreshControl={
               <RefreshControl
                 refreshing={refreshing}
@@ -309,132 +322,107 @@ export default function ProfileScreen() {
                 colors={[colors.textPrimary]}
               />
             }
-          >
-            {/* 1. Profile Header (Centered Avatar with Camera, Name, Connection Count, Bio) */}
-            <ProfileHeader
-              user={displayUser}
-              socialCounts={profileData?.social_counts ?? EMPTY_PROFILE.social_counts}
-              onAvatarPress={handleAvatarPick}
-              onCameraPress={handleAvatarPick}
-              onEditPress={() => {
-                setIsSetupMode(false);
-                setEditModalVisible(true);
-              }}
-              onConnectionsPress={() => router.push('/connections?tab=connections' as any)}
-              isUploadingAvatar={isUploadingAvatar}
-            />
+            ListHeaderComponent={
+              <View>
+                {/* 1. Profile Header (Centered Avatar with Camera, Name, Connection Count, Bio) */}
+                <ProfileHeader
+                  user={displayUser}
+                  socialCounts={profileData?.social_counts ?? EMPTY_PROFILE.social_counts}
+                  onAvatarPress={handleAvatarPick}
+                  onCameraPress={handleAvatarPick}
+                  onEditPress={() => {
+                    setIsSetupMode(false);
+                    setEditModalVisible(true);
+                  }}
+                  onConnectionsPress={() => router.push('/connections?tab=connections' as any)}
+                  isUploadingAvatar={isUploadingAvatar}
+                />
 
-            {/* 2. Academic Info Cards (+ Add Campus, + Add Dept, + Add Level, Portfolio) */}
-            <AcademicInfoCards
-              profile={profileData?.student_profile}
-              onCardPress={() => {
-                setIsSetupMode(false);
-                setEditModalVisible(true);
-              }}
-            />
+                {/* 2. Academic Info Cards (+ Add Campus, + Add Dept, + Add Level, Portfolio) */}
+                <AcademicInfoCards
+                  profile={profileData?.student_profile}
+                  onCardPress={() => {
+                    setIsSetupMode(false);
+                    setEditModalVisible(true);
+                  }}
+                />
 
-            {/* 3. Quick Access (My Tutors & Bookings) */}
-            <ProfileQuickAccess
-              onPressTutors={() => router.push('/tutor')}
-            />
-
-            {/* 4. Profile Tabs (Posts, Saved — Reposts removed per design update) */}
-            <ProfileTabs
-              activeTab={activeTab}
-              onTabChange={setActiveTab}
-              postsCount={myPosts.length}
-              savedCount={savedPosts.length}
-            />
-
-            {/* 5. Tab Content: Real Posts vs Real Saved Posts */}
-            {activeTab === 'posts' ? (
-              isMyPostsLoading && myPosts.length === 0 ? (
-                <View className="py-4">
-                  <PostCardSkeleton />
-                  <PostCardSkeleton />
-                </View>
-              ) : myPosts.length > 0 ? (
-                <View className="pt-3">
-                  {myPosts.map((post) => (
-                    <PostCard
-                      key={post.id}
-                      post={post}
-                      onPress={() => {
-                        setSelectedPost(post);
-                        setIsDetailModalVisible(true);
-                      }}
-                      onAuthorPress={() => {
+                {/* 3. Profile Tabs (Posts, Saved — Reposts removed per design update) */}
+                <ProfileTabs
+                  activeTab={activeTab}
+                  onTabChange={setActiveTab}
+                  postsCount={myPosts.length}
+                  savedCount={savedPosts.length}
+                />
+                <View className="h-3" />
+              </View>
+            }
+            renderItem={({ item: post }) => (
+              <PostCard
+                post={post}
+                onPress={() => {
+                  setSelectedPost(post);
+                  setIsDetailModalVisible(true);
+                }}
+                onAuthorPress={
+                  activeTab === 'posts'
+                    ? () => {
                         // Own post -> already on own profile
-                      }}
-                      onLikePress={() => toggleLikeMutation.mutate(post.id)}
-                      onBookmarkPress={() => toggleBookmarkMutation.mutate(post.id)}
-                      onCommentsPress={() => {
-                        setCommentsPost(post);
-                        setIsCommentsVisible(true);
-                      }}
-                      commentsCount={post.commentCount}
-                    />
-                  ))}
-                </View>
-              ) : (
-                /* Dynamic empty state when no posts exist */
-                <View className="py-14 items-center justify-center px-8">
-                  <View
-                    style={{ backgroundColor: colors.surfaceElevated }}
-                    className="w-14 h-14 rounded-full items-center justify-center mb-3"
-                  >
-                    <Ionicons
-                      name="document-text-outline"
-                      size={28}
-                      color={colors.iconSecondary}
-                    />
-                  </View>
-                  <Text
-                    style={{ color: colors.textPrimary }}
-                    className="text-sm font-bold text-center mb-1"
-                  >
-                    No posts yet
-                  </Text>
-                  <Text
-                    style={{ color: colors.textSecondary }}
-                    className="text-xs text-center leading-relaxed"
-                  >
-                    Share your questions, lecture notes, or project updates with your campus.
-                  </Text>
-                </View>
-              )
-            ) : (
-              /* Saved Posts Tab */
-              isSavedLoading && savedPosts.length === 0 ? (
-                <View className="py-4">
-                  <PostCardSkeleton />
-                  <PostCardSkeleton />
-                </View>
-              ) : savedPosts.length > 0 ? (
-                <View className="pt-3">
-                  {savedPosts.map((post) => (
-                    <PostCard
-                      key={post.id}
-                      post={post}
-                      onPress={() => {
-                        setSelectedPost(post);
-                        setIsDetailModalVisible(true);
-                      }}
-                      onAuthorPress={(authorId) => {
+                      }
+                    : (authorId) => {
                         if (authorId && authorId !== user?.id) {
                           setPublicProfileAuthorId(authorId);
                           setIsPublicProfileVisible(true);
                         }
-                      }}
-                      onLikePress={() => toggleLikeMutation.mutate(post.id)}
-                      onBookmarkPress={() => toggleBookmarkMutation.mutate(post.id)}
-                      onCommentsPress={() => {
-                        setCommentsPost(post);
-                        setIsCommentsVisible(true);
-                      }}
-                      commentsCount={post.commentCount}
-                    />
-                  ))}
+                      }
+                }
+                onLikePress={() => toggleLikeMutation.mutate(post.id)}
+                onBookmarkPress={() => toggleBookmarkMutation.mutate(post.id)}
+                onCommentsPress={() => {
+                  setCommentsPost(post);
+                  setIsCommentsVisible(true);
+                }}
+                commentsCount={post.commentCount}
+              />
+            )}
+            ListEmptyComponent={
+              activeTab === 'posts' ? (
+                isMyPostsLoading && myPosts.length === 0 ? (
+                  <View className="py-4">
+                    <PostCardSkeleton />
+                    <PostCardSkeleton />
+                  </View>
+                ) : (
+                  /* Dynamic empty state when no posts exist */
+                  <View className="py-14 items-center justify-center px-8">
+                    <View
+                      style={{ backgroundColor: colors.surfaceElevated }}
+                      className="w-14 h-14 rounded-full items-center justify-center mb-3"
+                    >
+                      <Ionicons
+                        name="document-text-outline"
+                        size={28}
+                        color={colors.iconSecondary}
+                      />
+                    </View>
+                    <Text
+                      style={{ color: colors.textPrimary }}
+                      className="text-sm font-bold text-center mb-1"
+                    >
+                      No posts yet
+                    </Text>
+                    <Text
+                      style={{ color: colors.textSecondary }}
+                      className="text-xs text-center leading-relaxed"
+                    >
+                      Share your questions, lecture notes, or project updates with your campus.
+                    </Text>
+                  </View>
+                )
+              ) : isSavedLoading && savedPosts.length === 0 ? (
+                <View className="py-4">
+                  <PostCardSkeleton />
+                  <PostCardSkeleton />
                 </View>
               ) : (
                 <View className="py-14 items-center justify-center px-8">
@@ -462,8 +450,8 @@ export default function ProfileScreen() {
                   </Text>
                 </View>
               )
-            )}
-          </ScrollView>
+            }
+          />
         )}
 
         {/* ================= MODALS ================= */}

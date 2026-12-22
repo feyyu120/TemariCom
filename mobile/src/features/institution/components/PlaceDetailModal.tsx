@@ -12,7 +12,7 @@ interface PlaceDetailModalProps {
   onNavigateToPlace?: (place: CampusPlace) => void;
 }
 
-export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({
+const PlaceDetailModalContent: React.FC<PlaceDetailModalProps> = ({
   place,
   visible,
   onClose,
@@ -201,5 +201,10 @@ export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = ({
       </View>
     </Modal>
   );
+};
+
+export const PlaceDetailModal: React.FC<PlaceDetailModalProps> = (props) => {
+  if (!props.visible || !props.place) return null;
+  return <PlaceDetailModalContent {...props} />;
 };
 

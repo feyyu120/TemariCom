@@ -5,6 +5,7 @@ export * from './ScreenContainer';
 export * from './Skeleton';
 export * from './AppSkeletons';
 export * from './PremiumModal';
+export * from './HelpSupportModal';
 export * from './InAppNotificationToast';
 export * from './VerificationBadge';
 export * from './UserAvatar';

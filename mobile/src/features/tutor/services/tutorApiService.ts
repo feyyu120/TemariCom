@@ -1,6 +1,5 @@
 import { apiClient } from '@/services/api/apiClient';
 import { ENDPOINTS } from '@/services/api/endpoints';
-import { MOCK_TUTORS } from '../data/mockTutors';
 import {
   CreateBookingInput,
   CreateReviewInput,
@@ -11,7 +10,7 @@ import {
   TutorRequest,
   TutorReview,
   UpdateTutorProfileInput,
-} from '../types';
+} from '@/features/tutor/types';
 
 function mapBackendTutor(item: any): Tutor {
   return {
@@ -52,114 +51,44 @@ function mapBackendTutor(item: any): Tutor {
 export const tutorApiService = {
   /**
    * Retrieves a paginated list of tutors with search, delivery mode, and university filters.
-   * Gracefully falls back to mock data if backend has no records or is offline.
    */
   async getTutors(filter: ListTutorsFilter = {}): Promise<{ items: Tutor[]; meta: TutorPaginationMeta }> {
-    try {
-      const params: Record<string, any> = {};
-      if (filter.query) params.query = filter.query;
-      if (filter.subject) params.subject = filter.subject;
-      if (filter.tutoringType && filter.tutoringType !== 'all') params.tutoring_type = filter.tutoringType;
-      if (filter.location) params.location = filter.location;
-      if (filter.institutionId) params.institution_id = filter.institutionId;
-      if (filter.departmentId) params.department_id = filter.departmentId;
-      if (filter.pricingType && filter.pricingType !== 'all') params.pricing_type = filter.pricingType;
-      if (filter.minRate !== undefined) params.min_rate = filter.minRate;
-      if (filter.maxRate !== undefined) params.max_rate = filter.maxRate;
-      if (filter.minRating !== undefined) params.min_rating = filter.minRating;
-      if (filter.isActive !== undefined) params.is_active = filter.isActive;
-      if (filter.sortBy) params.sort_by = filter.sortBy;
-      if (filter.page) params.page = filter.page;
-      if (filter.limit) params.limit = filter.limit;
+    const params: Record<string, string | number | boolean> = {};
+    if (filter.query) params.query = filter.query;
+    if (filter.subject) params.subject = filter.subject;
+    if (filter.tutoringType && filter.tutoringType !== 'all') params.tutoring_type = filter.tutoringType;
+    if (filter.location) params.location = filter.location;
+    if (filter.institutionId) params.institution_id = filter.institutionId;
+    if (filter.departmentId) params.department_id = filter.departmentId;
+    if (filter.pricingType && filter.pricingType !== 'all') params.pricing_type = filter.pricingType;
+    if (filter.minRate !== undefined) params.min_rate = filter.minRate;
+    if (filter.maxRate !== undefined) params.max_rate = filter.maxRate;
+    if (filter.minRating !== undefined) params.min_rating = filter.minRating;
+    if (filter.isActive !== undefined) params.is_active = filter.isActive;
+    if (filter.sortBy) params.sort_by = filter.sortBy;
+    if (filter.page) params.page = filter.page;
+    if (filter.limit) params.limit = filter.limit;
 
-      const res = await apiClient.get<any>(ENDPOINTS.TUTOR.TUTORS, { params });
-      const rawData = res?.data?.data !== undefined ? res.data.data : res?.data;
-
-      if (Array.isArray(rawData) && rawData.length > 0) {
-        const meta = res?.data?.meta || {
-          total: rawData.length,
-          page: filter.page || 1,
-          limit: filter.limit || 20,
-          totalPages: Math.ceil(rawData.length / (filter.limit || 20)),
-        };
-        return {
-          items: rawData.map(mapBackendTutor),
-          meta: {
-            total: meta.total ?? rawData.length,
-            page: meta.page ?? 1,
-            limit: meta.limit ?? 20,
-            totalPages: meta.total_pages ?? meta.totalPages ?? 1,
-          },
-        };
-      }
-    } catch {
-      // Backend offline or error -> proceed with rich local mock data
-    }
-
-    // Client-side fallback filtering on MOCK_TUTORS
-    let result = [...MOCK_TUTORS];
-
-    if (filter.tutoringType && filter.tutoringType !== 'all') {
-      result = result.filter(
-        (t) => t.tutoringType === filter.tutoringType || t.tutoringType === 'hybrid'
-      );
-    }
-
-    if (filter.query && filter.query.trim()) {
-      const q = filter.query.toLowerCase().trim();
-      result = result.filter(
-        (t) =>
-          t.headline.toLowerCase().includes(q) ||
-          t.author.fullName.toLowerCase().includes(q) ||
-          t.bio.toLowerCase().includes(q) ||
-          t.subjects.some((s) => s.toLowerCase().includes(q)) ||
-          t.locations.some((l) => l.toLowerCase().includes(q))
-      );
-    }
-
-    if (filter.minRating) {
-      result = result.filter((t) => t.ratingAverage >= (filter.minRating || 0));
-    }
-
-    if (filter.minRate !== undefined) {
-      result = result.filter((t) => (t.hourlyRate ?? 0) >= (filter.minRate ?? 0));
-    }
-
-    if (filter.maxRate !== undefined) {
-      result = result.filter((t) => (t.hourlyRate ?? 0) <= (filter.maxRate ?? 999999));
-    }
-
-    // Sort
-    switch (filter.sortBy) {
-      case 'rating':
-        result.sort((a, b) => b.ratingAverage - a.ratingAverage);
-        break;
-      case 'price_low':
-        result.sort((a, b) => (a.hourlyRate ?? 0) - (b.hourlyRate ?? 0));
-        break;
-      case 'price_high':
-        result.sort((a, b) => (b.hourlyRate ?? 0) - (a.hourlyRate ?? 0));
-        break;
-      case 'newest':
-        result.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-        break;
-      default:
-        result.sort((a, b) => b.ratingAverage - a.ratingAverage);
-        break;
-    }
+    const res = await apiClient.get<any>(ENDPOINTS.TUTOR.TUTORS, { params });
+    const rawData = res?.data?.data !== undefined ? res.data.data : res?.data;
+    const rawList = Array.isArray(rawData) ? rawData : [];
 
     const page = filter.page || 1;
     const limit = filter.limit || 20;
-    const startIndex = (page - 1) * limit;
-    const paginatedItems = result.slice(startIndex, startIndex + limit);
+    const meta = res?.data?.meta || {
+      total: rawList.length,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(rawList.length / limit)),
+    };
 
     return {
-      items: paginatedItems,
+      items: rawList.map(mapBackendTutor),
       meta: {
-        total: result.length,
-        page,
-        limit,
-        totalPages: Math.max(1, Math.ceil(result.length / limit)),
+        total: meta.total ?? rawList.length,
+        page: meta.page ?? page,
+        limit: meta.limit ?? limit,
+        totalPages: meta.total_pages ?? meta.totalPages ?? 1,
       },
     };
   },
@@ -168,19 +97,12 @@ export const tutorApiService = {
    * Retrieves single tutor profile by ID.
    */
   async getTutorById(id: string): Promise<Tutor> {
-    try {
-      const res = await apiClient.get<any>(ENDPOINTS.TUTOR.TUTOR_BY_ID(id));
-      const rawData = res?.data?.data !== undefined ? res.data.data : res?.data;
-      if (rawData && rawData.id) {
-        return mapBackendTutor(rawData);
-      }
-    } catch {
-      // Fallback
+    const res = await apiClient.get<any>(ENDPOINTS.TUTOR.TUTOR_BY_ID(id));
+    const rawData = res?.data?.data !== undefined ? res.data.data : res?.data;
+    if (rawData && rawData.id) {
+      return mapBackendTutor(rawData);
     }
-
-    const found = MOCK_TUTORS.find((t) => t.id === id);
-    if (found) return found;
-    return MOCK_TUTORS[0];
+    throw new Error('Tutor not found');
   },
 
   /**
@@ -193,10 +115,13 @@ export const tutorApiService = {
       if (rawData && rawData.id) {
         return mapBackendTutor(rawData);
       }
-    } catch {
-      // Not registered or offline
+      return null;
+    } catch (err: any) {
+      if (err?.status === 404 || err?.status === 401) {
+        return null;
+      }
+      throw err;
     }
-    return null;
   },
 
   /**
@@ -262,33 +187,12 @@ export const tutorApiService = {
       preferred_schedule: input.preferredSchedule,
     };
 
-    try {
-      const res = await apiClient.post<any>(ENDPOINTS.TUTOR.REQUESTS(tutorId), payload);
-      const rawData = res?.data?.data !== undefined ? res.data.data : res?.data;
-      if (rawData && rawData.id) {
-        return rawData as TutorRequest;
-      }
-    } catch {
-      // Mock booking response for interactive feedback
+    const res = await apiClient.post<any>(ENDPOINTS.TUTOR.REQUESTS(tutorId), payload);
+    const rawData = res?.data?.data !== undefined ? res.data.data : res?.data;
+    if (rawData && rawData.id) {
+      return rawData as TutorRequest;
     }
-
-    return {
-      id: 'req-' + Date.now(),
-      tutorId,
-      studentId: 'current-user',
-      subject: input.subject,
-      message: input.message,
-      tutoringType: input.tutoringType,
-      preferredSchedule: input.preferredSchedule,
-      status: 'pending',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      student: {
-        id: 'current-user',
-        fullName: 'You',
-        username: 'student',
-      },
-    };
+    throw new Error('Could not send booking request. Please try again.');
   },
 
   /**
@@ -304,4 +208,3 @@ export const tutorApiService = {
     return (res?.data?.data || res?.data) as TutorReview;
   },
 };
-

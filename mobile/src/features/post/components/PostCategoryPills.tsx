@@ -1,8 +1,8 @@
 import React from 'react';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useTheme } from '@/theme';
-import { CATEGORY_PILLS } from '../data/mockPostData';
-import { CategoryPillFilter } from '../types';
+import { CATEGORY_PILLS } from '@/features/post/constants/postConstants';
+import { CategoryPillFilter } from '@/features/post/types';
 
 interface PostCategoryPillsProps {
   selectedCategory: CategoryPillFilter;

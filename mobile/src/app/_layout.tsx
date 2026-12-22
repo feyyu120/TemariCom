@@ -5,6 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
 import * as SplashScreen from "expo-splash-screen";
+import { enableFreeze } from "react-native-screens";
 import { useFonts } from "expo-font";
 import { Ionicons, Entypo, MaterialCommunityIcons, Feather } from "@expo/vector-icons";
 import "@/global.css";
@@ -23,6 +24,9 @@ import { KeyboardProvider } from "react-native-keyboard-controller";
 SplashScreen.preventAutoHideAsync().catch(() => {
   /* reloading in development */
 });
+
+// Freeze inactive tabs and stack screens so theme toggles only re-render visible UI
+enableFreeze(true);
 
 function RootStack({ onLayout }: { onLayout: () => void }) {
   const { isDark, colors } = useTheme();
@@ -55,6 +59,16 @@ function RootStack({ onLayout }: { onLayout: () => void }) {
     [isOpen, openDrawer]
   );
 
+  const stackScreenOptions = useMemo(
+    () => ({
+      headerShown: false,
+      contentStyle: {
+        backgroundColor: colors.background,
+      },
+    }),
+    [colors.background]
+  );
+
   return (
     <View
       onLayout={onLayout}
@@ -64,14 +78,7 @@ function RootStack({ onLayout }: { onLayout: () => void }) {
       <StatusBar
         style={isDark ? "light" : "dark"}
       />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: {
-            backgroundColor: colors.background,
-          },
-        }}
-      >
+      <Stack screenOptions={stackScreenOptions}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="library" options={{ animation: "none" }} />
         <Stack.Screen name="tutor" />

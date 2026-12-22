@@ -39,18 +39,6 @@ const ProfileSkeleton: React.FC = () => {
         ))}
       </View>
 
-      {/* ProfileQuickAccess */}
-      <View className="px-4 mt-3 mb-2">
-        <SkeletonText width={92} height={14} className="mb-2 px-1" />
-        <SkeletonCard className="flex-row items-center justify-between py-3.5 px-4 rounded-2xl">
-          <View className="flex-row items-center">
-            <Skeleton width={20} height={20} borderRadius={10} />
-            <SkeletonText width={145} height={14} className="ml-3" />
-          </View>
-          <SkeletonText width={42} height={12} />
-        </SkeletonCard>
-      </View>
-
       {/* ProfileTabs */}
       <View className="flex-row items-center justify-around mt-4 pb-3 border-b border-border-light/60 dark:border-border/60">
         {[...Array(2)].map((_, index) => (

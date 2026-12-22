@@ -22,7 +22,7 @@ interface ApplyTutorModalProps {
   isLoading?: boolean;
 }
 
-export function ApplyTutorModal({
+function ApplyTutorModalContent({
   visible,
   onClose,
   onSubmit,
@@ -41,11 +41,10 @@ export function ApplyTutorModal({
   const [experienceText, setExperienceText] = useState('1');
   const [availability, setAvailability] = useState('');
   const [phone, setPhone] = useState('');
-  const [telegramUsername, setTelegramUsername] = useState('');
 
   const handleSubmit = async () => {
-    if (!headline.trim()) {
-      Alert.alert('Required', 'Please enter a professional headline (e.g. "Mathematics & Calculus Tutor").');
+    if (headline.trim().length < 5) {
+      Alert.alert('Required', 'Please enter a professional headline of at least 5 characters.');
       return;
     }
     if (!bio.trim() || bio.trim().length < 10) {
@@ -58,7 +57,7 @@ export function ApplyTutorModal({
       .filter((s) => s.length > 0);
 
     if (subjects.length === 0) {
-      Alert.alert('Required', 'Please enter at least one subject (separated by commas).');
+      Alert.alert('Required', 'Please enter at least one subject.');
       return;
     }
 
@@ -83,7 +82,6 @@ export function ApplyTutorModal({
         experienceYears: parsedExp,
         availability: availability.trim() || undefined,
         phone: phone.trim() || undefined,
-        telegramUsername: telegramUsername.trim() || undefined,
       });
       onClose();
     } catch (err: any) {
@@ -126,20 +124,12 @@ export function ApplyTutorModal({
             }}
             className="px-4 pb-3 border-b flex-row items-center justify-between"
           >
-            <View>
-              <Text
-                style={{ color: colors.textPrimary }}
-                className="text-base font-bold"
-              >
-                Apply to be a Tutor
-              </Text>
-              <Text
-                style={{ color: colors.textSecondary }}
-                className="text-xs"
-              >
-                Share your knowledge and earn on campus
-              </Text>
-            </View>
+            <Text
+              style={{ color: colors.textPrimary }}
+              className="text-base font-bold"
+            >
+              Apply to be a Tutor
+            </Text>
 
             <TouchableOpacity
               onPress={onClose}
@@ -226,7 +216,7 @@ export function ApplyTutorModal({
             {/* Subjects */}
             <View className="mb-4">
               <Text style={{ color: colors.textPrimary }} className="text-xs font-bold mb-1.5">
-                Subjects / Skills (comma separated) *
+                Subjects / Skills *
               </Text>
               <TextInput
                 value={subjectsText}
@@ -245,7 +235,7 @@ export function ApplyTutorModal({
             {/* Locations */}
             <View className="mb-4">
               <Text style={{ color: colors.textPrimary }} className="text-xs font-bold mb-1.5">
-                Locations / Campuses (comma separated)
+                Locations / Campuses
               </Text>
               <TextInput
                 value={locationsText}
@@ -261,30 +251,37 @@ export function ApplyTutorModal({
               />
             </View>
 
-            {/* Pricing & Rate */}
+            {/* Pricing & Experience */}
             <View className="flex-row gap-3 mb-4">
               <View className="flex-1">
                 <Text style={{ color: colors.textPrimary }} className="text-xs font-bold mb-1.5">
-                  Rate (ETB)
+                  Hourly Rate
                 </Text>
-                <TextInput
-                  value={rateText}
-                  onChangeText={setRateText}
-                  keyboardType="numeric"
-                  placeholder="150"
-                  placeholderTextColor={colors.textTertiary}
+                <View
                   style={{
                     backgroundColor: isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.04)',
                     borderColor: colors.border,
-                    color: colors.textPrimary,
                   }}
-                  className="px-3.5 py-3 rounded-xl border text-sm"
-                />
+                  className="px-3.5 rounded-xl border flex-row items-center"
+                >
+                  <TextInput
+                    value={rateText}
+                    onChangeText={setRateText}
+                    keyboardType="numeric"
+                    placeholder="150"
+                    placeholderTextColor={colors.textTertiary}
+                    style={{ color: colors.textPrimary }}
+                    className="flex-1 py-3 text-sm"
+                  />
+                  <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold ml-1.5">
+                    ETB
+                  </Text>
+                </View>
               </View>
 
               <View className="flex-1">
                 <Text style={{ color: colors.textPrimary }} className="text-xs font-bold mb-1.5">
-                  Experience (Years)
+                  Years of Experience
                 </Text>
                 <TextInput
                   value={experienceText}
@@ -310,7 +307,7 @@ export function ApplyTutorModal({
               <TextInput
                 value={availability}
                 onChangeText={setAvailability}
-                placeholder="e.g. Available Today, Weekdays after 4 PM"
+                placeholder="e.g. Weekdays after 4 PM"
                 placeholderTextColor={colors.textTertiary}
                 style={{
                   backgroundColor: isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.04)',
@@ -321,45 +318,24 @@ export function ApplyTutorModal({
               />
             </View>
 
-            {/* Telegram Username & Phone */}
-            <View className="flex-row gap-3 mb-4">
-              <View className="flex-1">
-                <Text style={{ color: colors.textPrimary }} className="text-xs font-bold mb-1.5">
-                  Telegram Username
-                </Text>
-                <TextInput
-                  value={telegramUsername}
-                  onChangeText={setTelegramUsername}
-                  autoCapitalize="none"
-                  placeholder="@your_username"
-                  placeholderTextColor={colors.textTertiary}
-                  style={{
-                    backgroundColor: isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.04)',
-                    borderColor: colors.border,
-                    color: colors.textPrimary,
-                  }}
-                  className="px-3.5 py-3 rounded-xl border text-sm"
-                />
-              </View>
-
-              <View className="flex-1">
-                <Text style={{ color: colors.textPrimary }} className="text-xs font-bold mb-1.5">
-                  Phone Number
-                </Text>
-                <TextInput
-                  value={phone}
-                  onChangeText={setPhone}
-                  keyboardType="phone-pad"
-                  placeholder="+251..."
-                  placeholderTextColor={colors.textTertiary}
-                  style={{
-                    backgroundColor: isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.04)',
-                    borderColor: colors.border,
-                    color: colors.textPrimary,
-                  }}
-                  className="px-3.5 py-3 rounded-xl border text-sm"
-                />
-              </View>
+            {/* Phone Number */}
+            <View className="mb-4">
+              <Text style={{ color: colors.textPrimary }} className="text-xs font-bold mb-1.5">
+                Phone Number
+              </Text>
+              <TextInput
+                value={phone}
+                onChangeText={setPhone}
+                keyboardType="phone-pad"
+                placeholder="e.g. +251 911 234 567"
+                placeholderTextColor={colors.textTertiary}
+                style={{
+                  backgroundColor: isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.04)',
+                  borderColor: colors.border,
+                  color: colors.textPrimary,
+                }}
+                className="px-3.5 py-3 rounded-xl border text-sm"
+              />
             </View>
 
             {/* Detailed Bio */}
@@ -423,4 +399,9 @@ export function ApplyTutorModal({
       </KeyboardAvoidingView>
     </Modal>
   );
+}
+
+export function ApplyTutorModal(props: ApplyTutorModalProps) {
+  if (!props.visible) return null;
+  return <ApplyTutorModalContent {...props} />;
 }
