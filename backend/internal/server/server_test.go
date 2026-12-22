@@ -50,6 +50,7 @@ func TestNewServer_RegistersModuleHealthRoutes(t *testing.T) {
 		{"/api/v1/institutions/health", "institution"},
 		{"/api/v1/posts/health", "post"},
 		{"/api/v1/tutor/health", "tutor"},
+		{"/api/v1/feedback/health", "feedback"},
 	}
 
 	for _, tc := range routes {

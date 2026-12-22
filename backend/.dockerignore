@@ -1,0 +1,54 @@
+# Secrets and local environment files
+.env
+.env.*
+*.pem
+*.key
+*.crt
+*.p12
+secrets.*
+
+# Version control, docs, and editor metadata
+.git
+.gitignore
+.gitattributes
+.gitkeep
+*.md
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Local live-reload, build outputs, and logs
+.air.toml
+tmp/
+bin/
+build/
+dist/
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.*
+*.log
+*.pprof
+*.hprof
+*.bak
+
+# Tests, SQL migrations, and operational scripts (not needed in API image)
+*_test.go
+**/*_test.go
+testdata/
+**/testdata/
+test/
+scripts/
+migrations/
+
+# Docker files
+Dockerfile*
+.dockerignore
+docker-compose*.yml
+compose*.yaml
