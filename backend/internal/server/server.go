@@ -17,6 +17,7 @@ import (
 	"TemariCom/internal/modules/feedback"
 	"TemariCom/internal/modules/institution"
 	"TemariCom/internal/modules/lostfound"
+	"TemariCom/internal/modules/marketplace"
 	"TemariCom/internal/modules/notification"
 	"TemariCom/internal/modules/post"
 	"TemariCom/internal/modules/profile"
@@ -53,7 +54,6 @@ func New(cfg *config.Config, db *pgxpool.Pool, r2Storage *storage.R2Client) *Ser
 	if cfg.IsProduction() {
 		gin.SetMode(gin.ReleaseMode)
 	}
-	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
 
 	// Disable proxy header trust so ClientIP uses the direct peer address.
@@ -69,28 +69,6 @@ func New(cfg *config.Config, db *pgxpool.Pool, r2Storage *storage.R2Client) *Ser
 	router.Use(middleware.MaxBodyBytes(55 * 1024 * 1024))
 	router.Use(middleware.ErrorHandler())
 
-	// //check headers
-	// router.Use(middleware.StrictAllowedHeaders(
-	// 	[]string{
-	// 		"Accept",
-	// 		"Accept-Encoding",
-	// 		"Accept-Language",
-	// 		"Authorization",
-	// 		"Connection",
-	// 		"Content-Length",
-	// 		"Content-Type",
-	// 		"Origin",
-	// 		"User-Agent",
-
-	// 		// Include Cloudflare headers if proxied through Cloudflare!
-	// 		"Cf-Connecting-Ip",
-	// 		"Cf-Ipcountry",
-	// 		"Cf-Ipcity",
-	// 		"Cf-Ray",
-	// 		"Cf-Visitor",
-	// 		"X-Forwarded-For",
-	// 		"X-Forwarded-Proto",
-	// 	}))
 	// 4. Compression (skip WebSocket upgrade paths so http.Hijacker remains intact)
 	router.Use(gzip.Gzip(
 		gzip.BestSpeed,
@@ -107,26 +85,13 @@ func New(cfg *config.Config, db *pgxpool.Pool, r2Storage *storage.R2Client) *Ser
 	api.Use(gin.Logger())
 	api.Use(middleware.TimeoutMiddleware(15 * time.Second)) // Adequate time for outbound Google OIDC verification, network latency & DB operations
 
-	api.GET("/ping", func(c *gin.Context) {
-		allHeaders := c.Request.Header
-		header := c.GetHeader("Secure-Key")
-		if header == "request" {
-			c.JSON(http.StatusOK, gin.H{
-				"msg":     "accessed",
-				"headers": allHeaders,
-			})
-			return
-		}
-		c.JSON(http.StatusUnauthorized, gin.H{
-			"error": "unathorized",
-		})
-	})
 	// 6. Register module routes
 	authSvc := auth.RegisterRoutes(api, db, r2Storage, cfg)
 	notifSvc, shutdownNotifHub := notification.RegisterRoutes(router, api, db, authSvc, r2Storage)
 	profile.RegisterRoutes(api, db, authSvc, r2Storage, notifSvc)
 	chat.RegisterRoutes(router, api, db, authSvc, r2Storage)
 	lostfound.RegisterRoutes(api, db, authSvc, r2Storage)
+	marketplace.RegisterRoutes(api, db, authSvc, r2Storage)
 	institution.RegisterRoutes(api, db, authSvc, r2Storage)
 	post.RegisterRoutes(api, db, authSvc, r2Storage)
 	tutor.RegisterRoutes(api, db, authSvc, r2Storage)

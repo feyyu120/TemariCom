@@ -186,6 +186,26 @@ func (r *R2Client) GenerateLostFoundKey(
 	)
 }
 
+// GenerateMarketplaceKey creates a collision-resistant, user-scoped storage key for marketplace item photos.
+// Stored in PostgreSQL as marketplace/{userID}/{unixNano}.{ext}.
+func (r *R2Client) GenerateMarketplaceKey(
+	userID string,
+	extension string,
+) string {
+	safeUserID := strings.Trim(path.Clean("/"+strings.TrimSpace(userID)), "/")
+	if safeUserID == "" || safeUserID == "." {
+		safeUserID = "unknown"
+	}
+	ext := sanitizeImageExtension(extension)
+
+	return fmt.Sprintf(
+		"marketplace/%s/%d.%s",
+		safeUserID,
+		time.Now().UnixNano(),
+		ext,
+	)
+}
+
 // GeneratePostKey creates a collision-resistant storage key for post media (PDF, video, photo, etc.).
 // Stored in PostgreSQL as posts/{userID}/{unixNano}.{ext}
 func (r *R2Client) GeneratePostKey(

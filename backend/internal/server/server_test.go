@@ -47,6 +47,7 @@ func TestNewServer_RegistersModuleHealthRoutes(t *testing.T) {
 		{"/api/v1/profile/health", "profile"},
 		{"/api/v1/chat/health", "chat"},
 		{"/api/v1/lost-found/health", "lostfound"},
+		{"/api/v1/marketplace/health", "marketplace"},
 		{"/api/v1/institutions/health", "institution"},
 		{"/api/v1/posts/health", "post"},
 		{"/api/v1/tutor/health", "tutor"},
