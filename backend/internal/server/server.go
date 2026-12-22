@@ -22,6 +22,7 @@ import (
 	"TemariCom/internal/modules/post"
 	"TemariCom/internal/modules/profile"
 	"TemariCom/internal/modules/tutor"
+	"TemariCom/internal/platform/push"
 	"TemariCom/internal/platform/storage"
 
 	"github.com/gin-contrib/cors"
@@ -88,8 +89,14 @@ func New(cfg *config.Config, db *pgxpool.Pool, r2Storage *storage.R2Client) *Ser
 	// 6. Register module routes
 	authSvc := auth.RegisterRoutes(api, db, r2Storage, cfg)
 	notifSvc, shutdownNotifHub := notification.RegisterRoutes(router, api, db, authSvc, r2Storage)
+	if fcmSender, fcmErr := push.NewFCMSenderFromConfig(cfg.FirebaseServiceAccountJSON, cfg.FirebaseCredentialsFile); fcmErr != nil {
+		log.Printf("[Warning] Firebase FCM push disabled: %v", fcmErr)
+	} else if fcmSender != nil {
+		log.Printf("Firebase FCM HTTP v1 push enabled (project=%s)", fcmSender.ProjectID())
+		notifSvc.AttachPushSender(fcmSender)
+	}
 	profile.RegisterRoutes(api, db, authSvc, r2Storage, notifSvc)
-	chat.RegisterRoutes(router, api, db, authSvc, r2Storage)
+	chat.RegisterRoutes(router, api, db, authSvc, r2Storage, notifSvc)
 	lostfound.RegisterRoutes(api, db, authSvc, r2Storage)
 	marketplace.RegisterRoutes(api, db, authSvc, r2Storage)
 	institution.RegisterRoutes(api, db, authSvc, r2Storage)

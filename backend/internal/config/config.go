@@ -24,6 +24,10 @@ type Config struct {
 	R2SecretAccessKey string
 	R2BucketName      string
 	R2PublicDomain    string
+
+	// Firebase Cloud Messaging (HTTP v1)
+	FirebaseServiceAccountJSON string
+	FirebaseCredentialsFile    string
 }
 
 func Load() *Config {
@@ -68,17 +72,19 @@ func Load() *Config {
 	}
 
 	return &Config{
-		AppEnv:             appEnv,
-		DBURL:              strings.TrimSpace(os.Getenv("DB_URL")),
-		Port:               port,
-		GoogleClientID:     googleClientID,
-		GoogleClientSecret: googleClientSecret,
-		CORSAllowedOrigins: corsOrigins,
-		R2AccountID:        r2AccountID,
-		R2AccessKeyID:      r2AccessKey,
-		R2SecretAccessKey:  r2SecretKey,
-		R2BucketName:       r2Bucket,
-		R2PublicDomain:     r2Domain,
+		AppEnv:                     appEnv,
+		DBURL:                      strings.TrimSpace(os.Getenv("DB_URL")),
+		Port:                       port,
+		GoogleClientID:             googleClientID,
+		GoogleClientSecret:         googleClientSecret,
+		CORSAllowedOrigins:         corsOrigins,
+		R2AccountID:                r2AccountID,
+		R2AccessKeyID:              r2AccessKey,
+		R2SecretAccessKey:          r2SecretKey,
+		R2BucketName:               r2Bucket,
+		R2PublicDomain:             r2Domain,
+		FirebaseServiceAccountJSON: strings.TrimSpace(os.Getenv("FIREBASE_SERVICE_ACCOUNT_JSON")),
+		FirebaseCredentialsFile:    strings.TrimSpace(os.Getenv("FIREBASE_CREDENTIALS_FILE")),
 	}
 }
 

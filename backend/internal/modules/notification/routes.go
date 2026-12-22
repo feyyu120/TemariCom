@@ -1,6 +1,7 @@
 package notification
 
 import (
+	"context"
 	"net/http"
 	"time"
 
@@ -48,6 +49,8 @@ func RegisterRoutes(
 	group.GET("/unread-count", notifHandler.GetUnreadCount)
 	group.POST("/read-all", notifHandler.MarkAllAsRead)
 	group.POST("/:id/read", notifHandler.MarkAsRead)
+	group.POST("/push-tokens", notifHandler.RegisterPushToken)
+	group.DELETE("/push-tokens", notifHandler.UnregisterPushToken)
 
 	// Legacy singular health path alias
 	api.GET("/notification/health", func(c *gin.Context) {
@@ -58,6 +61,9 @@ func RegisterRoutes(
 	})
 
 	shutdown := func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		notifSvc.Shutdown(ctx)
 		hub.Shutdown(5 * time.Second)
 	}
 	return notifSvc, shutdown

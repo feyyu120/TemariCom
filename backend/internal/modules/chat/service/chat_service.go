@@ -28,6 +28,7 @@ type ChatService interface {
 	MarkMessageDelivered(ctx context.Context, messageID, recipientID uuid.UUID) error
 	MarkAsRead(ctx context.Context, conversationID, currentUserID uuid.UUID) error
 	GetParticipantUserIDs(ctx context.Context, conversationID uuid.UUID) ([]uuid.UUID, error)
+	GetConversationType(ctx context.Context, conversationID uuid.UUID) (model.ConversationType, error)
 	IsParticipant(ctx context.Context, conversationID, userID uuid.UUID) (bool, error)
 	SearchUsers(ctx context.Context, currentUserID uuid.UUID, query string, limit int) ([]dto.UserSearchResponse, error)
 	EditMessage(ctx context.Context, conversationID, messageID, userID uuid.UUID, content string) (*dto.MessageResponse, []uuid.UUID, error)
@@ -295,6 +296,11 @@ func (s *chatService) MarkAsRead(ctx context.Context, conversationID, currentUse
 // GetParticipantUserIDs retrieves participant user IDs for broadcast
 func (s *chatService) GetParticipantUserIDs(ctx context.Context, conversationID uuid.UUID) ([]uuid.UUID, error) {
 	return s.repo.GetParticipantUserIDs(ctx, conversationID)
+}
+
+// GetConversationType retrieves the conversation type ('direct' or 'group').
+func (s *chatService) GetConversationType(ctx context.Context, conversationID uuid.UUID) (model.ConversationType, error) {
+	return s.repo.GetConversationType(ctx, conversationID)
 }
 
 // IsParticipant verifies if a user belongs to a conversation

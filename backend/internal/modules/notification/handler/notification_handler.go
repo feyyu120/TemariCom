@@ -188,6 +188,59 @@ func (h *NotificationHandler) MarkAllAsRead(c *gin.Context) {
 	})
 }
 
+// RegisterPushToken upserts the authenticated user's mobile FCM device token.
+func (h *NotificationHandler) RegisterPushToken(c *gin.Context) {
+	userID, err := h.extractAuthUser(c)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
+		return
+	}
+
+	var req dto.RegisterPushTokenRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+
+	if err := h.service.RegisterPushToken(c.Request.Context(), userID, req.Token, req.Platform, req.DeviceID); err != nil {
+		if errors.Is(err, service.ErrInvalidPushToken) || errors.Is(err, service.ErrInvalidPushPlatform) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to register push token"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"success": true})
+}
+
+// UnregisterPushToken removes the device token for the authenticated user on logout or account switch.
+func (h *NotificationHandler) UnregisterPushToken(c *gin.Context) {
+	userID, err := h.extractAuthUser(c)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
+		return
+	}
+
+	var req dto.UnregisterPushTokenRequest
+	_ = c.ShouldBindJSON(&req)
+	token := strings.TrimSpace(req.Token)
+	if token == "" {
+		token = strings.TrimSpace(c.Query("token"))
+	}
+
+	if err := h.service.UnregisterPushToken(c.Request.Context(), userID, token); err != nil {
+		if errors.Is(err, service.ErrInvalidPushToken) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to unregister push token"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"success": true})
+}
+
 func isWebSocketUpgradeRequest(r *http.Request) bool {
 	if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
 		return false

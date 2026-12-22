@@ -11,6 +11,7 @@ import (
 	"TemariCom/internal/modules/notification/model"
 	"TemariCom/internal/modules/notification/repository"
 	"TemariCom/internal/modules/notification/service"
+	"TemariCom/internal/platform/push"
 	"TemariCom/internal/platform/storage"
 
 	"github.com/google/uuid"
@@ -21,6 +22,7 @@ type fakeNotificationRepo struct {
 	notifications []model.Notification
 	unreadCount   int64
 	markReadErr   error
+	pushTokens    map[string]uuid.UUID
 }
 
 func (r *fakeNotificationRepo) Create(ctx context.Context, params model.CreateNotificationParams) (*model.Notification, error) {
@@ -131,6 +133,44 @@ func (r *fakeNotificationRepo) MarkAllAsRead(ctx context.Context, userID uuid.UU
 	}
 	r.unreadCount = 0
 	return affected, nil
+}
+
+func (r *fakeNotificationRepo) UpsertPushToken(ctx context.Context, params model.UpsertPushTokenParams) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.pushTokens == nil {
+		r.pushTokens = make(map[string]uuid.UUID)
+	}
+	r.pushTokens[params.Token] = params.UserID
+	return nil
+}
+
+func (r *fakeNotificationRepo) DeletePushToken(ctx context.Context, userID uuid.UUID, token string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if owner, ok := r.pushTokens[token]; ok && owner == userID {
+		delete(r.pushTokens, token)
+	}
+	return nil
+}
+
+func (r *fakeNotificationRepo) DeletePushTokensByToken(ctx context.Context, token string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.pushTokens, token)
+	return nil
+}
+
+func (r *fakeNotificationRepo) ListPushTokensByUser(ctx context.Context, userID uuid.UUID) ([]string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var tokens []string
+	for tok, owner := range r.pushTokens {
+		if owner == userID {
+			tokens = append(tokens, tok)
+		}
+	}
+	return tokens, nil
 }
 
 type recordedHubEvent struct {
@@ -301,5 +341,116 @@ func TestNotificationService_TxVsNotifyAndMarkReadSync(t *testing.T) {
 	last := events[len(events)-1]
 	if last.kind != "sync" || last.reason != "marked_all_read" {
 		t.Fatalf("expected marked_all_read sync event, got %+v", last)
+	}
+}
+
+type fakePushSender struct {
+	mu   sync.Mutex
+	sent []push.Message
+	err  error
+}
+
+func (s *fakePushSender) Send(_ context.Context, msg push.Message) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sent = append(s.sent, msg)
+	return s.err
+}
+
+func (s *fakePushSender) snapshot() []push.Message {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cp := make([]push.Message, len(s.sent))
+	copy(cp, s.sent)
+	return cp
+}
+
+func TestNotificationService_PushRulesValidationAndSelfPruning(t *testing.T) {
+	repo := &fakeNotificationRepo{}
+	svc := service.NewNotificationService(repo, nil)
+	sender := &fakePushSender{}
+	svc.AttachPushSender(sender)
+
+	userID := uuid.New()
+	actorID := uuid.New()
+	refID := uuid.New()
+	convID := uuid.New()
+	msgID := uuid.New()
+
+	if err := svc.RegisterPushToken(context.Background(), userID, "short", "android", nil); !errors.Is(err, service.ErrInvalidPushToken) {
+		t.Fatalf("expected ErrInvalidPushToken, got %v", err)
+	}
+	if err := svc.RegisterPushToken(context.Background(), userID, "valid-fcm-token-123456", "windows", nil); !errors.Is(err, service.ErrInvalidPushPlatform) {
+		t.Fatalf("expected ErrInvalidPushPlatform, got %v", err)
+	}
+	if err := svc.RegisterPushToken(context.Background(), userID, "valid-fcm-token-123456", "android", nil); err != nil {
+		t.Fatalf("RegisterPushToken failed: %v", err)
+	}
+
+	// Only connection_request and direct_chat should trigger push notifications.
+	svc.NotifyNew(userID, &model.Notification{
+		ID:          uuid.New(),
+		UserID:      userID,
+		ActorID:     &actorID,
+		Type:        model.NotificationTypeConnectionAccepted,
+		ReferenceID: &refID,
+		Title:       "Connection accepted",
+		Body:        "Accepted!",
+	})
+	svc.NotifyNew(userID, &model.Notification{
+		ID:     uuid.New(),
+		UserID: userID,
+		Type:   model.NotificationTypeSystem,
+		Title:  "System notice",
+	})
+	svc.NotifyNew(userID, &model.Notification{
+		ID:          uuid.New(),
+		UserID:      userID,
+		ActorID:     &actorID,
+		Type:        model.NotificationTypeConnectionRequest,
+		ReferenceID: &refID,
+		Title:       "New connection request",
+		Body:        "Abebe wants to connect with you",
+	})
+	svc.SendDirectChatPush(context.Background(), service.DirectMessagePushInput{
+		RecipientID:    userID,
+		ConversationID: convID,
+		MessageID:      msgID,
+		SenderID:       actorID,
+		SenderName:     "Abebe",
+		BodyPreview:    "Selam, ready to study?",
+	})
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	svc.Shutdown(shutdownCtx)
+
+	sent := sender.snapshot()
+	if len(sent) != 2 {
+		t.Fatalf("expected exactly 2 push notifications (connection_request + direct_chat), got %d: %+v", len(sent), sent)
+	}
+	if sent[0].Data["type"] != model.NotificationTypeConnectionRequest && sent[1].Data["type"] != model.NotificationTypeConnectionRequest {
+		t.Fatalf("expected connection_request push payload, got %+v", sent)
+	}
+	if sent[0].Data["conversation_id"] != convID.String() && sent[1].Data["conversation_id"] != convID.String() {
+		t.Fatalf("expected direct_chat push with conversation_id, got %+v", sent)
+	}
+
+	// Verify unregistered token self-pruning on a fresh service instance.
+	svcPrune := service.NewNotificationService(repo, nil)
+	svcPrune.AttachPushSender(&fakePushSender{err: push.ErrUnregisteredToken})
+	svcPrune.SendDirectChatPush(context.Background(), service.DirectMessagePushInput{
+		RecipientID:    userID,
+		ConversationID: convID,
+		SenderName:     "Abebe",
+		BodyPreview:    "Ping",
+	})
+	pruneCtx, pruneCancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer pruneCancel()
+	svcPrune.Shutdown(pruneCtx)
+
+	remaining, _ := repo.ListPushTokensByUser(context.Background(), userID)
+	if len(remaining) != 0 {
+		t.Fatalf("expected unregistered token to be deleted from repo, still had %v", remaining)
 	}
 }

@@ -35,6 +35,10 @@ type NotificationRepository interface {
 	GetUnreadCount(ctx context.Context, userID uuid.UUID) (int64, error)
 	MarkAsRead(ctx context.Context, notificationID, userID uuid.UUID) error
 	MarkAllAsRead(ctx context.Context, userID uuid.UUID) (int64, error)
+	UpsertPushToken(ctx context.Context, params model.UpsertPushTokenParams) error
+	DeletePushToken(ctx context.Context, userID uuid.UUID, token string) error
+	DeletePushTokensByToken(ctx context.Context, token string) error
+	ListPushTokensByUser(ctx context.Context, userID uuid.UUID) ([]string, error)
 }
 
 type pgNotificationRepository struct {
@@ -313,4 +317,70 @@ func (r *pgNotificationRepository) MarkAllAsRead(ctx context.Context, userID uui
 		return 0, fmt.Errorf("mark all notifications read: %w", err)
 	}
 	return tag.RowsAffected(), nil
+}
+
+func (r *pgNotificationRepository) UpsertPushToken(ctx context.Context, params model.UpsertPushTokenParams) error {
+	_, err := r.db.Exec(ctx, `
+		INSERT INTO user_push_tokens (user_id, token, platform, device_id, created_at, updated_at, last_seen_at)
+		VALUES ($1, $2, $3, $4, NOW(), NOW(), NOW())
+		ON CONFLICT (token)
+		DO UPDATE SET
+			user_id = EXCLUDED.user_id,
+			platform = EXCLUDED.platform,
+			device_id = COALESCE(NULLIF(EXCLUDED.device_id, ''), user_push_tokens.device_id),
+			updated_at = NOW(),
+			last_seen_at = NOW()
+	`, params.UserID, params.Token, params.Platform, params.DeviceID)
+	if err != nil {
+		return fmt.Errorf("upsert push token: %w", err)
+	}
+	return nil
+}
+
+func (r *pgNotificationRepository) DeletePushToken(ctx context.Context, userID uuid.UUID, token string) error {
+	_, err := r.db.Exec(ctx, `
+		DELETE FROM user_push_tokens
+		WHERE user_id = $1 AND token = $2
+	`, userID, token)
+	if err != nil {
+		return fmt.Errorf("delete push token: %w", err)
+	}
+	return nil
+}
+
+func (r *pgNotificationRepository) DeletePushTokensByToken(ctx context.Context, token string) error {
+	_, err := r.db.Exec(ctx, `
+		DELETE FROM user_push_tokens
+		WHERE token = $1
+	`, token)
+	if err != nil {
+		return fmt.Errorf("delete stale push token: %w", err)
+	}
+	return nil
+}
+
+func (r *pgNotificationRepository) ListPushTokensByUser(ctx context.Context, userID uuid.UUID) ([]string, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT token
+		FROM user_push_tokens
+		WHERE user_id = $1
+		ORDER BY updated_at DESC
+	`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list push tokens: %w", err)
+	}
+	defer rows.Close()
+
+	var tokens []string
+	for rows.Next() {
+		var tok string
+		if err := rows.Scan(&tok); err != nil {
+			return nil, fmt.Errorf("scan push token: %w", err)
+		}
+		tokens = append(tokens, tok)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate push tokens: %w", err)
+	}
+	return tokens, nil
 }

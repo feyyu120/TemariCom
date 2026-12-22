@@ -26,6 +26,7 @@ type ChatRepository interface {
 	GetOrCreateDirectConversation(ctx context.Context, user1ID, user2ID uuid.UUID) (*model.Conversation, error)
 	GetUserConversations(ctx context.Context, userID uuid.UUID, limit, offset int) ([]dto.ConversationResponse, error)
 	GetConversationByID(ctx context.Context, conversationID, userID uuid.UUID) (*model.Conversation, error)
+	GetConversationType(ctx context.Context, conversationID uuid.UUID) (model.ConversationType, error)
 	GetMessages(ctx context.Context, conversationID, currentUserID uuid.UUID, limit int, beforeTime *time.Time, beforeID *uuid.UUID) ([]dto.MessageResponse, error)
 	CreateMessage(ctx context.Context, msg *model.Message) (*dto.MessageResponse, []uuid.UUID, error)
 	MarkMessageDelivered(ctx context.Context, messageID, userID uuid.UUID) error
@@ -627,6 +628,19 @@ func (r *pgChatRepository) IsParticipant(ctx context.Context, conversationID, us
 	var exists bool
 	err := r.db.QueryRow(ctx, query, conversationID, userID).Scan(&exists)
 	return exists, err
+}
+
+// GetConversationType returns the type ('direct' or 'group') of a conversation.
+func (r *pgChatRepository) GetConversationType(ctx context.Context, conversationID uuid.UUID) (model.ConversationType, error) {
+	var convType string
+	err := r.db.QueryRow(ctx, `SELECT type FROM conversations WHERE id = $1`, conversationID).Scan(&convType)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", ErrNotFound
+		}
+		return "", fmt.Errorf("failed to get conversation type: %w", err)
+	}
+	return model.ConversationType(convType), nil
 }
 
 // SearchUsers searches for students/users by username, full name, or email prefix excluding current user
