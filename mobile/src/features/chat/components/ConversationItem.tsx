@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { memo, useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
@@ -14,12 +14,12 @@ interface ConversationItemProps {
   onPress: (conversation: Conversation) => void;
 }
 
-export const ConversationItem: React.FC<ConversationItemProps> = ({
+export const ConversationItem: React.FC<ConversationItemProps> = memo(function ConversationItem({
   conversation,
   isTyping = false,
   typingUser,
   onPress,
-}) => {
+}) {
   const { isDark } = useTheme();
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
 
@@ -125,4 +125,4 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
       </View>
     </TouchableOpacity>
   );
-};
+});

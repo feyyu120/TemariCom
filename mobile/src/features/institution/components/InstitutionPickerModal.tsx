@@ -20,7 +20,7 @@ interface InstitutionPickerModalProps {
   onSelectInstitution: (institution: Institution) => void;
 }
 
-export const InstitutionPickerModal: React.FC<InstitutionPickerModalProps> = ({
+const InstitutionPickerModalContent: React.FC<InstitutionPickerModalProps> = ({
   visible,
   onClose,
   institutions,
@@ -94,7 +94,7 @@ export const InstitutionPickerModal: React.FC<InstitutionPickerModalProps> = ({
               value={query}
               onChangeText={setQuery}
               placeholder="Search universities across Ethiopia..."
-              placeholderTextColor={colors.textSecondary}
+              placeholderTextColor={colors.textTertiary}
               style={{ color: colors.textPrimary }}
               className="flex-1 text-sm font-medium p-0"
               autoFocus={false}
@@ -204,5 +204,10 @@ export const InstitutionPickerModal: React.FC<InstitutionPickerModalProps> = ({
       </SafeAreaView>
     </Modal>
   );
+};
+
+export const InstitutionPickerModal: React.FC<InstitutionPickerModalProps> = (props) => {
+  if (!props.visible) return null;
+  return <InstitutionPickerModalContent {...props} />;
 };
 

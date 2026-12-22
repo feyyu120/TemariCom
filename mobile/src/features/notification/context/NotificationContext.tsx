@@ -1,7 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef } from 'react';
 import { AppState } from 'react-native';
+import {
+  type NotificationResponse,
+  addNotificationResponseReceivedListener,
+  addPushTokenListener,
+  clearLastNotificationResponse,
+  getLastNotificationResponse,
+} from 'expo-notifications';
 import { InfiniteData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { router, useRootNavigationState } from 'expo-router';
 import { useAuth } from '@/features/auth';
 import { useInAppToast } from '@/context';
 import {
@@ -13,6 +20,11 @@ import {
   normalizeNotificationItem,
 } from '../services/notificationApiService';
 import { notificationWebSocketService } from '../services/notificationWebSocketService';
+import {
+  extractPushRoute,
+  registerDevicePushToken,
+  syncPushTokenValue,
+} from '../services/pushNotificationService';
 import {
   NotificationItem,
   NotificationListResponse,
@@ -50,6 +62,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
   const { showSystemToast } = useInAppToast();
   const prevUserIdRef = useRef<string | null>(null);
   const appStateRef = useRef(AppState.currentState);
+  const rootNavigationState = useRootNavigationState();
 
   const isSignedIn = Boolean(isAuthenticated && !isAuthLoading && user?.id);
 
@@ -245,7 +258,9 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     const appStateSub = AppState.addEventListener('change', (nextState) => {
       const prevState = appStateRef.current;
       appStateRef.current = nextState;
-      if (prevState !== 'active' && nextState === 'active') {
+      if (nextState === 'background' && prevState !== 'background') {
+        notificationWebSocketService.disconnect();
+      } else if (prevState !== 'active' && nextState === 'active') {
         void notificationWebSocketService.connect();
         queryClient.invalidateQueries({ queryKey: notificationQueryKeys.unreadCount() });
       }
@@ -257,6 +272,54 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       appStateSub.remove();
     };
   }, [isSignedIn, queryClient, showSystemToast]);
+
+  // Register device FCM/APNs token while signed in and handle OS token rotation
+  useEffect(() => {
+    if (!isSignedIn || !user?.id) {
+      return;
+    }
+
+    void registerDevicePushToken();
+
+    const tokenSub = addPushTokenListener((deviceToken) => {
+      if (typeof deviceToken?.data === 'string' && deviceToken.data.trim()) {
+        void syncPushTokenValue(deviceToken.data);
+      }
+    });
+
+    return () => {
+      tokenSub.remove();
+    };
+  }, [isSignedIn, user?.id]);
+
+  // Deep-link to direct chat or received connection requests when a push notification is tapped
+  useEffect(() => {
+    if (!isSignedIn || !rootNavigationState?.key) {
+      return;
+    }
+
+    const handlePushResponse = (response: NotificationResponse | null) => {
+      const target = extractPushRoute(response);
+      if (!target) {
+        return;
+      }
+      clearLastNotificationResponse();
+      router.push(target as any);
+    };
+
+    const initialTimer = setTimeout(() => {
+      handlePushResponse(getLastNotificationResponse());
+    }, 0);
+
+    const responseSub = addNotificationResponseReceivedListener((response) => {
+      handlePushResponse(response);
+    });
+
+    return () => {
+      clearTimeout(initialTimer);
+      responseSub.remove();
+    };
+  }, [isSignedIn, rootNavigationState?.key]);
 
   const markReadMutation = useMutation({
     mutationFn: (notificationId: string) => notificationApiService.markAsRead(notificationId),

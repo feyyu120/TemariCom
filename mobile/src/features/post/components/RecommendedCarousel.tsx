@@ -2,19 +2,24 @@ import React from 'react';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme';
-import { RECOMMENDED_COURSES } from '../data/mockPostData';
-import { RecommendedCourse } from '../types';
+import { RecommendedCourse } from '@/features/post/types';
 
 interface RecommendedCarouselProps {
+  courses?: RecommendedCourse[];
   onSelectCourse: (course: RecommendedCourse) => void;
   onPersonalizePress?: () => void;
 }
 
 export function RecommendedCarousel({
+  courses = [],
   onSelectCourse,
   onPersonalizePress,
 }: RecommendedCarouselProps) {
   const { colors, shadows } = useTheme();
+
+  if (courses.length === 0) {
+    return null;
+  }
 
   return (
     <View className="py-2 mb-2">
@@ -49,7 +54,7 @@ export function RecommendedCarousel({
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}
       >
-        {RECOMMENDED_COURSES.map((course) => {
+        {courses.map((course) => {
           return (
             <TouchableOpacity
               key={course.id}
@@ -114,4 +119,3 @@ export function RecommendedCarousel({
     </View>
   );
 }
-

@@ -24,7 +24,7 @@ interface MessageActionModalProps {
   onDelete: (message: ChatMessage) => void;
 }
 
-export const MessageActionModal: React.FC<MessageActionModalProps> = ({
+const MessageActionModalContent: React.FC<MessageActionModalProps> = ({
   isVisible,
   message,
   isMine,
@@ -145,6 +145,11 @@ export const MessageActionModal: React.FC<MessageActionModalProps> = ({
       </Pressable>
     </Modal>
   );
+};
+
+export const MessageActionModal: React.FC<MessageActionModalProps> = (props) => {
+  if (!props.isVisible || !props.message) return null;
+  return <MessageActionModalContent {...props} />;
 };
 
 const styles = StyleSheet.create({

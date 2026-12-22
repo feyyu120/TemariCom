@@ -48,6 +48,10 @@ func (m *MockChatRepository) GetConversationByID(ctx context.Context, convID, us
 	return &model.Conversation{ID: convID}, nil
 }
 
+func (m *MockChatRepository) GetConversationType(ctx context.Context, convID uuid.UUID) (model.ConversationType, error) {
+	return model.ConversationTypeDirect, nil
+}
+
 func (m *MockChatRepository) GetMessages(ctx context.Context, convID, currentUserID uuid.UUID, limit int, beforeTime *time.Time, beforeID *uuid.UUID) ([]dto.MessageResponse, error) {
 	if m.GetMessagesFn != nil {
 		return m.GetMessagesFn(ctx, convID, currentUserID, limit, beforeTime, beforeID)

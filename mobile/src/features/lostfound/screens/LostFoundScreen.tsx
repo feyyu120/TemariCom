@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { Conversation, DirectChatModal, chatApiService } from '@/features/chat';
@@ -87,6 +88,15 @@ export default function LostFoundScreen() {
   const handleRefresh = useCallback(() => {
     refetch();
   }, [refetch]);
+
+  const handleOpenPostModal = useCallback(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    if (!isAuthenticated) {
+      setIsAuthModalOpen(true);
+      return;
+    }
+    setIsPostModalOpen(true);
+  }, [isAuthenticated]);
 
   const handleOpenSearch = useCallback(() => {
     setIsSearchOpen(true);
@@ -286,11 +296,7 @@ export default function LostFoundScreen() {
             <Pressable
               onPress={() => {
                 setIsMenuOpen(false);
-                if (!isAuthenticated) {
-                  setIsAuthModalOpen(true);
-                  return;
-                }
-                setIsPostModalOpen(true);
+                handleOpenPostModal();
               }}
               style={({ pressed }) => [
                 {
@@ -435,7 +441,7 @@ export default function LostFoundScreen() {
                 onChangeText={setSearchQuery}
                 onSubmitEditing={() => handleRefresh()}
                 placeholder="Search items"
-                placeholderTextColor={colors.iconSecondary}
+                placeholderTextColor={colors.textTertiary}
                 returnKeyType="search"
                 autoFocus
                 style={{ color: colors.textPrimary }}
@@ -529,9 +535,13 @@ export default function LostFoundScreen() {
       ) : (
         <FlatList
           data={items}
+          extraData={colors}
           keyExtractor={(item) => item.id}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ padding: 16, paddingBottom: 30 }}
+          initialNumToRender={6}
+          maxToRenderPerBatch={4}
+          windowSize={5}
+          contentContainerStyle={{ padding: 16, paddingBottom: Math.max(insets.bottom, 16) + 112 }}
           refreshControl={
             <RefreshControl
               refreshing={isRefetching}
@@ -557,25 +567,8 @@ export default function LostFoundScreen() {
                 style={{ color: colors.textSecondary }}
                 className="text-sm text-center mt-1.5 max-w-xs leading-relaxed"
               >
-                No lost or found items matched your search. Tap below to report a new item.
+                No lost or found items matched your search. Tap + Post to report an item.
               </Text>
-
-              <Pressable
-                onPress={() => {
-                  if (!isAuthenticated) {
-                    setIsAuthModalOpen(true);
-                    return;
-                  }
-                  setIsPostModalOpen(true);
-                }}
-                style={{ backgroundColor: colors.active }}
-                className="mt-5 px-5 py-2.5 rounded-xl flex-row items-center gap-1.5 active:opacity-90"
-              >
-                <Ionicons name="add" size={18} color={colors.activeText} />
-                <Text style={{ color: colors.activeText }} className="font-bold text-sm">
-                  Post an Item
-                </Text>
-              </Pressable>
             </View>
           }
           renderItem={({ item }) => (
@@ -588,6 +581,32 @@ export default function LostFoundScreen() {
           )}
         />
       )}
+
+      {/* Floating Action Button: + Post (Fixed bottom-right, matches Marketplace + Sell) */}
+      <TouchableOpacity
+        activeOpacity={0.9}
+        onPress={handleOpenPostModal}
+        style={[
+          {
+            position: 'absolute',
+            bottom: Math.max(insets.bottom, 16) + 40,
+            right: 20,
+            backgroundColor: colors.active,
+          },
+          shadows.card,
+        ]}
+        className="z-20 flex-row items-center px-5 py-3.5 rounded-full gap-1.5"
+        accessibilityRole="button"
+        accessibilityLabel="Post lost or found item"
+      >
+        <Ionicons name="add" size={20} color={colors.activeText} />
+        <Text
+          style={{ color: colors.activeText }}
+          className="text-sm font-bold"
+        >
+          Post
+        </Text>
+      </TouchableOpacity>
 
       {/* 6. Modals */}
       <ItemDetailModal

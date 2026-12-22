@@ -1,5 +1,5 @@
 import React from "react";
-import { View } from "react-native";
+import { Pressable, PressableProps, View } from "react-native";
 import { Tabs } from "expo-router";
 import { Ionicons, Octicons } from "@expo/vector-icons";
 import Entypo from '@expo/vector-icons/Entypo';
@@ -32,6 +32,29 @@ export default function TabsLayout() {
         },
         tabBarActiveTintColor: activeColor,
         tabBarInactiveTintColor: inactiveColor,
+        tabBarButton: ({
+          children,
+          onPress,
+          onLongPress,
+          accessibilityLabel,
+          accessibilityRole,
+          accessibilityState,
+          testID,
+          style,
+        }) => (
+          <Pressable
+            onPress={onPress as PressableProps["onPress"]}
+            onLongPress={onLongPress}
+            accessibilityLabel={accessibilityLabel}
+            accessibilityRole={accessibilityRole}
+            accessibilityState={accessibilityState}
+            testID={testID}
+            style={style}
+            android_ripple={undefined}
+          >
+            {children}
+          </Pressable>
+        ),
       }}
     >
       {/* 1. HOME TAB */}
@@ -77,7 +100,7 @@ export default function TabsLayout() {
         name="create"
         options={{
           title: "Create",
-          tabBarIcon: ({ focused }) => (
+          tabBarIcon: () => (
             <View
               style={{
                 width: 46,
@@ -91,7 +114,6 @@ export default function TabsLayout() {
                 shadowOpacity: 0.25,
                 shadowRadius: 2.5,
                 elevation: 3,
-                transform: [{ scale: focused ? 1.05 : 1 }],
               }}
             >
               <Entypo

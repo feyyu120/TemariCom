@@ -34,8 +34,8 @@ interface TikTokCommentsModalProps {
   onAuthRequired?: () => void;
 }
 
-export const TikTokCommentsModal: React.FC<TikTokCommentsModalProps> = memo(
-  function TikTokCommentsModal({
+const TikTokCommentsModalContent: React.FC<TikTokCommentsModalProps> = memo(
+  function TikTokCommentsModalContent({
     visible,
     onClose,
     postId,
@@ -169,7 +169,7 @@ export const TikTokCommentsModal: React.FC<TikTokCommentsModalProps> = memo(
         );
 
         try {
-          await homeService.toggleCommentLike(commentId, currentLiked);
+          await homeService.toggleCommentLike(commentId);
         } catch {
           // Rollback on failure
           setComments((prev) =>
@@ -488,7 +488,7 @@ export const TikTokCommentsModal: React.FC<TikTokCommentsModalProps> = memo(
                         ? `Reply to @${replyingTo.author.username || replyingTo.author.name}...`
                         : 'Add a comment...'
                     }
-                    placeholderTextColor={colors.textSecondary}
+                    placeholderTextColor={colors.textTertiary}
                     style={[styles.textInput, { color: colors.textPrimary }]}
                     multiline
                     returnKeyType="send"
@@ -526,6 +526,13 @@ export const TikTokCommentsModal: React.FC<TikTokCommentsModalProps> = memo(
         </KeyboardAvoidingView>
       </Modal>
     );
+  }
+);
+
+export const TikTokCommentsModal: React.FC<TikTokCommentsModalProps> = memo(
+  function TikTokCommentsModal(props) {
+    if (!props.visible) return null;
+    return <TikTokCommentsModalContent {...props} />;
   }
 );
 

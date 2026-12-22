@@ -24,7 +24,7 @@ interface PostItemModalProps {
   onItemCreated: (item: LostFoundItem) => void;
 }
 
-export const PostItemModal = memo(function PostItemModal({
+const PostItemModalContent = memo(function PostItemModalContent({
   visible,
   onClose,
   onItemCreated,
@@ -292,8 +292,8 @@ export const PostItemModal = memo(function PostItemModal({
               <TextInput
                 value={title}
                 onChangeText={setTitle}
-                placeholder="ID"
-                placeholderTextColor={colors.iconSecondary}
+                placeholder="e.g. Student ID, Black Wallet, Keys..."
+                placeholderTextColor={colors.textTertiary}
                 style={[
                   shadows.card,
                   {
@@ -316,8 +316,8 @@ export const PostItemModal = memo(function PostItemModal({
               <TextInput
                 value={location}
                 onChangeText={setLocation}
-                placeholder="Central Library"
-                placeholderTextColor={colors.iconSecondary}
+                placeholder="e.g. Central Library, Block 5..."
+                placeholderTextColor={colors.textTertiary}
                 style={[
                   shadows.card,
                   {
@@ -340,8 +340,8 @@ export const PostItemModal = memo(function PostItemModal({
               <TextInput
                 value={eventDate}
                 onChangeText={setEventDate}
-                placeholder="2026-10-20"
-                placeholderTextColor={colors.iconSecondary}
+                placeholder="e.g. YYYY-MM-DD"
+                placeholderTextColor={colors.textTertiary}
                 style={[
                   shadows.card,
                   {
@@ -364,8 +364,8 @@ export const PostItemModal = memo(function PostItemModal({
               <TextInput
                 value={phoneNumber}
                 onChangeText={setPhoneNumber}
-                placeholder="+251 912 345 678"
-                placeholderTextColor={colors.iconSecondary}
+                placeholder="e.g. +251 9XX XXX XXX"
+                placeholderTextColor={colors.textTertiary}
                 keyboardType="phone-pad"
                 style={[
                   shadows.card,
@@ -390,7 +390,7 @@ export const PostItemModal = memo(function PostItemModal({
                 value={description}
                 onChangeText={setDescription}
                 placeholder="Add details..."
-                placeholderTextColor={colors.iconSecondary}
+                placeholderTextColor={colors.textTertiary}
                 multiline
                 numberOfLines={4}
                 textAlignVertical="top"
@@ -431,4 +431,9 @@ export const PostItemModal = memo(function PostItemModal({
       </SafeAreaView>
     </Modal>
   );
+});
+
+export const PostItemModal = memo(function PostItemModal(props: PostItemModalProps) {
+  if (!props.visible) return null;
+  return <PostItemModalContent {...props} />;
 });

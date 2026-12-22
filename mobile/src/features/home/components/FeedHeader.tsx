@@ -107,8 +107,9 @@ export const FeedHeader: React.FC<FeedHeaderProps> = ({
       </View>
 
       {/* Floating Dropdown Modal Menu */}
+      {isDropdownOpen ? (
       <Modal
-        visible={isDropdownOpen}
+        visible
         transparent
         animationType="fade"
         onRequestClose={() => setIsDropdownOpen(false)}
@@ -182,6 +183,7 @@ export const FeedHeader: React.FC<FeedHeaderProps> = ({
           </View>
         </Pressable>
       </Modal>
+      ) : null}
     </View>
   );
 };

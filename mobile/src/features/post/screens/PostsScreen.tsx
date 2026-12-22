@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
+  Pressable,
   RefreshControl,
   Text,
   View,
@@ -109,7 +110,7 @@ export function PostsScreen() {
   }, [activeFilter]);
 
   // Backend Data Fetching via React Query hook
-  const { posts, isLoading, isFetching, isRefetching, refetch } = usePosts(filter);
+  const { posts, isLoading, isFetching, isRefetching, error, refetch } = usePosts(filter);
 
   // Mutations
   const toggleLikeMutation = useToggleLike();
@@ -197,8 +198,12 @@ export function PostsScreen() {
         <FlatList
           ref={flatListRef}
           data={showCardSkeletons ? [] : posts}
+          extraData={isDark}
           keyExtractor={(item) => item.id}
           showsVerticalScrollIndicator={false}
+          initialNumToRender={5}
+          maxToRenderPerBatch={4}
+          windowSize={5}
           contentContainerStyle={{ paddingBottom: 80 }}
           keyboardShouldPersistTaps="handled"
           refreshControl={
@@ -256,7 +261,43 @@ export function PostsScreen() {
             />
           )}
           ListEmptyComponent={
-            showCardSkeletons ? undefined : (
+            showCardSkeletons ? undefined : error ? (
+              <View className="py-16 px-6 items-center justify-center">
+                <View
+                  style={{ backgroundColor: colors.surfaceElevated }}
+                  className="w-16 h-16 rounded-full items-center justify-center mb-3"
+                >
+                  <Ionicons
+                    name="cloud-offline-outline"
+                    size={32}
+                    color={colors.iconSecondary}
+                  />
+                </View>
+                <Text
+                  style={{ color: colors.textPrimary }}
+                  className="text-base font-bold text-center mb-1"
+                >
+                  Could not load posts
+                </Text>
+                <Text
+                  style={{ color: colors.textSecondary }}
+                  className="text-xs text-center leading-relaxed max-w-[260px] mb-4"
+                >
+                  {error instanceof Error ? error.message : 'Unable to reach server. Please try again.'}
+                </Text>
+                <Pressable
+                  onPress={handleRefresh}
+                  style={{ backgroundColor: colors.surfaceElevated, borderColor: colors.border }}
+                  className="px-4 py-2 rounded-xl border active:opacity-75"
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry loading posts"
+                >
+                  <Text style={{ color: colors.textPrimary }} className="text-xs font-semibold">
+                    Retry
+                  </Text>
+                </Pressable>
+              </View>
+            ) : (
               <View className="py-16 px-6 items-center justify-center">
                 <View
                   style={{ backgroundColor: colors.surfaceElevated }}

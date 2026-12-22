@@ -43,7 +43,7 @@ interface DirectChatModalProps {
   onClearInitialForward?: () => void;
 }
 
-export const DirectChatModal: React.FC<DirectChatModalProps> = ({
+const DirectChatModalContent: React.FC<DirectChatModalProps> = ({
   isVisible,
   conversation,
   onClose,
@@ -1336,6 +1336,11 @@ export const DirectChatModal: React.FC<DirectChatModalProps> = ({
       />
     </Modal>
   );
+};
+
+export const DirectChatModal: React.FC<DirectChatModalProps> = (props) => {
+  if (!props.isVisible || !props.conversation) return null;
+  return <DirectChatModalContent {...props} />;
 };
 
 const styles = StyleSheet.create({

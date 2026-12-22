@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { memo, useRef, useState } from 'react';
 import {
   Alert,
   Dimensions,
@@ -31,7 +31,7 @@ interface PostCardProps {
   commentsCount?: number;
 }
 
-export function PostCard({
+export const PostCard = memo(function PostCard({
   post,
   onPress,
   onAuthorPress,
@@ -56,12 +56,10 @@ export function PostCard({
 
   const {
     hasAttachedFile,
-    isNote,
     isVideo,
     isPdf,
     isImageMedia,
     imagePreviewUrl,
-    badgeLabel,
   } = getPostMediaPresentation(post);
 
   // Format duration into hh:mm:ss or mm:ss
@@ -75,14 +73,6 @@ export function PostCard({
     }
     return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
   };
-
-  const badgeIconName: keyof typeof Ionicons.glyphMap = isVideo
-    ? 'videocam-outline'
-    : isPdf || isNote
-    ? 'document-text-outline'
-    : isImageMedia
-    ? 'image-outline'
-    : 'bookmark-outline';
 
   // Author details
   const authorName =
@@ -225,19 +215,6 @@ export function PostCard({
               </View>
             )}
 
-            {/* Category Badge (Top-Left) */}
-            <View className="absolute top-3 left-3 bg-black/60 px-2.5 py-1 rounded-full flex-row items-center">
-              <Ionicons
-                name={badgeIconName}
-                size={12}
-                color="#FFFFFF"
-                style={{ marginRight: 4 }}
-              />
-              <Text className="text-[11px] font-semibold text-white">
-                {badgeLabel}
-              </Text>
-            </View>
-
             {/* Duration Badge (Video) */}
             {isVideo && post.durationSeconds && (
               <View className="absolute bottom-2.5 right-3 bg-black/80 px-2 py-0.5 rounded-md flex-row items-center">
@@ -272,32 +249,6 @@ export function PostCard({
 
         {/* Card Content Body */}
         <View className={`p-3.5 pb-1 ${!hasAttachedFile ? 'pt-3.5' : ''}`}>
-          {/* Compact Note Badge when post has no attached file/photo */}
-          {!hasAttachedFile && (
-            <View className="flex-row items-center mb-2">
-              <View
-                style={{
-                  backgroundColor: colors.surfaceElevated,
-                  borderColor: colors.borderSubtle,
-                }}
-                className="px-2.5 py-1 rounded-full border flex-row items-center"
-              >
-                <Ionicons
-                  name={badgeIconName}
-                  size={12}
-                  color={colors.textSecondary}
-                  style={{ marginRight: 4 }}
-                />
-                <Text
-                  style={{ color: colors.textSecondary }}
-                  className="text-[11px] font-semibold"
-                >
-                  {badgeLabel}
-                </Text>
-              </View>
-            </View>
-          )}
-
           {/* Tags / Subject */}
           {post.tags && post.tags.length > 0 && (
             <View className="flex-row flex-wrap gap-1.5 mb-1.5">
@@ -549,8 +500,9 @@ export function PostCard({
       </View>
 
       {/* Post Options Popup Menu */}
+      {isMenuOpen ? (
       <Modal
-        visible={isMenuOpen}
+        visible
         transparent
         animationType="fade"
         onRequestClose={() => setIsMenuOpen(false)}
@@ -672,6 +624,7 @@ export function PostCard({
           </View>
         </Pressable>
       </Modal>
+      ) : null}
     </View>
   );
-}
+});

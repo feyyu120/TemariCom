@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth';
 import { useInAppToast } from '@/context';
@@ -138,9 +139,21 @@ export function ChatUnreadProvider({ children }: { children: React.ReactNode }) 
       });
     });
 
+    let prevAppState = AppState.currentState;
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'background' && prevAppState !== 'background') {
+        chatWebSocketService.disconnect();
+      } else if (prevAppState !== 'active' && nextState === 'active') {
+        chatWebSocketService.connect();
+        void chatSyncService.syncConversations();
+      }
+      prevAppState = nextState;
+    });
+
     return () => {
       unsubscribeMsg();
       unsubscribeRead();
+      appStateSub.remove();
     };
   }, [isAuthenticated, user?.id]);
 

@@ -1,13 +1,15 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Animated, PanResponder, View } from "react-native";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PanResponder, View } from "react-native";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
 import * as SplashScreen from "expo-splash-screen";
+import { enableFreeze } from "react-native-screens";
 import { useFonts } from "expo-font";
-import { Ionicons, Entypo, MaterialCommunityIcons, Feather } from "@expo/vector-icons";
+import { Ionicons, Entypo, MaterialCommunityIcons } from "@expo/vector-icons";
 import "@/global.css";
+import { AnimatedSplashOverlay } from "@/components/common/AnimatedSplashOverlay";
 import { DrawerProvider, useDrawer } from "@/context/DrawerContext";
 import { InAppToastProvider } from "@/context";
 import { SideBar } from "@/components/navigation/SideBar";
@@ -19,10 +21,13 @@ import { QueryProvider, useAppCacheWarmer } from "@/services/query";
 import { initDatabase } from "@/services/database";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 
-// Keep native splash screen visible until fonts and layout are ready
+// Keep native splash screen visible until fonts and root layout are ready
 SplashScreen.preventAutoHideAsync().catch(() => {
   /* reloading in development */
 });
+
+// Freeze inactive tabs and stack screens so theme toggles only re-render visible UI
+enableFreeze(true);
 
 function RootStack({ onLayout }: { onLayout: () => void }) {
   const { isDark, colors } = useTheme();
@@ -55,6 +60,16 @@ function RootStack({ onLayout }: { onLayout: () => void }) {
     [isOpen, openDrawer]
   );
 
+  const stackScreenOptions = useMemo(
+    () => ({
+      headerShown: false,
+      contentStyle: {
+        backgroundColor: colors.background,
+      },
+    }),
+    [colors.background]
+  );
+
   return (
     <View
       onLayout={onLayout}
@@ -64,14 +79,7 @@ function RootStack({ onLayout }: { onLayout: () => void }) {
       <StatusBar
         style={isDark ? "light" : "dark"}
       />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: {
-            backgroundColor: colors.background,
-          },
-        }}
-      >
+      <Stack screenOptions={stackScreenOptions}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="library" options={{ animation: "none" }} />
         <Stack.Screen name="tutor" />
@@ -90,10 +98,12 @@ export default function RootLayout() {
     ...Ionicons.font,
     ...Entypo.font,
     ...MaterialCommunityIcons.font,
-    ...Feather.font,
   });
 
-  const [fadeAnim] = useState(() => new Animated.Value(0));
+  const [layoutReady, setLayoutReady] = useState(false);
+  const [overlayImageReady, setOverlayImageReady] = useState(false);
+  const [showSplashOverlay, setShowSplashOverlay] = useState(true);
+  const nativeSplashHiddenRef = useRef(false);
 
   useEffect(() => {
     initDatabase().catch((err) => {
@@ -101,19 +111,40 @@ export default function RootLayout() {
     });
   }, []);
 
-  const onLayoutRootView = useCallback(async () => {
-    if (fontsLoaded || fontError) {
-      // Hide native splash screen
-      await SplashScreen.hideAsync().catch(() => {});
-
-      // Smooth fade-in transition
-      Animated.timing(fadeAnim, {
-        toValue: 1,
-        duration: 200,
-        useNativeDriver: true,
-      }).start();
+  const hideNativeSplash = useCallback(() => {
+    if (nativeSplashHiddenRef.current) return;
+    nativeSplashHiddenRef.current = true;
+    try {
+      SplashScreen.setOptions({ duration: 0, fade: false });
+    } catch {
+      // Ignored on platforms where setOptions is unavailable
     }
-  }, [fontsLoaded, fontError, fadeAnim]);
+    try {
+      SplashScreen.hide();
+    } catch {
+      void SplashScreen.hideAsync().catch(() => {});
+    }
+  }, []);
+
+  const onLayoutRootView = useCallback(() => {
+    if (fontsLoaded || fontError) {
+      setLayoutReady(true);
+    }
+  }, [fontsLoaded, fontError]);
+
+  const onSplashImageReady = useCallback(() => {
+    setOverlayImageReady(true);
+  }, []);
+
+  const onSplashComplete = useCallback(() => {
+    setShowSplashOverlay(false);
+  }, []);
+
+  useEffect(() => {
+    if (layoutReady && overlayImageReady) {
+      hideNativeSplash();
+    }
+  }, [layoutReady, overlayImageReady, hideNativeSplash]);
 
   if (!fontsLoaded && !fontError) {
     return null;
@@ -130,9 +161,16 @@ export default function RootLayout() {
                 <NotificationProvider>
                   <ChatUnreadProvider>
                     <DrawerProvider>
-                      <Animated.View style={{ flex: 1, opacity: fadeAnim }}>
+                      <View style={{ flex: 1 }}>
                         <RootStack onLayout={onLayoutRootView} />
-                      </Animated.View>
+                        {showSplashOverlay && (
+                          <AnimatedSplashOverlay
+                            canStart={layoutReady}
+                            onImageReady={onSplashImageReady}
+                            onComplete={onSplashComplete}
+                          />
+                        )}
+                      </View>
                     </DrawerProvider>
                   </ChatUnreadProvider>
                 </NotificationProvider>

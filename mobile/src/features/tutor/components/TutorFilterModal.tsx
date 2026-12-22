@@ -19,7 +19,7 @@ interface TutorFilterModalProps {
   onReset: () => void;
 }
 
-export function TutorFilterModal({
+function TutorFilterModalContent({
   visible,
   filter,
   onClose,
@@ -326,5 +326,10 @@ export function TutorFilterModal({
       </View>
     </Modal>
   );
+}
+
+export function TutorFilterModal(props: TutorFilterModalProps) {
+  if (!props.visible) return null;
+  return <TutorFilterModalContent {...props} />;
 }
 

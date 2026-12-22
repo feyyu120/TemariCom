@@ -26,6 +26,7 @@ import (
 	"TemariCom/internal/modules/notification/model"
 	"TemariCom/internal/modules/notification/repository"
 	notifService "TemariCom/internal/modules/notification/service"
+	"TemariCom/internal/platform/push"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -275,6 +276,16 @@ type fakeNotifService struct {
 }
 
 func (s *fakeNotifService) AttachHub(hub notifService.RealtimeHub) {}
+func (s *fakeNotifService) AttachPushSender(sender push.Sender)    {}
+func (s *fakeNotifService) RegisterPushToken(ctx context.Context, userID uuid.UUID, token, platform string, deviceID *string) error {
+	return nil
+}
+func (s *fakeNotifService) UnregisterPushToken(ctx context.Context, userID uuid.UUID, token string) error {
+	return nil
+}
+func (s *fakeNotifService) SendDirectChatPush(ctx context.Context, input notifService.DirectMessagePushInput) {
+}
+func (s *fakeNotifService) Shutdown(ctx context.Context) {}
 func (s *fakeNotifService) CreateNotification(ctx context.Context, params model.CreateNotificationParams) (*model.Notification, error) {
 	return nil, nil
 }

@@ -48,4 +48,13 @@ func TestAvatarKeyGenerationAndResolution(t *testing.T) {
 	if client.ExtractKey(key) != key {
 		t.Fatalf("expected extracted key '%s', got '%s'", key, client.ExtractKey(key))
 	}
+
+	// 6. Verify Marketplace key generation sanitizes traversal & resolves MediaURL
+	mktKey := client.GenerateMarketplaceKey("../"+userID, ".jpeg")
+	if !strings.HasPrefix(mktKey, "marketplace/"+userID+"/") || !strings.HasSuffix(mktKey, ".jpg") {
+		t.Fatalf("unexpected marketplace key '%s'", mktKey)
+	}
+	if !strings.HasPrefix(client.MediaURL(mktKey), "https://pub-58c15ad5adaf4bdb8b12de6db6249645.r2.dev/marketplace/"+userID+"/") {
+		t.Fatalf("unexpected marketplace MediaURL '%s'", client.MediaURL(mktKey))
+	}
 }

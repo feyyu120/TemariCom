@@ -205,8 +205,12 @@ export function LibraryScreen() {
         {/* Courses List */}
         <FlatList
           data={courses}
+          extraData={colors}
           keyExtractor={(item) => item.id}
           showsVerticalScrollIndicator={false}
+          initialNumToRender={8}
+          maxToRenderPerBatch={6}
+          windowSize={5}
           contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
           renderItem={({ item }) => (
             <TouchableOpacity

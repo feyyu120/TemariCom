@@ -13,6 +13,7 @@ import (
 
 	authService "TemariCom/internal/modules/auth/service"
 	"TemariCom/internal/modules/chat/dto"
+	"TemariCom/internal/modules/chat/model"
 	"TemariCom/internal/modules/chat/repository"
 	"TemariCom/internal/modules/chat/service"
 	"TemariCom/internal/validators"
@@ -42,12 +43,28 @@ func isWebSocketUpgradeRequest(r *http.Request) bool {
 	return false
 }
 
+// DirectMessagePushInput carries direct message metadata for offline mobile push notifications.
+type DirectMessagePushInput struct {
+	RecipientID    uuid.UUID
+	ConversationID uuid.UUID
+	MessageID      uuid.UUID
+	SenderID       uuid.UUID
+	SenderName     string
+	BodyPreview    string
+}
+
+// DirectMessagePushNotifier dispatches push notifications for offline direct messages.
+type DirectMessagePushNotifier interface {
+	SendDirectChatPush(ctx context.Context, input DirectMessagePushInput)
+}
+
 type ChatHandler struct {
 	chatService     service.ChatService
 	authService     authService.AuthService
 	hub             *WSHub
 	typingThrottler *TypingThrottler
 	userLimiters    sync.Map
+	pushNotifier    DirectMessagePushNotifier
 }
 
 func NewChatHandler(chatService service.ChatService, authService authService.AuthService, hub *WSHub) *ChatHandler {
@@ -57,6 +74,11 @@ func NewChatHandler(chatService service.ChatService, authService authService.Aut
 		hub:             hub,
 		typingThrottler: NewTypingThrottler(DefaultTypingThrottleInterval),
 	}
+}
+
+// SetPushNotifier configures an optional push notifier for offline direct chat messages.
+func (h *ChatHandler) SetPushNotifier(notifier DirectMessagePushNotifier) {
+	h.pushNotifier = notifier
 }
 
 func (h *ChatHandler) getUserRateLimiter(userID uuid.UUID) *ConnectionRateLimiter {
@@ -92,9 +114,11 @@ func (h *ChatHandler) extractAuthUser(c *gin.Context) (uuid.UUID, error) {
 	return user.ID, nil
 }
 
-// dispatchRealtimeMessage delivers message to online recipients and records receipts
+// dispatchRealtimeMessage delivers message to online recipients, records receipts,
+// and dispatches push notifications for offline recipients in direct chats.
 func (h *ChatHandler) dispatchRealtimeMessage(ctx context.Context, convID, senderID uuid.UUID, msg *dto.MessageResponse, recipientIDs []uuid.UUID) {
-	// Deliver to online recipients only; the sender already has the sent message.
+	var offlineRecipients []uuid.UUID
+
 	for _, recipientID := range recipientIDs {
 		if h.hub.IsUserOnline(recipientID) {
 			// Recipient is online: Deliver via WebSocket immediately
@@ -111,10 +135,86 @@ func (h *ChatHandler) dispatchRealtimeMessage(ctx context.Context, convID, sende
 				DeliveredAt:    time.Now(),
 			}
 			h.hub.SendToUser(senderID, dto.WSEventMessageDelivered, deliveredPayload)
+		} else {
+			offlineRecipients = append(offlineRecipients, recipientID)
 		}
-		// If recipient is offline, the message remains safely in the DB.
-		// When the recipient logs in or opens the conversation, they fetch it via GET /messages.
 	}
+
+	if len(offlineRecipients) == 0 || h.pushNotifier == nil {
+		return
+	}
+
+	// Only direct (1-on-1) chats send push notifications.
+	convType, err := h.chatService.GetConversationType(ctx, convID)
+	if err != nil || convType != model.ConversationTypeDirect {
+		return
+	}
+
+	senderName, bodyPreview := formatDirectMessagePush(msg)
+	var msgID uuid.UUID
+	if msg != nil {
+		msgID = msg.ID
+	}
+
+	for _, recipientID := range offlineRecipients {
+		h.pushNotifier.SendDirectChatPush(ctx, DirectMessagePushInput{
+			RecipientID:    recipientID,
+			ConversationID: convID,
+			MessageID:      msgID,
+			SenderID:       senderID,
+			SenderName:     senderName,
+			BodyPreview:    bodyPreview,
+		})
+	}
+}
+
+func formatDirectMessagePush(msg *dto.MessageResponse) (senderName, bodyPreview string) {
+	if msg != nil && msg.Sender != nil {
+		senderName = strings.TrimSpace(msg.Sender.FullName)
+		if senderName == "" {
+			if username := strings.TrimSpace(msg.Sender.Username); username != "" {
+				senderName = "@" + username
+			}
+		}
+	}
+	if senderName == "" {
+		senderName = "New message"
+	}
+
+	if msg == nil {
+		return senderName, "Sent you a message"
+	}
+
+	text := strings.TrimSpace(msg.Content)
+	switch model.MessageType(msg.MessageType) {
+	case model.MessageTypeImage:
+		if text != "" {
+			bodyPreview = "Photo: " + text
+		} else {
+			bodyPreview = "Sent a photo"
+		}
+	case model.MessageTypeVideo:
+		if text != "" {
+			bodyPreview = "Video: " + text
+		} else {
+			bodyPreview = "Sent a video"
+		}
+	case model.MessageTypeAudio:
+		bodyPreview = "Sent a voice message"
+	case model.MessageTypeFile:
+		bodyPreview = "Sent a file"
+	default:
+		bodyPreview = text
+	}
+
+	if bodyPreview == "" {
+		bodyPreview = "Sent you a message"
+	}
+	runes := []rune(bodyPreview)
+	if len(runes) > 120 {
+		bodyPreview = string(runes[:117]) + "..."
+	}
+	return senderName, bodyPreview
 }
 
 // ============================================================================

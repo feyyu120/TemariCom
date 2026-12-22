@@ -83,3 +83,9 @@ func AuthRateLimiter() gin.HandlerFunc {
 func SessionEndpointRateLimiter() gin.HandlerFunc {
 	return rateLimitMiddleware(60, 1*time.Minute)
 }
+
+// FeedbackRateLimiter restricts app feedback submissions (5 requests per 5 minutes per IP)
+// to prevent anonymous/authenticated spam while allowing legitimate submissions.
+func FeedbackRateLimiter() gin.HandlerFunc {
+	return rateLimitMiddleware(5, 5*time.Minute)
+}

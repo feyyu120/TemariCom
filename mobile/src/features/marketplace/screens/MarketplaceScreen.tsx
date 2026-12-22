@@ -1,10 +1,11 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   FlatList,
+  Keyboard,
   Modal,
   Pressable,
   RefreshControl,
-  ScrollView,
   Text,
   TextInput,
   TouchableOpacity,
@@ -12,124 +13,214 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { ScreenContainer } from '@/components/common';
+import { useAuth } from '@/features/auth/context/AuthContext';
+import { AuthModal } from '@/features/auth/components/AuthModal';
+import { Conversation, DirectChatModal, chatApiService } from '@/features/chat';
+import { ScreenContainer, Skeleton } from '@/components/common';
 import { useInAppToast } from '@/context/InAppToastContext';
 import { useTheme } from '@/theme';
-import { MarketplaceCategory, MarketplaceItem } from '../types';
-import { MOCK_MARKETPLACE_ITEMS } from '../data/mockMarketplaceItems';
+import {
+  MarketplaceItem,
+} from '../types';
+import {
+  useDeleteMarketplaceItem,
+  useMarketplaceItems,
+  useUpdateMarketplaceItem,
+} from '../hooks/useMarketplaceQuery';
 import { MarketplaceCard } from '../components/MarketplaceCard';
 import { MarketplaceItemDetailModal } from '../components/MarketplaceItemDetailModal';
 import { CreateMarketplaceItemModal } from '../components/CreateMarketplaceItemModal';
 
-const CATEGORIES: { key: MarketplaceCategory; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { key: 'all', label: 'All Items', icon: 'grid-outline' },
-  { key: 'textbooks', label: 'Textbooks', icon: 'book-outline' },
-  { key: 'electronics', label: 'Electronics', icon: 'laptop-outline' },
-  { key: 'dorm', label: 'Dorm', icon: 'bed-outline' },
-  { key: 'stationery', label: 'Stationery', icon: 'pencil-outline' },
-  { key: 'fashion', label: 'Fashion', icon: 'shirt-outline' },
-];
+function MarketplaceGridSkeleton() {
+  const { colors } = useTheme();
+  return (
+    <View className="px-4 pt-3 flex-row flex-wrap justify-between gap-y-3">
+      {[0, 1, 2, 3, 4, 5].map((idx) => (
+        <View
+          key={idx}
+          style={{
+            width: '48.5%',
+            backgroundColor: colors.surface,
+            borderColor: colors.border,
+          }}
+          className="rounded-2xl border overflow-hidden"
+        >
+          <Skeleton width="100%" height={156} borderRadius={0} />
+          <View className="p-3 gap-2">
+            <Skeleton width="55%" height={16} borderRadius={6} />
+            <Skeleton width="90%" height={14} borderRadius={6} />
+            <Skeleton width="70%" height={12} borderRadius={6} />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
 
 export default function MarketplaceScreen() {
-  const router = useRouter();
+  const { colors, shadows } = useTheme();
   const insets = useSafeAreaInsets();
-  const { colors, isDark, shadows } = useTheme();
+  const { isAuthenticated, user } = useAuth();
   const { showSystemToast } = useInAppToast();
 
-  const [items, setItems] = useState<MarketplaceItem[]>(MOCK_MARKETPLACE_ITEMS);
-  const [selectedCategory, setSelectedCategory] = useState<MarketplaceCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [refreshing, setRefreshing] = useState(false);
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [menuVisible, setMenuVisible] = useState(false);
 
-  // 3-Dot Menu Dropdown State
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-
-  // Modals
   const [selectedItem, setSelectedItem] = useState<MarketplaceItem | null>(null);
-  const [isDetailVisible, setIsDetailVisible] = useState(false);
-  const [isCreateVisible, setIsCreateVisible] = useState(false);
+  const [detailModalVisible, setDetailModalVisible] = useState(false);
+  const [createModalVisible, setCreateModalVisible] = useState(false);
+  const [authModalVisible, setAuthModalVisible] = useState(false);
 
-  // Filter items
-  const filteredItems = useMemo(() => {
-    let result = items;
+  const [activeConversation, setActiveConversation] = useState<Conversation | null>(null);
+  const [chatModalVisible, setChatModalVisible] = useState(false);
+  const [isOpeningDM, setIsOpeningDM] = useState(false);
 
-    if (selectedCategory !== 'all') {
-      result = result.filter((item) => item.category === selectedCategory);
-    }
+  const currentUserId = user?.id;
 
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      result = result.filter(
-        (item) =>
-          item.title.toLowerCase().includes(q) ||
-          item.description.toLowerCase().includes(q) ||
-          item.location.toLowerCase().includes(q)
-      );
-    }
+  // Debounce search text cleanly before querying backend
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    const timer = setTimeout(
+      () => {
+        setDebouncedSearch(trimmed);
+      },
+      trimmed ? 300 : 0
+    );
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
-    return result;
-  }, [items, selectedCategory, searchQuery]);
+  const {
+    data: items = [],
+    isLoading,
+    isFetching,
+    isRefetching,
+    isError,
+    refetch,
+  } = useMarketplaceItems({
+    search: debouncedSearch || undefined,
+    limit: 40,
+  });
 
-  const onRefresh = useCallback(() => {
-    setRefreshing(true);
+  const updateMutation = useUpdateMarketplaceItem();
+  const deleteMutation = useDeleteMarketplaceItem();
+
+  const handleOpenCreate = useCallback(() => {
+    setMenuVisible(false);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    setTimeout(() => {
-      setRefreshing(false);
-    }, 600);
-  }, []);
+    if (!isAuthenticated) {
+      setAuthModalVisible(true);
+      return;
+    }
+    setCreateModalVisible(true);
+  }, [isAuthenticated]);
 
   const handleCardPress = useCallback((item: MarketplaceItem) => {
     Haptics.selectionAsync().catch(() => {});
     setSelectedItem(item);
-    setIsDetailVisible(true);
+    setDetailModalVisible(true);
   }, []);
 
-  const handleToggleLike = useCallback((targetItem: MarketplaceItem) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    setItems((prev) =>
-      prev.map((item) => {
-        if (item.id === targetItem.id) {
-          const wasLiked = Boolean(item.isLiked);
-          return {
-            ...item,
-            isLiked: !wasLiked,
-            likesCount: (item.likesCount || 0) + (wasLiked ? -1 : 1),
-          };
-        }
-        return item;
-      })
-    );
+  const handleCloseDetail = useCallback(() => {
+    setDetailModalVisible(false);
+    setSelectedItem(null);
+  }, []);
 
-    if (selectedItem?.id === targetItem.id) {
-      setSelectedItem((prev) => {
-        if (!prev) return null;
-        const wasLiked = Boolean(prev.isLiked);
-        return {
-          ...prev,
-          isLiked: !wasLiked,
-          likesCount: (prev.likesCount || 0) + (wasLiked ? -1 : 1),
-        };
+  const handleItemCreated = useCallback(
+    (created: MarketplaceItem) => {
+      showSystemToast({
+        title: 'Listing Posted',
+        message: `"${created.title}" is now visible in Marketplace.`,
       });
-    }
-  }, [selectedItem]);
+    },
+    [showSystemToast]
+  );
 
-  const handleCreateSubmit = useCallback((newItem: MarketplaceItem) => {
-    setItems((prev) => [newItem, ...prev]);
-    showSystemToast({
-      title: 'Item Listed!',
-      message: 'Your item is now visible on the campus marketplace.',
-    });
-  }, [showSystemToast]);
+  const handleMessageSeller = useCallback(
+    async (item: MarketplaceItem) => {
+      if (isOpeningDM) return;
 
-  const handleChatWithSeller = useCallback((_sellerId: string, sellerName: string) => {
-    showSystemToast({
-      title: 'Direct Chat',
-      message: `Opening conversation with ${sellerName}...`,
-    });
-    router.push('/chat' as any);
-  }, [router, showSystemToast]);
+      if (!isAuthenticated) {
+        setDetailModalVisible(false);
+        setAuthModalVisible(true);
+        return;
+      }
+
+      if (currentUserId && item.user_id === currentUserId) {
+        showSystemToast({
+          title: 'Your Listing',
+          message: 'You are the seller of this listing.',
+        });
+        return;
+      }
+
+      setIsOpeningDM(true);
+      try {
+        const conversation = await chatApiService.createDirectConversation(item.user_id);
+        setDetailModalVisible(false);
+        setSelectedItem(null);
+        setActiveConversation(conversation);
+        setChatModalVisible(true);
+      } catch (err: any) {
+        showSystemToast({
+          title: 'Could Not Start Chat',
+          message: err?.message || 'Unable to message this seller right now.',
+        });
+      } finally {
+        setIsOpeningDM(false);
+      }
+    },
+    [isOpeningDM, isAuthenticated, currentUserId, showSystemToast]
+  );
+
+  const handleToggleSold = useCallback(
+    async (item: MarketplaceItem) => {
+      const nextStatus = item.status === 'sold' ? 'active' : 'sold';
+      const updated = await updateMutation.mutateAsync({
+        id: item.id,
+        payload: { status: nextStatus },
+      });
+
+      if (nextStatus === 'sold') {
+        setDetailModalVisible(false);
+        setSelectedItem(null);
+        showSystemToast({
+          title: 'Marked as Sold',
+          message: `"${item.title}" has been removed from active listings.`,
+        });
+      } else {
+        setSelectedItem(updated);
+        showSystemToast({
+          title: 'Listing Restored',
+          message: `"${item.title}" is now active.`,
+        });
+      }
+    },
+    [updateMutation, showSystemToast]
+  );
+
+  const handleDeleteItem = useCallback(
+    async (item: MarketplaceItem) => {
+      await deleteMutation.mutateAsync(item.id);
+      setDetailModalVisible(false);
+      setSelectedItem(null);
+      showSystemToast({
+        title: 'Listing Deleted',
+        message: `"${item.title}" was deleted.`,
+      });
+    },
+    [deleteMutation, showSystemToast]
+  );
+
+  const renderItem = useCallback(
+    ({ item }: { item: MarketplaceItem }) => (
+      <View style={{ width: '48.5%' }}>
+        <MarketplaceCard item={item} onPress={handleCardPress} />
+      </View>
+    ),
+    [handleCardPress]
+  );
 
   return (
     <ScreenContainer activeItem="Marketplace">
@@ -138,158 +229,50 @@ export default function MarketplaceScreen() {
         style={{ backgroundColor: colors.background }}
         className="flex-1"
       >
-        {/* 1. Header: Text Title on Left, 3-Dot Vertical Icon on Right (Matches Chat & LostFound) */}
-        <View className="flex-row items-center justify-between px-5 pt-3 pb-2">
+        {/* Top Header */}
+        <View
+          style={{
+            backgroundColor: colors.background,
+            borderBottomColor: colors.borderSubtle,
+          }}
+          className="px-4 py-3 border-b flex-row items-center justify-between"
+        >
           <Text
             style={{ color: colors.textPrimary }}
-            className="text-xl font-bold tracking-tight text-textPrimary-light dark:text-textPrimary"
+            className="text-2xl font-bold tracking-tight"
           >
             Marketplace
           </Text>
 
-          <TouchableOpacity
-            onPress={() => setIsMenuOpen(true)}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            activeOpacity={0.7}
-            className="w-10 h-10 rounded-full items-center justify-center active:bg-gray-100 dark:active:bg-[#1F2228]"
-            accessibilityRole="button"
+          <Pressable
+            onPress={() => {
+              Keyboard.dismiss();
+              setMenuVisible(true);
+            }}
+            hitSlop={10}
             accessibilityLabel="Marketplace menu"
+            style={{ backgroundColor: colors.surface }}
+            className="w-10 h-10 rounded-full items-center justify-center active:opacity-80"
           >
             <Ionicons
               name="ellipsis-vertical"
-              size={22}
-              color={isDark ? '#F2F3F5' : '#17191D'}
+              size={20}
+              color={colors.iconPrimary}
             />
-          </TouchableOpacity>
+          </Pressable>
         </View>
 
-        {/* 2. Three-Dot Popup Menu Modal */}
-        <Modal
-          visible={isMenuOpen}
-          transparent={true}
-          animationType="fade"
-          onRequestClose={() => setIsMenuOpen(false)}
+        {/* Search Bar */}
+        <View
+          style={{ backgroundColor: colors.background }}
+          className="px-4 pt-3 pb-2"
         >
-          <Pressable
-            onPress={() => setIsMenuOpen(false)}
-            className="flex-1 bg-black/35"
-          >
-            <View
-              style={{
-                position: 'absolute',
-                top: insets.top + 48,
-                right: 16,
-                backgroundColor: colors.surfaceElevated,
-                borderColor: colors.border,
-                width: 190,
-                borderRadius: 16,
-                borderWidth: 1,
-                shadowColor: '#000000',
-                shadowOffset: { width: 0, height: 4 },
-                shadowOpacity: 0.25,
-                shadowRadius: 10,
-                elevation: 8,
-                paddingVertical: 6,
-              }}
-            >
-              {/* Sell an Item */}
-              <Pressable
-                onPress={() => {
-                  setIsMenuOpen(false);
-                  setIsCreateVisible(true);
-                }}
-                style={({ pressed }) => [
-                  {
-                    backgroundColor: pressed
-                      ? isDark
-                        ? 'rgba(255,255,255,0.06)'
-                        : 'rgba(0,0,0,0.05)'
-                      : 'transparent',
-                  },
-                ]}
-                className="flex-row items-center px-4 py-3"
-              >
-                <Ionicons name="add-circle-outline" size={19} color={colors.iconPrimary} />
-                <Text
-                  style={{ color: colors.textPrimary }}
-                  className="text-base font-medium ml-3"
-                >
-                  Sell an Item
-                </Text>
-              </Pressable>
-
-              {/* Reset Filters */}
-              <Pressable
-                onPress={() => {
-                  setIsMenuOpen(false);
-                  setSearchQuery('');
-                  setSelectedCategory('all');
-                }}
-                style={({ pressed }) => [
-                  {
-                    backgroundColor: pressed
-                      ? isDark
-                        ? 'rgba(255,255,255,0.06)'
-                        : 'rgba(0,0,0,0.05)'
-                      : 'transparent',
-                  },
-                ]}
-                className="flex-row items-center px-4 py-3"
-              >
-                <Ionicons name="filter-outline" size={19} color={colors.iconPrimary} />
-                <Text
-                  style={{ color: colors.textPrimary }}
-                  className="text-base font-medium ml-3"
-                >
-                  Reset Filters
-                </Text>
-              </Pressable>
-
-              {/* Divider */}
-              <View
-                style={{ backgroundColor: colors.borderSubtle }}
-                className="h-[1px] my-1"
-              />
-
-              {/* Refresh */}
-              <Pressable
-                onPress={() => {
-                  setIsMenuOpen(false);
-                  onRefresh();
-                }}
-                style={({ pressed }) => [
-                  {
-                    backgroundColor: pressed
-                      ? isDark
-                        ? 'rgba(255,255,255,0.06)'
-                        : 'rgba(0,0,0,0.05)'
-                      : 'transparent',
-                  },
-                ]}
-                className="flex-row items-center px-4 py-3"
-              >
-                <Ionicons name="reload-outline" size={18} color={colors.iconSecondary} />
-                <Text
-                  style={{ color: colors.textSecondary }}
-                  className="text-base font-medium ml-3"
-                >
-                  Refresh
-                </Text>
-              </Pressable>
-            </View>
-          </Pressable>
-        </Modal>
-
-        {/* 3. Search Bar Input */}
-        <View className="px-5 py-2">
           <View
-            style={[
-              shadows.card,
-              {
-                backgroundColor: colors.surface,
-              },
-            ]}
-            className="flex-row items-center rounded-full px-4 h-11"
+            style={{
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+            }}
+            className="h-12 px-3.5 rounded-full border flex-row items-center"
           >
             <Ionicons
               name="search"
@@ -300,180 +283,301 @@ export default function MarketplaceScreen() {
             <TextInput
               value={searchQuery}
               onChangeText={setSearchQuery}
-              placeholder="Search items"
+              placeholder="Search products or campus location..."
               placeholderTextColor={colors.textTertiary}
               style={{ color: colors.textPrimary }}
-              className="flex-1 text-sm py-0"
+              className="flex-1 text-base"
               returnKeyType="search"
-              autoCapitalize="none"
-              autoCorrect={false}
             />
-            {searchQuery.length > 0 && (
-              <TouchableOpacity
-                onPress={() => setSearchQuery('')}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Ionicons name="close-circle" size={18} color={colors.iconSecondary} />
-              </TouchableOpacity>
-            )}
+            {isFetching && debouncedSearch ? (
+              <ActivityIndicator
+                size="small"
+                color={colors.textSecondary}
+                style={{ marginRight: 6 }}
+              />
+            ) : null}
+            {searchQuery.length > 0 ? (
+              <Pressable hitSlop={8} onPress={() => setSearchQuery('')}>
+                <Ionicons
+                  name="close-circle"
+                  size={18}
+                  color={colors.iconSecondary}
+                />
+              </Pressable>
+            ) : null}
           </View>
         </View>
 
-        {/* 4. Category Horizontal Filter Pills */}
-        <View className="py-1">
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: 16 }}
-            className="flex-row"
-          >
-            {CATEGORIES.map((cat) => {
-              const isSelected = selectedCategory === cat.key;
-              return (
-                <TouchableOpacity
-                  key={cat.key}
-                  onPress={() => {
-                    Haptics.selectionAsync().catch(() => {});
-                    setSelectedCategory(cat.key);
-                  }}
-                  style={{
-                    backgroundColor: isSelected
-                      ? colors.textPrimary
-                      : colors.surface,
-                    borderColor: isSelected
-                      ? colors.textPrimary
-                      : colors.border,
-                  }}
-                  className="flex-row items-center px-3.5 py-1.5 rounded-full border mr-2 shadow-xs"
+        {/* Listings Content */}
+        {isLoading && items.length === 0 ? (
+          <MarketplaceGridSkeleton />
+        ) : isError && items.length === 0 ? (
+          <View className="flex-1 items-center justify-center px-6">
+            <View
+              style={{ backgroundColor: colors.surface }}
+              className="w-16 h-16 rounded-full items-center justify-center mb-4"
+            >
+              <Ionicons
+                name="cloud-offline-outline"
+                size={30}
+                color={colors.textSecondary}
+              />
+            </View>
+            <Text
+              style={{ color: colors.textPrimary }}
+              className="text-lg font-bold text-center"
+            >
+              Unable to load listings
+            </Text>
+            <Text
+              style={{ color: colors.textSecondary }}
+              className="text-sm text-center mt-1 mb-5"
+            >
+              Check your connection and try refreshing Marketplace.
+            </Text>
+            <Pressable
+              onPress={() => refetch()}
+              style={{ backgroundColor: colors.active }}
+              className="px-6 py-3 rounded-full active:opacity-90"
+            >
+              <Text
+                style={{ color: colors.activeText }}
+                className="text-sm font-bold"
+              >
+                Retry
+              </Text>
+            </Pressable>
+          </View>
+        ) : (
+          <FlatList
+            data={items}
+            keyExtractor={(item) => item.id}
+            renderItem={renderItem}
+            numColumns={2}
+            columnWrapperStyle={{ justifyContent: 'space-between' }}
+            contentContainerStyle={{
+              paddingHorizontal: 16,
+              paddingTop: 8,
+              paddingBottom: 112,
+              gap: 12,
+              flexGrow: items.length === 0 ? 1 : 0,
+            }}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            refreshControl={
+              <RefreshControl
+                refreshing={isRefetching}
+                onRefresh={() => {
+                  void refetch();
+                }}
+                tintColor={colors.textPrimary}
+              />
+            }
+            ListEmptyComponent={
+              <View className="flex-1 items-center justify-center px-6 py-16">
+                <View
+                  style={{ backgroundColor: colors.surface }}
+                  className="w-20 h-20 rounded-full items-center justify-center mb-4"
                 >
                   <Ionicons
-                    name={cat.icon}
-                    size={14}
-                    color={isSelected ? colors.background : colors.textPrimary}
-                    style={{ marginRight: 5 }}
+                    name="storefront-outline"
+                    size={36}
+                    color={colors.textSecondary}
                   />
-                  <Text
-                    style={{
-                      color: isSelected ? colors.background : colors.textPrimary,
-                    }}
-                    className="text-xs font-semibold"
-                  >
-                    {cat.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
-
-        {/* 2-Column Marketplace Grid */}
-        <FlatList
-          data={filteredItems}
-          keyExtractor={(item) => item.id}
-          numColumns={2}
-          contentContainerStyle={{
-            paddingHorizontal: 10,
-            paddingBottom: 90,
-          }}
-          columnWrapperStyle={{
-            justifyContent: 'space-between',
-          }}
-          showsVerticalScrollIndicator={false}
-          renderItem={({ item }) => (
-            <MarketplaceCard
-              item={item}
-              onPress={handleCardPress}
-              onToggleLike={handleToggleLike}
-            />
-          )}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              tintColor={isDark ? '#F2F3F5' : '#17191D'}
-              colors={['#1D2B53', '#3B82F6']}
-            />
-          }
-          ListEmptyComponent={
-            <View className="items-center justify-center py-20 px-6">
-              <View
-                style={{
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                }}
-                className="w-16 h-16 rounded-full items-center justify-center border mb-3"
-              >
-                <Ionicons name="search" size={28} color={colors.textSecondary} />
-              </View>
-              <Text
-                style={{ color: colors.textPrimary }}
-                className="text-base font-bold text-center mb-1"
-              >
-                No Items Found
-              </Text>
-              <Text
-                style={{ color: colors.textSecondary }}
-                className="text-xs text-center max-w-[240px] mb-4"
-              >
-                No products match your current search or category filter.
-              </Text>
-              <TouchableOpacity
-                onPress={() => {
-                  setSearchQuery('');
-                  setSelectedCategory('all');
-                }}
-                style={{ backgroundColor: colors.surface, borderColor: colors.border }}
-                className="px-4 py-2 rounded-xl border active:opacity-70"
-              >
-                <Text style={{ color: colors.textPrimary }} className="text-xs font-bold">
-                  Reset Filters
+                </View>
+                <Text
+                  style={{ color: colors.textPrimary }}
+                  className="text-lg font-bold text-center"
+                >
+                  {debouncedSearch
+                    ? 'No matching listings'
+                    : 'No items listed yet'}
                 </Text>
-              </TouchableOpacity>
-            </View>
-          }
-        />
+                <Text
+                  style={{ color: colors.textSecondary }}
+                  className="text-sm text-center mt-1.5 mb-5"
+                >
+                  {debouncedSearch
+                    ? 'Try a different product name or pickup location.'
+                    : 'Be the first to sell books, electronics, or essentials on campus.'}
+                </Text>
+                {debouncedSearch ? (
+                  <Pressable
+                    onPress={() => setSearchQuery('')}
+                    style={{
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
+                    }}
+                    className="px-5 py-2.5 rounded-full border active:opacity-80"
+                  >
+                    <Text
+                      style={{ color: colors.textPrimary }}
+                      className="text-sm font-bold"
+                    >
+                      Clear Search
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <Pressable
+                    onPress={handleOpenCreate}
+                    style={{ backgroundColor: colors.active }}
+                    className="px-6 py-3 rounded-full active:opacity-90"
+                  >
+                    <Text
+                      style={{ color: colors.activeText }}
+                      className="text-sm font-bold"
+                    >
+                      Sell an Item
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
+            }
+          />
+        )}
 
-        {/* Floating Action Button: + Sell an Item */}
+        {/* Fixed Sell Floating Action Button (bottom: 40) */}
         <TouchableOpacity
-          onPress={() => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-            setIsCreateVisible(true);
-          }}
-          style={{
-            backgroundColor: colors.textPrimary,
-            shadowColor: '#000',
-            shadowOffset: { width: 0, height: 4 },
-            shadowOpacity: 0.3,
-            shadowRadius: 5,
-            elevation: 6,
-          }}
-          className="absolute bottom-6 right-5 flex-row items-center px-4 py-3 rounded-full active:scale-95"
-          accessibilityRole="button"
+          activeOpacity={0.9}
+          onPress={handleOpenCreate}
           accessibilityLabel="Sell an item"
+          style={[
+            {
+              position: 'absolute',
+              bottom: 40,
+              right: 20,
+              backgroundColor: colors.active,
+            },
+            shadows.card,
+          ]}
+          className="px-5 py-3.5 rounded-full flex-row items-center gap-1.5"
         >
-          <Ionicons name="add" size={20} color={colors.background} style={{ marginRight: 4 }} />
+          <Ionicons name="add" size={20} color={colors.activeText} />
           <Text
-            style={{ color: colors.background }}
-            className="text-sm font-bold tracking-wide"
+            style={{ color: colors.activeText }}
+            className="font-bold text-sm"
           >
             Sell
           </Text>
         </TouchableOpacity>
 
-        {/* Item Detail Modal */}
+        {/* 3-Dot Overflow Menu Modal */}
+        <Modal
+          visible={menuVisible}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setMenuVisible(false)}
+        >
+          <Pressable
+            className="flex-1 bg-black/40"
+            onPress={() => setMenuVisible(false)}
+          >
+            <View
+              style={{
+                top: insets.top + 56,
+                right: 16,
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              }}
+              className="absolute w-52 rounded-2xl border overflow-hidden shadow-lg"
+            >
+              <Pressable
+                onPress={handleOpenCreate}
+                style={{ borderBottomColor: colors.borderSubtle }}
+                className="px-4 py-3.5 border-b flex-row items-center gap-3 active:opacity-80"
+              >
+                <Ionicons
+                  name="add-circle-outline"
+                  size={20}
+                  color={colors.textPrimary}
+                />
+                <Text
+                  style={{ color: colors.textPrimary }}
+                  className="text-sm font-semibold"
+                >
+                  Sell an Item
+                </Text>
+              </Pressable>
+
+              {searchQuery.length > 0 ? (
+                <Pressable
+                  onPress={() => {
+                    setSearchQuery('');
+                    setMenuVisible(false);
+                  }}
+                  style={{ borderBottomColor: colors.borderSubtle }}
+                  className="px-4 py-3.5 border-b flex-row items-center gap-3 active:opacity-80"
+                >
+                  <Ionicons
+                    name="refresh-outline"
+                    size={20}
+                    color={colors.textPrimary}
+                  />
+                  <Text
+                    style={{ color: colors.textPrimary }}
+                    className="text-sm font-semibold"
+                  >
+                    Reset Search
+                  </Text>
+                </Pressable>
+              ) : null}
+
+              <Pressable
+                onPress={() => {
+                  setMenuVisible(false);
+                  refetch();
+                }}
+                className="px-4 py-3.5 flex-row items-center gap-3 active:opacity-80"
+              >
+                <Ionicons
+                  name="sync-outline"
+                  size={20}
+                  color={colors.textPrimary}
+                />
+                <Text
+                  style={{ color: colors.textPrimary }}
+                  className="text-sm font-semibold"
+                >
+                  Refresh Feed
+                </Text>
+              </Pressable>
+            </View>
+          </Pressable>
+        </Modal>
+
+        {/* Product Detail Modal */}
         <MarketplaceItemDetailModal
           item={selectedItem}
-          visible={isDetailVisible}
-          onClose={() => setIsDetailVisible(false)}
-          onChatWithSeller={handleChatWithSeller}
-          onToggleLike={handleToggleLike}
+          visible={detailModalVisible}
+          onClose={handleCloseDetail}
+          currentUserId={user?.id}
+          onMessageSeller={handleMessageSeller}
+          onToggleSold={handleToggleSold}
+          onDeleteItem={handleDeleteItem}
         />
 
-        {/* Create / Sell Modal */}
+        {/* Create Listing Modal */}
         <CreateMarketplaceItemModal
-          visible={isCreateVisible}
-          onClose={() => setIsCreateVisible(false)}
-          onSubmit={handleCreateSubmit}
+          visible={createModalVisible}
+          onClose={() => setCreateModalVisible(false)}
+          onItemCreated={handleItemCreated}
+        />
+
+        {/* Direct Chat Modal for DM Seller */}
+        <DirectChatModal
+          isVisible={chatModalVisible}
+          conversation={activeConversation}
+          onClose={() => {
+            setChatModalVisible(false);
+            setActiveConversation(null);
+          }}
+        />
+
+        {/* Auth Modal when guest taps Sell or DM Seller */}
+        <AuthModal
+          visible={authModalVisible}
+          onClose={() => setAuthModalVisible(false)}
+          initialStep="login"
         />
       </SafeAreaView>
     </ScreenContainer>

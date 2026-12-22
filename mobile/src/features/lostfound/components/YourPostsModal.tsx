@@ -21,7 +21,7 @@ interface YourPostsModalProps {
   savedItemIds: string[];
 }
 
-export const YourPostsModal = memo(function YourPostsModal({
+const YourPostsModalContent = memo(function YourPostsModalContent({
   visible,
   items,
   onClose,
@@ -99,5 +99,10 @@ export const YourPostsModal = memo(function YourPostsModal({
       </SafeAreaView>
     </Modal>
   );
+});
+
+export const YourPostsModal = memo(function YourPostsModal(props: YourPostsModalProps) {
+  if (!props.visible) return null;
+  return <YourPostsModalContent {...props} />;
 });
 

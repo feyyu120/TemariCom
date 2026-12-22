@@ -14,12 +14,15 @@ import (
 	"TemariCom/internal/middleware"
 	"TemariCom/internal/modules/auth"
 	"TemariCom/internal/modules/chat"
+	"TemariCom/internal/modules/feedback"
 	"TemariCom/internal/modules/institution"
 	"TemariCom/internal/modules/lostfound"
+	"TemariCom/internal/modules/marketplace"
 	"TemariCom/internal/modules/notification"
 	"TemariCom/internal/modules/post"
 	"TemariCom/internal/modules/profile"
 	"TemariCom/internal/modules/tutor"
+	"TemariCom/internal/platform/push"
 	"TemariCom/internal/platform/storage"
 
 	"github.com/gin-contrib/cors"
@@ -52,7 +55,6 @@ func New(cfg *config.Config, db *pgxpool.Pool, r2Storage *storage.R2Client) *Ser
 	if cfg.IsProduction() {
 		gin.SetMode(gin.ReleaseMode)
 	}
-	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
 
 	// Disable proxy header trust so ClientIP uses the direct peer address.
@@ -87,12 +89,20 @@ func New(cfg *config.Config, db *pgxpool.Pool, r2Storage *storage.R2Client) *Ser
 	// 6. Register module routes
 	authSvc := auth.RegisterRoutes(api, db, r2Storage, cfg)
 	notifSvc, shutdownNotifHub := notification.RegisterRoutes(router, api, db, authSvc, r2Storage)
+	if fcmSender, fcmErr := push.NewFCMSenderFromConfig(cfg.FirebaseServiceAccountJSON, cfg.FirebaseCredentialsFile); fcmErr != nil {
+		log.Printf("[Warning] Firebase FCM push disabled: %v", fcmErr)
+	} else if fcmSender != nil {
+		log.Printf("Firebase FCM HTTP v1 push enabled (project=%s)", fcmSender.ProjectID())
+		notifSvc.AttachPushSender(fcmSender)
+	}
 	profile.RegisterRoutes(api, db, authSvc, r2Storage, notifSvc)
-	chat.RegisterRoutes(router, api, db, authSvc, r2Storage)
+	chat.RegisterRoutes(router, api, db, authSvc, r2Storage, notifSvc)
 	lostfound.RegisterRoutes(api, db, authSvc, r2Storage)
+	marketplace.RegisterRoutes(api, db, authSvc, r2Storage)
 	institution.RegisterRoutes(api, db, authSvc, r2Storage)
 	post.RegisterRoutes(api, db, authSvc, r2Storage)
 	tutor.RegisterRoutes(api, db, authSvc, r2Storage)
+	feedback.RegisterRoutes(api, db, authSvc)
 
 	return &Server{
 		Engine:           router,
@@ -115,11 +125,12 @@ func (s *Server) ListenAndServe() error {
 	}
 
 	httpSrv := &http.Server{
-		Addr:         ":" + port,
-		Handler:      s.Engine,
-		ReadTimeout:  15 * time.Second,
-		WriteTimeout: 30 * time.Second,
-		IdleTimeout:  60 * time.Second,
+		Addr:              ":" + port,
+		ReadHeaderTimeout: 5 * time.Second,
+		Handler:           s.Engine,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 	s.mu.Lock()
 	s.httpSrv = httpSrv

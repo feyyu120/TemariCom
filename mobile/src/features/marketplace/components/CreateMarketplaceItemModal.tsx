@@ -1,279 +1,438 @@
-import React, { useState } from 'react';
+import { Image } from 'expo-image';
+import React, { memo, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Modal,
+  Pressable,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
+import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
-import { ItemCondition, MarketplaceCategory, MarketplaceItem } from '../types';
 import { useTheme } from '@/theme';
+import { useCreateMarketplaceItem } from '../hooks/useMarketplaceQuery';
+import { marketplaceService } from '../services/marketplaceService';
+import { MarketplaceItem } from '../types';
 
 interface CreateMarketplaceItemModalProps {
   visible: boolean;
   onClose: () => void;
-  onSubmit: (item: MarketplaceItem) => void;
+  onItemCreated?: (item: MarketplaceItem) => void;
 }
 
-const CATEGORIES: { key: MarketplaceCategory; label: string }[] = [
-  { key: 'textbooks', label: 'Textbooks' },
-  { key: 'electronics', label: 'Electronics' },
-  { key: 'dorm', label: 'Dorm Essentials' },
-  { key: 'stationery', label: 'Stationery' },
-  { key: 'fashion', label: 'Fashion' },
-  { key: 'other', label: 'Other' },
-];
+interface SelectedPhoto {
+  uri: string;
+  mimeType?: string;
+  ext?: string;
+}
 
-const CONDITIONS: ItemCondition[] = ['Brand New', 'Like New', 'Good', 'Fair'];
+const PHONE_REGEX = /^\+?[0-9\s\-()]{7,20}$/;
 
-export function CreateMarketplaceItemModal({
-  visible,
+const CreateMarketplaceItemModalContent = memo(function CreateMarketplaceItemModalContent({
   onClose,
-  onSubmit,
-}: CreateMarketplaceItemModalProps) {
-  const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
+  onItemCreated,
+}: Omit<CreateMarketplaceItemModalProps, 'visible'>) {
+  const { colors, isDark } = useTheme();
+  const createMutation = useCreateMarketplaceItem();
 
+  const [photo, setPhoto] = useState<SelectedPhoto | null>(null);
   const [title, setTitle] = useState('');
+  const [location, setLocation] = useState('');
   const [price, setPrice] = useState('');
-  const [category, setCategory] = useState<MarketplaceCategory>('textbooks');
-  const [condition, setCondition] = useState<ItemCondition>('Like New');
-  const [location, setLocation] = useState('Main Campus');
-  const [description, setDescription] = useState('');
+  const [phone, setPhone] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = () => {
-    const trimmedTitle = title.trim();
-    const numPrice = parseFloat(price.trim());
-
-    if (!trimmedTitle) {
-      Alert.alert('Missing Title', 'Please enter a title for your item.');
-      return;
-    }
-
-    if (isNaN(numPrice) || numPrice <= 0) {
-      Alert.alert('Invalid Price', 'Please enter a valid price in ETB.');
-      return;
-    }
-
-    const newItem: MarketplaceItem = {
-      id: `market_local_${Date.now()}`,
-      title: trimmedTitle,
-      price: numPrice,
-      currency: 'ETB',
-      category,
-      condition,
-      description: description.trim() || 'No additional description provided.',
-      imageUrl: 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=80',
-      location: location.trim() || 'Campus',
-      seller: {
-        id: 'current_user',
-        fullName: 'You (Student)',
-        username: 'me',
-        avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
-        department: 'Student',
-        institution: 'University',
-        rating: 5.0,
-        isVerified: true,
-      },
-      isNegotiable: true,
-      createdAt: new Date().toISOString(),
-      likesCount: 1,
-      isLiked: false,
-    };
-
-    onSubmit(newItem);
-    // Reset form
+  const resetForm = () => {
+    setPhoto(null);
     setTitle('');
+    setLocation('');
     setPrice('');
-    setDescription('');
+    setPhone('');
+  };
+
+  const handleClose = () => {
+    if (isSubmitting) return;
     onClose();
+  };
+
+  const handlePickPhoto = async () => {
+    if (isSubmitting) return;
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert(
+          'Permission Needed',
+          'Please allow access to your photo library to upload a product photo.'
+        );
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [4, 3],
+        quality: 0.8,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        const asset = result.assets[0];
+        const ext = asset.fileName?.split('.').pop()?.toLowerCase();
+        setPhoto({
+          uri: asset.uri,
+          mimeType: asset.mimeType ?? undefined,
+          ext,
+        });
+      }
+    } catch {
+      Alert.alert('Error', 'Could not select image. Please try again.');
+    }
+  };
+
+  const handleSubmit = async () => {
+    if (isSubmitting) return;
+
+    if (!photo?.uri) {
+      Alert.alert('Photo Required', 'Please upload a photo of the product.');
+      return;
+    }
+
+    const trimmedTitle = title.trim();
+    if (trimmedTitle.length < 2 || trimmedTitle.length > 150) {
+      Alert.alert('Title Required', 'Please enter a product title (2 to 150 characters).');
+      return;
+    }
+
+    const trimmedLocation = location.trim();
+    if (trimmedLocation.length < 2 || trimmedLocation.length > 255) {
+      Alert.alert('Location Required', 'Please enter a campus pickup location.');
+      return;
+    }
+
+    const parsedPrice = Number(price.trim());
+    if (
+      !price.trim() ||
+      !Number.isFinite(parsedPrice) ||
+      parsedPrice < 0 ||
+      parsedPrice > 100_000_000
+    ) {
+      Alert.alert('Invalid Price', 'Please enter a valid price in ETB (e.g. 450).');
+      return;
+    }
+
+    const trimmedPhone = phone.trim();
+    if (!PHONE_REGEX.test(trimmedPhone)) {
+      Alert.alert(
+        'Phone Required',
+        'Please enter a valid contact phone number (e.g. +251 911 234 567).'
+      );
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const uploadRes = await marketplaceService.uploadPhoto(
+        photo.uri,
+        photo.mimeType,
+        photo.ext
+      );
+
+      const created = await createMutation.mutateAsync({
+        title: trimmedTitle,
+        location: trimmedLocation,
+        price: Math.round(parsedPrice * 100) / 100,
+        phone: trimmedPhone,
+        image_key: uploadRes.key,
+        currency: 'ETB',
+      });
+
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      resetForm();
+      onClose();
+      onItemCreated?.(created);
+    } catch (error: any) {
+      const msg =
+        error?.message ||
+        'Could not post your listing right now. Please check your connection and try again.';
+      Alert.alert('Failed to Post Listing', msg);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <Modal
-      visible={visible}
+      visible
       animationType="slide"
       presentationStyle="pageSheet"
-      statusBarTranslucent
-      navigationBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={handleClose}
     >
-      <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <SafeAreaView
+        edges={['top', 'bottom']}
+        style={{ flex: 1, backgroundColor: colors.background }}
+      >
         {/* Header */}
         <View
-          style={{
-            paddingTop: Math.max(insets.top, 14),
-            borderBottomColor: colors.borderSubtle,
-            backgroundColor: colors.surface,
-          }}
-          className="flex-row items-center justify-between px-4 pb-3 border-b"
+          style={{ borderBottomColor: colors.border }}
+          className="px-4 py-3.5 border-b flex-row items-center justify-between"
         >
-          <TouchableOpacity
-            onPress={onClose}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            className="w-9 h-9 rounded-full items-center justify-center bg-gray-100 dark:bg-gray-800"
+          <Pressable
+            onPress={handleClose}
+            disabled={isSubmitting}
+            hitSlop={10}
+            className="w-9 h-9 rounded-full items-center justify-center"
           >
-            <Ionicons name="close" size={22} color={colors.textPrimary} />
-          </TouchableOpacity>
+            <Ionicons name="close" size={24} color={colors.textPrimary} />
+          </Pressable>
 
-          <Text style={{ color: colors.textPrimary }} className="text-base font-bold">
-            Sell an Item
+          <Text style={{ color: colors.textPrimary }} className="text-lg font-bold">
+            Sell Product
           </Text>
 
-          <TouchableOpacity
-            onPress={handleSubmit}
-            className="px-4 py-1.5 rounded-full bg-blue-600 active:opacity-90"
-          >
-            <Text className="text-xs font-bold text-white">Post</Text>
-          </TouchableOpacity>
+          <View className="w-9" />
         </View>
 
-        {/* Scrollable Form */}
         <KeyboardAwareScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ padding: 20, paddingBottom: Math.max(insets.bottom, 24) + 40 }}
-          keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
-          bottomOffset={20}
+          bottomOffset={24}
         >
-          {/* Title */}
-          <Text style={{ color: colors.textPrimary }} className="text-xs font-bold uppercase mb-1.5">
-            Item Title *
+          {/* 1. Required Photo */}
+          <Text
+            style={{ color: colors.textSecondary }}
+            className="text-xs font-bold uppercase tracking-wider mb-2"
+          >
+            Product Photo *
+          </Text>
+
+          {photo ? (
+            <View
+              style={{
+                borderColor: colors.border,
+                backgroundColor: colors.surface,
+              }}
+              className="w-full h-56 rounded-2xl border overflow-hidden mb-5 relative"
+            >
+              <Image
+                source={{ uri: photo.uri }}
+                style={{ width: '100%', height: '100%' }}
+                contentFit="cover"
+              />
+
+              <Pressable
+                onPress={() => setPhoto(null)}
+                disabled={isSubmitting}
+                hitSlop={8}
+                accessibilityLabel="Remove photo"
+                style={{ backgroundColor: 'rgba(0,0,0,0.68)' }}
+                className="absolute top-3 right-3 w-8 h-8 rounded-full items-center justify-center"
+              >
+                <Ionicons name="close" size={18} color="#FFFFFF" />
+              </Pressable>
+
+              <Pressable
+                onPress={handlePickPhoto}
+                disabled={isSubmitting}
+                style={{ backgroundColor: 'rgba(0,0,0,0.68)' }}
+                className="absolute bottom-3 right-3 px-3 py-1.5 rounded-full flex-row items-center gap-1.5"
+              >
+                <Ionicons name="camera-outline" size={15} color="#FFFFFF" />
+                <Text className="text-white text-xs font-semibold">Change</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <Pressable
+              onPress={handlePickPhoto}
+              disabled={isSubmitting}
+              style={{
+                borderColor: colors.border,
+                backgroundColor: colors.surface,
+              }}
+              className="w-full h-44 rounded-2xl border border-dashed items-center justify-center mb-5 px-4 active:opacity-80"
+            >
+              <View
+                style={{
+                  backgroundColor: isDark
+                    ? 'rgba(255,255,255,0.08)'
+                    : 'rgba(29,43,83,0.08)',
+                }}
+                className="w-12 h-12 rounded-full items-center justify-center mb-2.5"
+              >
+                <Ionicons
+                  name="camera-outline"
+                  size={24}
+                  color={colors.textPrimary}
+                />
+              </View>
+              <Text
+                style={{ color: colors.textPrimary }}
+                className="text-sm font-bold"
+              >
+                Add Product Photo (Required)
+              </Text>
+              <Text
+                style={{ color: colors.textTertiary }}
+                className="text-xs mt-1 text-center"
+              >
+                Tap to choose an image from your gallery
+              </Text>
+            </Pressable>
+          )}
+
+          {/* 2. Title */}
+          <Text
+            style={{ color: colors.textSecondary }}
+            className="text-xs font-bold uppercase tracking-wider mb-1.5"
+          >
+            Title *
           </Text>
           <TextInput
             value={title}
             onChangeText={setTitle}
-            placeholder="e.g. Organic Chemistry 4th Ed, Desk Fan..."
-            placeholderTextColor={colors.textSecondary}
+            editable={!isSubmitting}
+            placeholder="e.g. Engineering Calculus Textbook"
+            placeholderTextColor={colors.textTertiary}
+            maxLength={150}
             style={{
               backgroundColor: colors.surface,
               borderColor: colors.border,
               color: colors.textPrimary,
             }}
-            className="p-3.5 rounded-xl border text-sm mb-4"
+            className="w-full px-4 py-3.5 rounded-xl border text-base mb-4"
           />
 
-          {/* Price */}
-          <Text style={{ color: colors.textPrimary }} className="text-xs font-bold uppercase mb-1.5">
-            Price (ETB) *
-          </Text>
-          <TextInput
-            value={price}
-            onChangeText={setPrice}
-            keyboardType="numeric"
-            placeholder="e.g. 450"
-            placeholderTextColor={colors.textSecondary}
-            style={{
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-              color: colors.textPrimary,
-            }}
-            className="p-3.5 rounded-xl border text-sm mb-4"
-          />
-
-          {/* Category */}
-          <Text style={{ color: colors.textPrimary }} className="text-xs font-bold uppercase mb-1.5">
-            Category
-          </Text>
-          <View className="flex-row flex-wrap mb-4">
-            {CATEGORIES.map((c) => {
-              const isSelected = category === c.key;
-              return (
-                <TouchableOpacity
-                  key={c.key}
-                  onPress={() => setCategory(c.key)}
-                  style={{
-                    backgroundColor: isSelected ? colors.textPrimary : colors.surface,
-                    borderColor: isSelected ? colors.textPrimary : colors.border,
-                  }}
-                  className="px-3.5 py-2 rounded-xl border mr-2 mb-2"
-                >
-                  <Text
-                    style={{
-                      color: isSelected ? colors.background : colors.textPrimary,
-                    }}
-                    className="text-xs font-semibold"
-                  >
-                    {c.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-
-          {/* Condition */}
-          <Text style={{ color: colors.textPrimary }} className="text-xs font-bold uppercase mb-1.5">
-            Condition
-          </Text>
-          <View className="flex-row flex-wrap mb-4">
-            {CONDITIONS.map((cond) => {
-              const isSelected = condition === cond;
-              return (
-                <TouchableOpacity
-                  key={cond}
-                  onPress={() => setCondition(cond)}
-                  style={{
-                    backgroundColor: isSelected ? colors.textPrimary : colors.surface,
-                    borderColor: isSelected ? colors.textPrimary : colors.border,
-                  }}
-                  className="px-3.5 py-2 rounded-xl border mr-2 mb-2"
-                >
-                  <Text
-                    style={{
-                      color: isSelected ? colors.background : colors.textPrimary,
-                    }}
-                    className="text-xs font-semibold"
-                  >
-                    {cond}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-
-          {/* Campus Location */}
-          <Text style={{ color: colors.textPrimary }} className="text-xs font-bold uppercase mb-1.5">
-            Pickup Location
+          {/* 3. Location */}
+          <Text
+            style={{ color: colors.textSecondary }}
+            className="text-xs font-bold uppercase tracking-wider mb-1.5"
+          >
+            Location *
           </Text>
           <TextInput
             value={location}
             onChangeText={setLocation}
-            placeholder="e.g. Main Campus, Library, Dorm 4..."
-            placeholderTextColor={colors.textSecondary}
+            editable={!isSubmitting}
+            placeholder="e.g. Main Campus, Block 506"
+            placeholderTextColor={colors.textTertiary}
+            maxLength={255}
             style={{
               backgroundColor: colors.surface,
               borderColor: colors.border,
               color: colors.textPrimary,
             }}
-            className="p-3.5 rounded-xl border text-sm mb-4"
+            className="w-full px-4 py-3.5 rounded-xl border text-base mb-4"
           />
 
-          {/* Description */}
-          <Text style={{ color: colors.textPrimary }} className="text-xs font-bold uppercase mb-1.5">
-            Description
+          {/* 4. Price */}
+          <Text
+            style={{ color: colors.textSecondary }}
+            className="text-xs font-bold uppercase tracking-wider mb-1.5"
+          >
+            Price (ETB) *
+          </Text>
+          <View
+            style={{
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+            }}
+            className="w-full px-4 rounded-xl border flex-row items-center mb-4"
+          >
+            <TextInput
+              value={price}
+              onChangeText={setPrice}
+              editable={!isSubmitting}
+              placeholder="e.g. 450"
+              placeholderTextColor={colors.textTertiary}
+              keyboardType="decimal-pad"
+              maxLength={12}
+              style={{ color: colors.textPrimary }}
+              className="flex-1 py-3.5 text-base"
+            />
+            <Text
+              style={{ color: colors.textSecondary }}
+              className="text-sm font-bold ml-2"
+            >
+              ETB
+            </Text>
+          </View>
+
+          {/* 5. Phone */}
+          <Text
+            style={{ color: colors.textSecondary }}
+            className="text-xs font-bold uppercase tracking-wider mb-1.5"
+          >
+            Phone Number *
           </Text>
           <TextInput
-            value={description}
-            onChangeText={setDescription}
-            placeholder="Describe the condition, usage history, or reason for selling..."
-            placeholderTextColor={colors.textSecondary}
-            multiline
-            numberOfLines={4}
-            textAlignVertical="top"
+            value={phone}
+            onChangeText={setPhone}
+            editable={!isSubmitting}
+            placeholder="e.g. +251 911 234 567"
+            placeholderTextColor={colors.textTertiary}
+            keyboardType="phone-pad"
+            maxLength={30}
             style={{
               backgroundColor: colors.surface,
               borderColor: colors.border,
               color: colors.textPrimary,
-              minHeight: 90,
             }}
-            className="p-3.5 rounded-xl border text-sm mb-6"
+            className="w-full px-4 py-3.5 rounded-xl border text-base mb-6"
           />
+
+          {/* Submit Button */}
+          <Pressable
+            onPress={handleSubmit}
+            disabled={isSubmitting}
+            style={{
+              backgroundColor: colors.active,
+              opacity: isSubmitting ? 0.75 : 1,
+            }}
+            className="w-full py-4 rounded-2xl items-center justify-center flex-row gap-2 active:opacity-90"
+          >
+            {isSubmitting ? (
+              <>
+                <ActivityIndicator size="small" color={colors.activeText} />
+                <Text
+                  style={{ color: colors.activeText }}
+                  className="text-base font-bold"
+                >
+                  Posting Listing...
+                </Text>
+              </>
+            ) : (
+              <>
+                <Ionicons
+                  name="checkmark-circle-outline"
+                  size={20}
+                  color={colors.activeText}
+                />
+                <Text
+                  style={{ color: colors.activeText }}
+                  className="text-base font-bold"
+                >
+                  Post Listing
+                </Text>
+              </>
+            )}
+          </Pressable>
         </KeyboardAwareScrollView>
-      </View>
+      </SafeAreaView>
     </Modal>
+  );
+});
+
+export function CreateMarketplaceItemModal(props: CreateMarketplaceItemModalProps) {
+  if (!props.visible) return null;
+  return (
+    <CreateMarketplaceItemModalContent
+      onClose={props.onClose}
+      onItemCreated={props.onItemCreated}
+    />
   );
 }

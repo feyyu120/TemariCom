@@ -39,7 +39,7 @@ const STUDY_LEVEL_OPTIONS: { key: StudyLevel; label: string }[] = [
   { key: 'other', label: 'Other' },
 ];
 
-export const EditProfileModal = memo(function EditProfileModal({
+const EditProfileModalContent = memo(function EditProfileModalContent({
   visible,
   onClose,
   onSave,
@@ -374,8 +374,8 @@ export const EditProfileModal = memo(function EditProfileModal({
                 <TextInput
                   value={username}
                   onChangeText={setUsername}
-                  placeholder="feysel_yassin"
-                  placeholderTextColor={colors.iconSecondary}
+                  placeholder="e.g. student_name"
+                  placeholderTextColor={colors.textTertiary}
                   autoCapitalize="none"
                   autoCorrect={false}
                   style={{
@@ -399,8 +399,8 @@ export const EditProfileModal = memo(function EditProfileModal({
                 <TextInput
                   value={fullName}
                   onChangeText={setFullName}
-                  placeholder="Feysel Yassin"
-                  placeholderTextColor={colors.iconSecondary}
+                  placeholder="e.g. Abebe Kebede"
+                  placeholderTextColor={colors.textTertiary}
                   style={{
                     backgroundColor: colors.surface,
                     borderColor: colors.border,
@@ -422,8 +422,8 @@ export const EditProfileModal = memo(function EditProfileModal({
                 <TextInput
                   value={phone}
                   onChangeText={setPhone}
-                  placeholder="+251 912 345 678"
-                  placeholderTextColor={colors.iconSecondary}
+                  placeholder="e.g. +251 9XX XXX XXX"
+                  placeholderTextColor={colors.textTertiary}
                   keyboardType="phone-pad"
                   style={{
                     backgroundColor: colors.surface,
@@ -447,7 +447,7 @@ export const EditProfileModal = memo(function EditProfileModal({
                   value={bio}
                   onChangeText={setBio}
                   placeholder="Write a brief intro about yourself..."
-                  placeholderTextColor={colors.iconSecondary}
+                  placeholderTextColor={colors.textTertiary}
                   multiline
                   numberOfLines={3}
                   style={{
@@ -473,7 +473,7 @@ export const EditProfileModal = memo(function EditProfileModal({
                   value={institutionName}
                   onChangeText={setInstitutionName}
                   placeholder="e.g. ASTU, AAU, etc."
-                  placeholderTextColor={colors.iconSecondary}
+                  placeholderTextColor={colors.textTertiary}
                   style={{
                     backgroundColor: colors.surface,
                     borderColor: colors.border,
@@ -495,7 +495,7 @@ export const EditProfileModal = memo(function EditProfileModal({
                   value={departmentName}
                   onChangeText={setDepartmentName}
                   placeholder="e.g. Computer Science & Engineering"
-                  placeholderTextColor={colors.iconSecondary}
+                  placeholderTextColor={colors.textTertiary}
                   style={{
                     backgroundColor: colors.surface,
                     borderColor: colors.border,
@@ -626,8 +626,8 @@ export const EditProfileModal = memo(function EditProfileModal({
                 <TextInput
                   value={portfolioUrl}
                   onChangeText={setPortfolioUrl}
-                  placeholder="https://github.com/username"
-                  placeholderTextColor={colors.iconSecondary}
+                  placeholder="e.g. https://github.com/username"
+                  placeholderTextColor={colors.textTertiary}
                   autoCapitalize="none"
                   keyboardType="url"
                   onFocus={scrollToBottom}
@@ -683,6 +683,13 @@ export const EditProfileModal = memo(function EditProfileModal({
       </View>
     </Modal>
   );
+});
+
+export const EditProfileModal = memo(function EditProfileModal(
+  props: EditProfileModalProps
+) {
+  if (!props.visible) return null;
+  return <EditProfileModalContent {...props} />;
 });
 
 export default EditProfileModal;

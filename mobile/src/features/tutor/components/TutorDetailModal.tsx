@@ -1,5 +1,7 @@
 import React from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   Image,
   Linking,
   Modal,
@@ -17,14 +19,18 @@ interface TutorDetailModalProps {
   visible: boolean;
   tutor: Tutor | null;
   onClose: () => void;
-  onBookPress: (tutor: Tutor) => void;
+  currentUserId?: string;
+  onMessageTutor: (tutor: Tutor) => void;
+  isStartingChat?: boolean;
 }
 
-export function TutorDetailModal({
+function TutorDetailModalContent({
   visible,
   tutor,
   onClose,
-  onBookPress,
+  currentUserId,
+  onMessageTutor,
+  isStartingChat = false,
 }: TutorDetailModalProps) {
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
@@ -35,18 +41,46 @@ export function TutorDetailModal({
   const headline = tutor.headline || 'Academic Tutor';
   const institution = tutor.author?.institutionName || 'University Campus';
   const department = tutor.author?.departmentName;
+  const isOwner = Boolean(currentUserId && tutor.userId === currentUserId);
 
-  const handleOpenTelegram = () => {
-    if (tutor.telegramUsername) {
-      const handle = tutor.telegramUsername.replace('@', '');
-      Linking.openURL(`https://t.me/${handle}`).catch(() => {});
+  const handleCallPhone = async () => {
+    const rawPhone = tutor.phone?.trim();
+    if (!rawPhone) return;
+    const dialable = rawPhone.replace(/[^+\d]/g, '');
+    if (!dialable) {
+      Alert.alert('Invalid Phone Number', 'Unable to dial this phone number.');
+      return;
+    }
+    try {
+      await Linking.openURL(`tel:${dialable}`);
+    } catch {
+      Alert.alert('Call Failed', `Phone number: ${rawPhone}`);
     }
   };
 
-  const handleCallPhone = () => {
-    if (tutor.phone) {
-      Linking.openURL(`tel:${tutor.phone}`).catch(() => {});
+  const renderBottomRate = () => {
+    if (tutor.pricingType === 'free') {
+      return (
+        <Text style={{ color: colors.textPrimary }} className="text-base font-bold">
+          Free
+        </Text>
+      );
     }
+    if (tutor.pricingType === 'negotiable') {
+      return (
+        <Text style={{ color: colors.textPrimary }} className="text-base font-bold">
+          Negotiable
+        </Text>
+      );
+    }
+    return (
+      <Text style={{ color: colors.textPrimary }} className="text-base font-bold">
+        {tutor.currency || 'ETB'} {tutor.hourlyRate ?? 0}
+        <Text style={{ color: colors.textSecondary }} className="text-xs font-normal">
+          {' '}/ {tutor.pricingType === 'per_session' ? 'session' : 'hr'}
+        </Text>
+      </Text>
+    );
   };
 
   return (
@@ -286,53 +320,6 @@ export function TutorDetailModal({
                 </View>
               </View>
             )}
-
-            {/* Direct Contact Options */}
-            {(tutor.telegramUsername || tutor.phone) && (
-              <View className="mb-5">
-                <Text
-                  style={{ color: colors.textPrimary }}
-                  className="text-sm font-bold mb-2"
-                >
-                  Direct Contact
-                </Text>
-                <View className="flex-row gap-2">
-                  {tutor.telegramUsername && (
-                    <TouchableOpacity
-                      activeOpacity={0.7}
-                      onPress={handleOpenTelegram}
-                      style={{
-                        backgroundColor: isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.04)',
-                        borderColor: colors.border,
-                      }}
-                      className="flex-row items-center px-3.5 py-2 rounded-xl border flex-1 justify-center"
-                    >
-                      <Ionicons name="paper-plane-outline" size={15} color={colors.textPrimary} style={{ marginRight: 6 }} />
-                      <Text style={{ color: colors.textPrimary }} className="text-xs font-semibold">
-                        Telegram
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-
-                  {tutor.phone && (
-                    <TouchableOpacity
-                      activeOpacity={0.7}
-                      onPress={handleCallPhone}
-                      style={{
-                        backgroundColor: isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.04)',
-                        borderColor: colors.border,
-                      }}
-                      className="flex-row items-center px-3.5 py-2 rounded-xl border flex-1 justify-center"
-                    >
-                      <Ionicons name="call-outline" size={15} color={colors.textPrimary} style={{ marginRight: 6 }} />
-                      <Text style={{ color: colors.textPrimary }} className="text-xs font-semibold">
-                        Phone Call
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-              </View>
-            )}
           </ScrollView>
 
           {/* Sticky Bottom Action Bar */}
@@ -348,32 +335,66 @@ export function TutorDetailModal({
               <Text style={{ color: colors.textTertiary }} className="text-[11px]">
                 Rate
               </Text>
-              <Text style={{ color: colors.textPrimary }} className="text-base font-bold">
-                {tutor.currency} {tutor.hourlyRate ?? 0}
-                <Text style={{ color: colors.textSecondary }} className="text-xs font-normal">
-                  {' '}/ {tutor.pricingType === 'per_session' ? 'session' : 'hr'}
-                </Text>
-              </Text>
+              {renderBottomRate()}
             </View>
 
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => {
-                onClose();
-                onBookPress(tutor);
-              }}
-              style={{
-                backgroundColor: colors.active,
-              }}
-              className="px-7 py-3 rounded-xl shadow-xs"
-            >
-              <Text
-                style={{ color: colors.activeText }}
-                className="text-sm font-bold"
+            {!isOwner ? (
+              <View className="flex-row items-center gap-2.5">
+                {tutor.phone ? (
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={handleCallPhone}
+                    style={{
+                      backgroundColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.05)',
+                      borderColor: colors.border,
+                    }}
+                    className="px-4 py-3 rounded-xl border flex-row items-center gap-1.5"
+                  >
+                    <Ionicons name="call-outline" size={16} color={colors.textPrimary} />
+                    <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold">
+                      Call
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  disabled={isStartingChat}
+                  onPress={() => onMessageTutor(tutor)}
+                  style={{
+                    backgroundColor: colors.active,
+                    opacity: isStartingChat ? 0.75 : 1,
+                  }}
+                  className="px-6 py-3 rounded-xl flex-row items-center gap-1.5 shadow-xs"
+                >
+                  {isStartingChat ? (
+                    <ActivityIndicator size="small" color={colors.activeText} />
+                  ) : (
+                    <>
+                      <Ionicons name="chatbubbles-outline" size={16} color={colors.activeText} />
+                      <Text
+                        style={{ color: colors.activeText }}
+                        className="text-sm font-bold"
+                      >
+                        DM
+                      </Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View
+                style={{
+                  backgroundColor: isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.04)',
+                  borderColor: colors.border,
+                }}
+                className="px-4 py-2.5 rounded-xl border"
               >
-                Book Session
-              </Text>
-            </TouchableOpacity>
+                <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold">
+                  Your Tutor Profile
+                </Text>
+              </View>
+            )}
           </View>
         </View>
       </View>
@@ -381,3 +402,7 @@ export function TutorDetailModal({
   );
 }
 
+export function TutorDetailModal(props: TutorDetailModalProps) {
+  if (!props.visible || !props.tutor) return null;
+  return <TutorDetailModalContent {...props} />;
+}

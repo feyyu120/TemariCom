@@ -32,6 +32,7 @@ export const ENDPOINTS = {
     UNREAD_COUNT: '/notifications/unread-count',
     MARK_READ: (id: string) => `/notifications/${id}/read`,
     READ_ALL: '/notifications/read-all',
+    PUSH_TOKENS: '/notifications/push-tokens',
   },
   CHAT: {
     HEALTH: '/chat/health',
@@ -49,6 +50,13 @@ export const ENDPOINTS = {
     ITEM_BY_ID: (id: string) => `/lost-found/items/${id}`,
     UPLOAD_URL: '/lost-found/upload-url',
     UPLOAD: '/lost-found/upload',
+  },
+  MARKETPLACE: {
+    HEALTH: '/marketplace/health',
+    ITEMS: '/marketplace/items',
+    ITEM_BY_ID: (id: string) => `/marketplace/items/${id}`,
+    UPLOAD_URL: '/marketplace/upload-url',
+    UPLOAD: '/marketplace/upload',
   },
   INSTITUTIONS: {
     HEALTH: '/institutions/health',
@@ -82,6 +90,10 @@ export const ENDPOINTS = {
     PROFILE: '/tutor/profile',
     PROFILE_ME: '/tutor/profile/me',
     PROFILE_STATUS: '/tutor/profile/status',
+  },
+  FEEDBACK: {
+    HEALTH: '/feedback/health',
+    SUBMIT: '/feedback',
   },
 } as const;
 

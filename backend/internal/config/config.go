@@ -24,6 +24,10 @@ type Config struct {
 	R2SecretAccessKey string
 	R2BucketName      string
 	R2PublicDomain    string
+
+	// Firebase Cloud Messaging (HTTP v1)
+	FirebaseServiceAccountJSON string
+	FirebaseCredentialsFile    string
 }
 
 func Load() *Config {

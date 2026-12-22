@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { Image, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme';
@@ -8,10 +8,9 @@ interface TutorCardProps {
   tutor: Tutor;
   onPress: () => void;
   onBookPress: () => void;
-  onViewProfilePress?: () => void;
 }
 
-export function TutorCard({ tutor, onPress, onBookPress, onViewProfilePress }: TutorCardProps) {
+export const TutorCard = memo(function TutorCard({ tutor, onPress, onBookPress }: TutorCardProps) {
   const { colors, isDark, shadows } = useTheme();
 
   const authorName = tutor.author?.fullName || 'Tutor';
@@ -206,24 +205,6 @@ export function TutorCard({ tutor, onPress, onBookPress, onViewProfilePress }: T
 
         {/* Actions */}
         <View className="flex-row items-center">
-          {/* View Profile Button */}
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={onViewProfilePress || onPress}
-            style={{
-              backgroundColor: isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.04)',
-              borderColor: colors.border,
-            }}
-            className="px-4 py-2 rounded-xl border mr-2"
-          >
-            <Text
-              style={{ color: colors.textPrimary }}
-              className="text-xs font-semibold"
-            >
-              View Profile
-            </Text>
-          </TouchableOpacity>
-
           {/* Book Button */}
           <TouchableOpacity
             activeOpacity={0.8}
@@ -244,5 +225,5 @@ export function TutorCard({ tutor, onPress, onBookPress, onViewProfilePress }: T
       </View>
     </TouchableOpacity>
   );
-}
+});
 

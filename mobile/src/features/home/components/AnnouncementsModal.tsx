@@ -23,7 +23,7 @@ export interface AnnouncementsModalProps {
 
 type TabType = 'all' | 'official' | 'scholarship' | 'opportunities';
 
-export const AnnouncementsModal = memo(function AnnouncementsModal({
+const AnnouncementsModalContent = memo(function AnnouncementsModalContent({
   visible,
   onClose,
   announcements = [],
@@ -394,6 +394,13 @@ export const AnnouncementsModal = memo(function AnnouncementsModal({
       </SafeAreaView>
     </Modal>
   );
+});
+
+export const AnnouncementsModal = memo(function AnnouncementsModal(
+  props: AnnouncementsModalProps
+) {
+  if (!props.visible) return null;
+  return <AnnouncementsModalContent {...props} />;
 });
 
 export default AnnouncementsModal;
