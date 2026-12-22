@@ -17,6 +17,7 @@ import { Image } from 'expo-image';
 import { router, usePathname } from 'expo-router';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { useAuth } from '@/features/auth/context/AuthContext';
+import { FeedbackModal } from '@/features/feedback';
 import { PremiumModal } from '@/components/common/PremiumModal';
 import { VerificationBadge } from '@/components/common/VerificationBadge';
 import { useQueryClient } from '@tanstack/react-query';
@@ -148,6 +149,17 @@ export const SideBar = memo(function SideBar({
   const [accountDropdownOpen, setAccountDropdownOpen] = useState(false);
   const [authModalVisible, setAuthModalVisible] = useState(false);
   const [premiumModalVisible, setPremiumModalVisible] = useState(false);
+  const [feedbackModalVisible, setFeedbackModalVisible] = useState(false);
+  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current) {
+        clearTimeout(feedbackTimerRef.current);
+        feedbackTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Pre-rendered overlay lifecycle with instant pointerEvents control
   const [pointerEvents, setPointerEvents] = useState<'auto' | 'none'>(
@@ -299,6 +311,17 @@ export const SideBar = memo(function SideBar({
       }
     }, 120);
   }, [handleClose, accounts.length]);
+
+  const handleOpenFeedback = useCallback(() => {
+    handleClose();
+    if (feedbackTimerRef.current) {
+      clearTimeout(feedbackTimerRef.current);
+    }
+    feedbackTimerRef.current = setTimeout(() => {
+      feedbackTimerRef.current = null;
+      setFeedbackModalVisible(true);
+    }, 120);
+  }, [handleClose]);
 
   const handleLogout = useCallback(async () => {
     handleClose();
@@ -730,6 +753,16 @@ export const SideBar = memo(function SideBar({
                 isDark={isDark}
               />
 
+              {/* 10. Feedback */}
+              <MenuItem
+                icon="chatbox-ellipses-outline"
+                title="Feedback"
+                onPress={handleOpenFeedback}
+                iconColor={iconColor}
+                textColor={textColor}
+                isDark={isDark}
+              />
+
               {/* 11. Logout (Only when authenticated) */}
               {isAuthenticated && (
                 <MenuItem
@@ -783,6 +816,12 @@ export const SideBar = memo(function SideBar({
         visible={premiumModalVisible}
         onClose={() => setPremiumModalVisible(false)}
         currentCount={accounts.length}
+      />
+
+      {/* App Feedback Modal */}
+      <FeedbackModal
+        visible={feedbackModalVisible}
+        onClose={() => setFeedbackModalVisible(false)}
       />
     </>
   );

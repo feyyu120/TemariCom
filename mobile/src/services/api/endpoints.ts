@@ -83,6 +83,10 @@ export const ENDPOINTS = {
     PROFILE_ME: '/tutor/profile/me',
     PROFILE_STATUS: '/tutor/profile/status',
   },
+  FEEDBACK: {
+    HEALTH: '/feedback/health',
+    SUBMIT: '/feedback',
+  },
 } as const;
 
 export default ENDPOINTS;
