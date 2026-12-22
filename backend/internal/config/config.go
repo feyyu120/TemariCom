@@ -72,19 +72,17 @@ func Load() *Config {
 	}
 
 	return &Config{
-		AppEnv:                     appEnv,
-		DBURL:                      strings.TrimSpace(os.Getenv("DB_URL")),
-		Port:                       port,
-		GoogleClientID:             googleClientID,
-		GoogleClientSecret:         googleClientSecret,
-		CORSAllowedOrigins:         corsOrigins,
-		R2AccountID:                r2AccountID,
-		R2AccessKeyID:              r2AccessKey,
-		R2SecretAccessKey:          r2SecretKey,
-		R2BucketName:               r2Bucket,
-		R2PublicDomain:             r2Domain,
-		FirebaseServiceAccountJSON: strings.TrimSpace(os.Getenv("FIREBASE_SERVICE_ACCOUNT_JSON")),
-		FirebaseCredentialsFile:    strings.TrimSpace(os.Getenv("FIREBASE_CREDENTIALS_FILE")),
+		AppEnv:             appEnv,
+		DBURL:              strings.TrimSpace(os.Getenv("DB_URL")),
+		Port:               port,
+		GoogleClientID:     googleClientID,
+		GoogleClientSecret: googleClientSecret,
+		CORSAllowedOrigins: corsOrigins,
+		R2AccountID:        r2AccountID,
+		R2AccessKeyID:      r2AccessKey,
+		R2SecretAccessKey:  r2SecretKey,
+		R2BucketName:       r2Bucket,
+		R2PublicDomain:     r2Domain,
 	}
 }
 
