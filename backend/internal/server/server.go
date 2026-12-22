@@ -94,12 +94,6 @@ func New(cfg *config.Config, db *pgxpool.Pool, r2Storage *storage.R2Client) *Ser
 	} else if fcmSender != nil {
 		log.Printf("Firebase FCM HTTP v1 push enabled (project=%s)", fcmSender.ProjectID())
 		notifSvc.AttachPushSender(fcmSender)
-	} else {
-		log.Printf(
-			"[Warning] Firebase FCM push disabled: no credentials configured (json_set=%t, file_set=%t)",
-			cfg.FirebaseServiceAccountJSON != "",
-			cfg.FirebaseCredentialsFile != "",
-		)
 	}
 	profile.RegisterRoutes(api, db, authSvc, r2Storage, notifSvc)
 	chat.RegisterRoutes(router, api, db, authSvc, r2Storage, notifSvc)
