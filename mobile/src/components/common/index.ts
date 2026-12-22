@@ -9,3 +9,4 @@ export * from './HelpSupportModal';
 export * from './InAppNotificationToast';
 export * from './VerificationBadge';
 export * from './UserAvatar';
+export * from './AnimatedSplashOverlay';

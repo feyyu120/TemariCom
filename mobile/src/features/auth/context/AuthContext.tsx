@@ -17,6 +17,7 @@ import { chatWebSocketService } from '@/features/chat/services/chatWebSocketServ
 import { tutorQueryKeys } from '@/features/tutor/hooks/useTutor';
 import { lostFoundQueryKeys } from '@/features/lostfound/hooks/useLostFoundQuery';
 import { postQueryKeys } from '@/features/post/hooks/usePosts';
+import { unregisterCurrentPushToken } from '@/features/notification/services/pushNotificationService';
 import { authService } from '@/features/auth/services/authService';
 import {
   AuthSessionResponse,
@@ -417,7 +418,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const switchAccount = useCallback(
     async (userId: string) => {
       if (userId === activeAccountIdRef.current) return;
+      const previousSessionToken = sessionTokenRef.current;
       authEpochRef.current += 1;
+
+      if (previousSessionToken) {
+        void unregisterCurrentPushToken(previousSessionToken);
+      }
 
       const switched = await tokenStorage.switchActiveAccount<User>(userId);
       if (!switched) return;
@@ -458,13 +464,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
     [applySessionState]
   );
 
-  /**
-   * Remove a specific account from storage
-   */
-  const removeAccount = useCallback(
-    async (userId: string) => {
+  const removeAccountInternal = useCallback(
+    async (userId: string, unregisterPush: boolean) => {
       authEpochRef.current += 1;
       const wasActive = userId === activeAccountIdRef.current;
+      const previousToken = wasActive ? sessionTokenRef.current : null;
+
+      if (unregisterPush && previousToken) {
+        await unregisterCurrentPushToken(previousToken);
+      }
 
       const { remaining, newActive } = await tokenStorage.removeAccount<User>(userId);
 
@@ -487,6 +495,16 @@ export function AuthProvider({ children }: AuthProviderProps) {
   );
 
   /**
+   * Remove a specific account from storage
+   */
+  const removeAccount = useCallback(
+    async (userId: string) => {
+      await removeAccountInternal(userId, true);
+    },
+    [removeAccountInternal]
+  );
+
+  /**
    * Sign out current active account
    */
   const signOut = useCallback(async () => {
@@ -495,6 +513,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const currentUserId = userRef.current?.id;
 
     if (currentToken) {
+      await unregisterCurrentPushToken(currentToken);
       try {
         await authService.logout(currentToken);
       } catch (err) {
@@ -505,7 +524,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
 
     if (currentUserId) {
-      await removeAccount(currentUserId);
+      await removeAccountInternal(currentUserId, false);
     } else {
       clearUserScopedCaches();
       await signOutGoogleSdk();
@@ -513,13 +532,17 @@ export function AuthProvider({ children }: AuthProviderProps) {
       applySessionState([], null);
       invalidatePublicPostFeed();
     }
-  }, [applySessionState, removeAccount]);
+  }, [applySessionState, removeAccountInternal]);
 
   /**
    * Sign out and clear all accounts
    */
   const signOutAll = useCallback(async () => {
     authEpochRef.current += 1;
+    const activeToken = sessionTokenRef.current;
+    if (activeToken) {
+      await unregisterCurrentPushToken(activeToken);
+    }
     const currentAccounts = [...accountsRef.current];
     for (const acc of currentAccounts) {
       try {

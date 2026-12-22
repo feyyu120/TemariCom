@@ -32,6 +32,7 @@ export const ENDPOINTS = {
     UNREAD_COUNT: '/notifications/unread-count',
     MARK_READ: (id: string) => `/notifications/${id}/read`,
     READ_ALL: '/notifications/read-all',
+    PUSH_TOKENS: '/notifications/push-tokens',
   },
   CHAT: {
     HEALTH: '/chat/health',

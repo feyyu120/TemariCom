@@ -93,6 +93,27 @@ export const notificationApiService = {
       unread_count: Math.max(0, Number(raw?.unread_count ?? 0) || 0),
     };
   },
+
+  async registerPushToken(payload: {
+    token: string;
+    platform: 'android' | 'ios';
+    device_id?: string | null;
+  }): Promise<void> {
+    await apiClient.post(ENDPOINTS.NOTIFICATIONS.PUSH_TOKENS, payload);
+  },
+
+  async unregisterPushToken(
+    token: string,
+    overrideSessionToken?: string
+  ): Promise<void> {
+    await apiClient.del(ENDPOINTS.NOTIFICATIONS.PUSH_TOKENS, {
+      body: JSON.stringify({ token }),
+      skipUnauthorizedHandler: true,
+      headers: overrideSessionToken
+        ? { Authorization: `Bearer ${overrideSessionToken}` }
+        : undefined,
+    });
+  },
 };
 
 export default notificationApiService;
