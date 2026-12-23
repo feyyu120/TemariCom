@@ -4,7 +4,7 @@
 [![React Native](https://img.shields.io/badge/React%20Native-0.88-61DAFB?style=flat&logo=react)](https://reactnative.dev)
 [![Expo](https://img.shields.io/badge/Expo-SDK%2058-000020?style=flat&logo=expo)](https://expo.dev)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15%2B-4169E1?style=flat&logo=postgresql)](https://www.postgresql.org)
-[![Gin](https://img.shields.io/badge/Gin-v1.12-00ADD8?style=flat)](https://gin-gonic.com)
+[![Gin](https://img.shields.io/badge/Gin-v1.12-00ADD8?style=flat&logo=https%3A%2F%2Fraw.githubusercontent.com%2Fgin-gonic%2Flogo%2Fmaster%2Fcolor.svg)](https://gin-gonic.com)
 
 **TEMARICOM** is a mobile-first student and campus services platform designed to unify university services into a single, cohesive application. It reduces the fragmentation of campus-related services, educational resources, peer-to-peer assistance, student marketplaces, and academic opportunities.
 
